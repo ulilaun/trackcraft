@@ -141,7 +141,13 @@ describe("Seite Form", () => {
     expect(within(form).getByText("+12")).toBeInTheDocument();
     expect(within(form).getByLabelText("+18")).toBeInTheDocument();
     // Drei Tagesdiagramme und die Wochenbalken
-    for (const id of ["form-load-chart", "form-form-chart", "form-foster-chart", "form-weeks"]) expect(screen.getByTestId(id)).toBeInTheDocument();
+    for (const id of ["form-load-chart", "form-form-chart", "form-foster-chart", "form-weeks"]) {
+      // Grafik unten in der Karte, damit Karten nebeneinander fluchten (#80)
+      const foot = screen.getByTestId(id).closest("[data-testid=chart-foot]");
+      expect(foot).not.toBeNull();
+      expect(foot).toHaveClass("mt-auto");
+      expect(foot?.parentElement).toHaveClass("flex-col");
+    }
     expect(screen.getByText(/Gestrichelt: 1 Tage ohne Training/)).toBeInTheDocument();
     // Vorgabe: letzte 12 Wochen, Vorschau Ruhe
     expect(formUrls()[0]).toContain("from=2026-");

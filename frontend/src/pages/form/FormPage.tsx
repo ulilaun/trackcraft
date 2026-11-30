@@ -438,6 +438,15 @@ function Weeks({ bars }: { bars: WeekBar[] }) {
   );
 }
 
+/** Grafik am unteren Kartenrand: Karten nebeneinander sind gleich hoch, so fluchten die Achsen (#80). */
+function ChartFoot({ children }: { children: ReactNode }) {
+  return (
+    <div className="mt-auto min-w-0" data-testid="chart-foot">
+      {children}
+    </div>
+  );
+}
+
 function Legend({ items }: { items: [TextKey, string, boolean?][] }) {
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
@@ -619,7 +628,7 @@ export function FormPage() {
       </Card>
 
       <div className="grid min-w-0 gap-4 xl:grid-cols-2">
-        <Card title={t("form.chart.load")} className="grid min-w-0 content-start gap-3">
+        <Card title={t("form.chart.load")} className="flex min-w-0 flex-col gap-3">
           {c && cmp && (
             <Tiles
               testId="tiles-load"
@@ -646,10 +655,12 @@ export function FormPage() {
               ]}
             />
           )}
-          {empty ? <p className="py-10 text-center text-sm text-muted">{t("form.empty")}</p> : <LoadChart points={points} parts={twoCurve && parts} goals={goals} />}
+          <ChartFoot>
+            {empty ? <p className="py-10 text-center text-sm text-muted">{t("form.empty")}</p> : <LoadChart points={points} parts={twoCurve && parts} goals={goals} />}
+          </ChartFoot>
         </Card>
 
-        <Card title={t("form.chart.form")} className="grid min-w-0 content-start gap-3">
+        <Card title={t("form.chart.form")} className="flex min-w-0 flex-col gap-3">
           {c && cmp && (
             <Tiles
               testId="tiles-form"
@@ -663,10 +674,12 @@ export function FormPage() {
               </span>
             </div>
           )}
-          {empty ? <p className="py-10 text-center text-sm text-muted">{t("form.empty")}</p> : <FormChart points={points} goals={goals} />}
+          <ChartFoot>
+            {empty ? <p className="py-10 text-center text-sm text-muted">{t("form.empty")}</p> : <FormChart points={points} goals={goals} />}
+          </ChartFoot>
         </Card>
 
-        <Card title={t("form.chart.foster")} className="grid min-w-0 content-start gap-3">
+        <Card title={t("form.chart.foster")} className="flex min-w-0 flex-col gap-3">
           {c && cmp && (
             <Tiles
               testId="tiles-foster"
@@ -691,10 +704,12 @@ export function FormPage() {
             {d?.settings.foster_surcharge && monotonous && <span className="text-muted">{t("form.surchargeActive", { pct: d.settings.foster_surcharge_pct })}</span>}
             <span className="text-muted">{t("form.fosterHint", { warn: num(d?.monotony_warn ?? 2, 1) })}</span>
           </div>
-          {empty ? <p className="py-10 text-center text-sm text-muted">{t("form.empty")}</p> : <FosterChart points={foster} warn={d?.monotony_warn ?? 2} goals={goals} />}
+          <ChartFoot>
+            {empty ? <p className="py-10 text-center text-sm text-muted">{t("form.empty")}</p> : <FosterChart points={foster} warn={d?.monotony_warn ?? 2} goals={goals} />}
+          </ChartFoot>
         </Card>
 
-        <Card title={t("form.weeks")} className="grid min-w-0 content-start gap-3">
+        <Card title={t("form.weeks")} className="flex min-w-0 flex-col gap-3">
           {c && (
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
               <span className="text-xs font-medium text-muted">{t("form.load7")}</span>
@@ -709,7 +724,11 @@ export function FormPage() {
               ["form.estimated", "repeating-linear-gradient(45deg, var(--tc-muted) 0 2px, transparent 2px 4px)", true],
             ]}
           />
-          {bars.length > 0 && <Weeks bars={bars} />}
+          {bars.length > 0 && (
+            <ChartFoot>
+              <Weeks bars={bars} />
+            </ChartFoot>
+          )}
         </Card>
       </div>
 
