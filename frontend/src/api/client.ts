@@ -666,6 +666,8 @@ export interface WeekBucket {
   count: number;
   distance_m: number;
   total_time_ms: number;
+  /** Summe der Belastung (TRIMP); Aktivitäten ohne berechnete Belastung zählen 0 */
+  load: number;
 }
 
 export type RecordKind = "distance" | "elevation" | "time" | "speed";

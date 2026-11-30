@@ -26,8 +26,8 @@ const season = (id: string, start: string, end: string, state: Season["state"] =
 
 describe("Auswahl der Statistikseite (RFC-0006)", () => {
   it("Adresse hin und zurück, Vorgabe ist die Vorgabesaison", () => {
-    expect(readSelection(new URLSearchParams())).toEqual({ period: { kind: "season", id: null }, sport: null, sub: null });
-    for (const q of ["saison=s1&sport=cycling&sub=MTB", "jahr=2025", "von=2026-03-01&bis=2026-04-30&sport=running", "von=2026-03-01"]) {
+    expect(readSelection(new URLSearchParams())).toEqual({ period: { kind: "season", id: null }, sport: null, sub: null, week: "distance" });
+    for (const q of ["saison=s1&sport=cycling&sub=MTB", "jahr=2025", "von=2026-03-01&bis=2026-04-30&sport=running", "von=2026-03-01", "jahr=2025&woche=zeit", "woche=belastung"]) {
       expect(writeSelection(readSelection(new URLSearchParams(q))).toString()).toBe(q);
     }
     // Untertyp nur mit Sportklasse, ungültige Werte fallen weg, Bis vor Von zählt nicht
@@ -101,10 +101,10 @@ describe("Balken und Rekorde", () => {
 
   it("Wochen lückenlos mit ISO-Nummer, Zeit in Stunden", () => {
     const w: WeekBucket[] = [
-      { week: "2026-W01", week_start: "2025-12-29", sport_class: "cycling", count: 1, distance_m: 0, total_time_ms: 5_400_000 },
-      { week: "2026-W03", week_start: "2026-01-12", sport_class: "running", count: 1, distance_m: 0, total_time_ms: 1_800_000 },
+      { week: "2026-W01", week_start: "2025-12-29", sport_class: "cycling", count: 1, distance_m: 0, total_time_ms: 5_400_000, load: 80 },
+      { week: "2026-W03", week_start: "2026-01-12", sport_class: "running", count: 1, distance_m: 0, total_time_ms: 1_800_000, load: 40 },
     ];
-    const bars = weekBars(w);
+    const bars = weekBars(w, "time");
     expect(bars.map((b) => [b.label, b.cycling, b.running])).toEqual([
       ["1", 1.5, 0],
       ["2", 0, 0],
@@ -112,6 +112,11 @@ describe("Balken und Rekorde", () => {
     ]);
     expect(bars[1]!.title).toBe("KW 2 · 05.01.2026 – 11.01.2026");
     expect(isoWeekName("2026-12-28")).toBe("2026-W53");
+    // Distanz in km und Belastung wählbar; unbekannte Datenart in der Adresse fällt auf Distanz zurück
+    expect(weekBars([{ ...w[0]!, distance_m: 42_500 }], "distance").map((b) => b.cycling)).toEqual([42.5]);
+    expect(weekBars(w, "load").map((b) => b.cycling + b.running)).toEqual([80, 0, 40]);
+    expect(readSelection(new URLSearchParams("woche=puls")).week).toBe("distance");
+    expect(writeSelection(readSelection(new URLSearchParams("woche=distanz"))).toString()).toBe("");
   });
 
   it("Rekordwerte wie angezeigt, Laufen als Pace", () => {

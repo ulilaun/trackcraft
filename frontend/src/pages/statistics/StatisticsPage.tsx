@@ -33,16 +33,19 @@ import {
   shares,
   statsQuery,
   totalOf,
+  WEEK_VALUES,
   weekBars,
   withRange,
   withSport,
   writeSelection,
   type Selection,
+  type WeekValue,
 } from "./statsModel";
 import { RANKED_CLASSES, SPORT_CLASSES, subSportEntryLabel } from "../../utils/sports";
 
 const SPORT_PILLS: SportClass[] = SPORT_CLASSES;
 const RANKED: RankedSportClass[] = RANKED_CLASSES;
+const WEEK_UNIT = { distance: "km", time: "h", load: "load" } as const satisfies Record<WeekValue, string>;
 const KINDS: RecordKind[] = ["distance", "elevation", "time", "speed"];
 const input = "rounded-lg border border-line bg-card-2 px-2 py-1.5 text-sm text-text";
 
@@ -177,7 +180,7 @@ export function StatisticsPage() {
   const span = { from: resolved.from ?? d?.first_day ?? null, to: resolved.to ?? d?.last_day ?? null };
   const distBars = d ? monthBars(d.by_month, "distance", span.from, span.to) : [];
   const timeBars = d ? monthBars(d.by_month, "time", span.from, span.to) : [];
-  const weeks = d ? weekBars(d.by_week, span.from, span.to) : [];
+  const weeks = d ? weekBars(d.by_week, sel.week, span.from, span.to) : [];
   const recordClasses = RANKED.filter((c) => d?.records.some((r) => r.sport_class === c));
   const seasonSum = (id: string) => periods.data?.data.seasons.find((s) => s.season_id === id);
   const yearSum = periods.data?.data.years.find((y) => y.year === year);
@@ -280,7 +283,7 @@ export function StatisticsPage() {
                 ))}
               </div>
             </div>
-            <button type="button" className="py-1.5 text-sm text-accent hover:underline" onClick={() => apply({ period: { kind: "season", id: null }, sport: null, sub: null })}>
+            <button type="button" className="py-1.5 text-sm text-accent hover:underline" onClick={() => apply({ period: { kind: "season", id: null }, sport: null, sub: null, week: sel.week })}>
               {t("stats.reset")}
             </button>
           </div>
@@ -341,8 +344,18 @@ export function StatisticsPage() {
                   </div>
                 </Card>
               </div>
-              <Card title={t("stats.timeByWeek")}>
-                <StackedBars bars={weeks} classes={classesIn(weeks)} unit="h" height={170} />
+              <Card>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">{t(`stats.byWeek.${sel.week}` as TextKey)}</h2>
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("stats.weekValue")}>
+                    {WEEK_VALUES.map((w) => (
+                      <Pill key={w} on={sel.week === w} onClick={() => apply({ ...sel, week: w })}>
+                        {t(`stats.weekValue.${w}` as TextKey)}
+                      </Pill>
+                    ))}
+                  </div>
+                </div>
+                <StackedBars bars={weeks} classes={classesIn(weeks)} unit={WEEK_UNIT[sel.week]} height={170} />
               </Card>
             </>
           )}

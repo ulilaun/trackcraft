@@ -41,13 +41,15 @@ struct StatRow {
     time: i64,
     gain: Option<f64>,
     successes: i64,
+    /// Belastung (TRIMP) der Aktivität; fehlt, solange sie nicht berechnet ist.
+    load: Option<f64>,
 }
 
 /// Alle Aktivitäten zu Sportklasse/Untertyp mit lokalem Starttag (korrigierter Start), ältere zuerst.
 async fn rows(cfg: &Validated, db: &Db, f: &Filter) -> anyhow::Result<Vec<StatRow>> {
     let sql = format!(
         "SELECT x.id, x.title, x.sport_class, x.sub_sport, x.start_time_ms, x.distance_m, x.total_time_ms, x.elevation, \
-         x.segment_success_count FROM ({BASE}) x ORDER BY x.start_time_ms, x.id"
+         x.segment_success_count, x.load_trimp FROM ({BASE}) x ORDER BY x.start_time_ms, x.id"
     );
     let all = sqlx::query(sqlx::AssertSqlSafe(sql)).fetch_all(&db.reader).await?;
     let tz = cfg.timezone;
@@ -74,6 +76,7 @@ async fn rows(cfg: &Validated, db: &Db, f: &Filter) -> anyhow::Result<Vec<StatRo
             time: r.get("total_time_ms"),
             gain: r.get("elevation"),
             successes: r.get("segment_success_count"),
+            load: r.get("load_trimp"),
         });
     }
     Ok(out)
@@ -88,6 +91,7 @@ struct Acc {
     no_distance: i64,
     no_gain: i64,
     successes: i64,
+    load: f64,
 }
 
 impl Acc {
@@ -95,6 +99,7 @@ impl Acc {
         self.count += 1;
         self.time += r.time;
         self.successes += r.successes;
+        self.load += r.load.unwrap_or(0.0);
         match r.distance {
             Some(d) => self.distance += d,
             None => self.no_distance += 1,
@@ -212,7 +217,7 @@ pub async fn overview(cfg: &Validated, db: &Db, f: &Filter) -> anyhow::Result<Va
         .map(|(((y, w), o), a)| {
             let monday = NaiveDate::from_isoywd_opt(*y, *w, chrono::Weekday::Mon).map(|d| d.to_string());
             json!({ "week": format!("{y}-W{w:02}"), "week_start": monday, "sport_class": class_of(*o), "count": a.count,
-                    "distance_m": a.distance, "total_time_ms": a.time })
+                    "distance_m": a.distance, "total_time_ms": a.time, "load": a.load })
         })
         .collect();
     Ok(json!({
@@ -273,6 +278,7 @@ mod tests {
             time: time_s * 1000,
             gain,
             successes: 0,
+            load: None,
         }
     }
 

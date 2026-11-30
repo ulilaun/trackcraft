@@ -2696,7 +2696,7 @@ components:
               description: Ein Eintrag je ISO-Woche und Sportklasse mit Aktivität
               items:
                 type: object
-                required: [week, week_start, sport_class, count, distance_m, total_time_ms]
+                required: [week, week_start, sport_class, count, distance_m, total_time_ms, load]
                 properties:
                   week: {type: string, pattern: '^[0-9]{4}-W[0-9]{2}$'}
                   week_start: {type: string, format: date, description: 'Montag der Woche'}
@@ -2704,6 +2704,7 @@ components:
                   count: {type: integer, minimum: 1}
                   distance_m: {type: number}
                   total_time_ms: {type: integer}
+                  load: {type: number, minimum: 0, description: 'Summe der Belastung (TRIMP); Aktivitäten ohne berechnete Belastung zählen 0'}
             records: {type: array, items: {$ref: '#/components/schemas/RecordItem'}, description: 'Eine Kategorie fehlt, wenn keine Aktivität der Sportklasse in der Auswahl einen Wert hat'}
         meta:
           type: object

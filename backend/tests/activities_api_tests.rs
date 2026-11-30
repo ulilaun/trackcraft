@@ -484,6 +484,7 @@ async fn statistics_for_period_class_and_seasons() {
     assert_eq!(months, [("2026-07", "cycling"), ("2026-07", "running")]);
     assert_eq!(d["by_week"][0]["week"], "2026-W27");
     assert_eq!(d["by_week"][0]["week_start"], "2026-06-29");
+    assert!(d["by_week"].as_array().unwrap().iter().all(|x| x["load"].is_number()), "{v}");
     let rec = d["records"].as_array().unwrap();
     let cyc = rec.iter().find(|x| x["sport_class"] == "cycling" && x["kind"] == "distance").unwrap();
     assert_eq!(cyc["activity"]["id"], a.as_str());
