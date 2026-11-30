@@ -74,7 +74,6 @@ function SumRow({ s, shown, sport }: { s: ActivitySummary; shown: number; sport:
         {s.count > shown && <span className="ml-1 text-xs font-normal text-muted">{t("list.sumShown", { n: num(shown) })}</span>}
       </td>
       <td />
-      <td />
       <td className="num px-3 py-2.5 text-right">{km(s.distance_m)} km</td>
       <td className="num px-3 py-2.5 text-right">{duration(s.total_time_ms)}</td>
       <td className="num px-3 py-2.5 text-right">
