@@ -408,6 +408,7 @@
   "create.sectionN": "Section {n}",
   "create.noGps": "A segment cannot be created without GPS points.",
   "create.zoomSelection": "Zoom to selection",
+  "create.zoomEnds": "Zoom to start and finish",
   "create.zoomAll": "Whole recording",
   "create.mapHint": "Start and finish can also be dragged along the line on the map.",
   "create.twoFingers": "Move the map with two fingers",

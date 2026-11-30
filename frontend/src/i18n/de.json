@@ -408,6 +408,7 @@
   "create.sectionN": "Abschnitt {n}",
   "create.noGps": "Ohne GPS-Punkte lässt sich kein Segment erstellen.",
   "create.zoomSelection": "Auf Auswahl zoomen",
+  "create.zoomEnds": "Auf Start und Ziel zoomen",
   "create.zoomAll": "Ganze Aufzeichnung",
   "create.mapHint": "Start und Ziel lassen sich auch auf der Karte entlang der Linie ziehen.",
   "create.twoFingers": "Karte mit zwei Fingern verschieben",

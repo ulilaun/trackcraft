@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { t } from "../../i18n";
-import { follow, type Range, type SelPoint } from "./createModel";
+import type { SegmentKind } from "../../api/client";
+import { follow, ZOOM_TARGET_MAX, zoomTargets, type Range, type SelPoint } from "./createModel";
 import { attachPointerDrag } from "./pointerDrag";
 
 interface Props {
+  kind: SegmentKind;
   points: SelPoint[];
   range: Range;
   onChange: (r: Range) => void;
@@ -29,7 +31,7 @@ const icon = (cls: string) => L.divIcon({ className: `tc-mk ${cls}`, iconSize: [
  * Karte des Erstellen-Dialogs (RFC-0016): ganze Aufzeichnung abgeblendet, Auswahl hervorgehoben, Start und Ziel
  * als ziehbare Marker, die auf der Linie einrasten.
  */
-export function SelectionMap({ points, range, onChange, hoverIndex, tileUrl, attribution }: Props) {
+export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUrl, attribution }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const layers = useRef<{ map: L.Map; full: L.Polyline; sel: L.Polyline; s: L.Marker; e: L.Marker; cursor: L.CircleMarker } | null>(null);
   const current = useRef({ range, onChange });
@@ -147,8 +149,13 @@ export function SelectionMap({ points, range, onChange, hoverIndex, tileUrl, att
   const fit = (what: "sel" | "all") => {
     const l = layers.current;
     if (!l) return;
-    const b = (what === "sel" ? l.sel : l.full).getBounds();
-    if (b.isValid()) l.map.fitBounds(b, { padding: [24, 24] });
+    if (what === "all") {
+      const b = l.full.getBounds();
+      if (b.isValid()) l.map.fitBounds(b, { padding: [24, 24] });
+      return;
+    }
+    const b = L.latLngBounds(zoomTargets(kind, points, range).map((p) => L.latLng(p.lat, p.lon)));
+    if (b.isValid()) l.map.fitBounds(b, { padding: [48, 48], maxZoom: ZOOM_TARGET_MAX });
   };
   const small = "min-h-9 rounded-lg border border-line bg-card-2 px-3 py-1.5 text-xs hover:border-accent";
 
@@ -164,7 +171,7 @@ export function SelectionMap({ points, range, onChange, hoverIndex, tileUrl, att
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={small} onClick={() => fit("sel")}>
-          {t("create.zoomSelection")}
+          {t(kind === "route" ? "create.zoomEnds" : "create.zoomSelection")}
         </button>
         <button type="button" className={small} onClick={() => fit("all")}>
           {t("create.zoomAll")}

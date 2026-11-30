@@ -1,4 +1,5 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import L from "leaflet";
 import { SelectionMap } from "./SelectionMap";
 import type { SelPoint } from "./createModel";
 
@@ -23,12 +24,29 @@ describe("SelectionMap", () => {
   // die Maus verschob die Karte statt des Punkts.
   it("hängt das Ziehen an Start- und Zielmarker", () => {
     const { container } = render(
-      <SelectionMap points={points} range={[2, 10]} onChange={() => {}} hoverIndex={null} tileUrl="" attribution="" />,
+      <SelectionMap kind="segment" points={points} range={[2, 10]} onChange={() => {}} hoverIndex={null} tileUrl="" attribution="" />,
     );
     for (const cls of [".tc-mk-start", ".tc-mk-end"]) {
       const marker = container.querySelector(cls);
       expect(marker).not.toBeNull();
       expect(pointerDown(marker!).defaultPrevented).toBe(true);
     }
+  });
+
+  // #79: Bei der Strecke zoomt der Knopf auf Start und Ziel, beim Segment auf die ganze Auswahl.
+  it.each([
+    ["route", "Auf Start und Ziel zoomen", [points[2]!, points[10]!]],
+    ["segment", "Auf Auswahl zoomen", points.slice(2, 11)],
+  ] as const)("Zoom-Knopf bei %s", (kind, label, expected) => {
+    const fit = vi.spyOn(L.Map.prototype, "fitBounds");
+    render(<SelectionMap kind={kind} points={points} range={[2, 10]} onChange={() => {}} hoverIndex={null} tileUrl="" attribution="" />);
+    fit.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    expect(fit).toHaveBeenCalledTimes(1);
+    const [bounds, opts] = fit.mock.calls[0]!;
+    const want = L.latLngBounds(expected.map((p) => L.latLng(p.lat, p.lon)));
+    expect((bounds as L.LatLngBounds).equals(want)).toBe(true);
+    expect(opts).toMatchObject({ maxZoom: 17 });
+    fit.mockRestore();
   });
 });

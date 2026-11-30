@@ -293,7 +293,7 @@ function Editor({
           {sectionChoice}
           {/* Karte und Profil: kein Kontextmenü bei langem Druck auf Regler, Marker, Zoomknöpfe, Kacheln */}
           <div className="tc-no-callout grid min-w-0 content-start gap-3" onContextMenuCapture={preventContextMenu} data-testid="selection-controls">
-            <SelectionMap points={points} range={range} onChange={setRange} hoverIndex={hover} tileUrl={tileUrl} attribution={attribution} />
+            <SelectionMap kind={kind} points={points} range={range} onChange={setRange} hoverIndex={hover} tileUrl={tileUrl} attribution={attribution} />
             <SelectionBar points={points} axis={axis} kind={kind} range={range} onChange={setRange} onHover={setHover} />
             {showDetail && <DetailProfile points={points} range={range} onChange={setRange} onHover={setHover} />}
           </div>

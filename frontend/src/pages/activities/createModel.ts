@@ -297,3 +297,15 @@ export function similarSegments<S extends { id: string; length_m: number; start?
       Math.abs(x.length_m - lengthM) <= 0.1 * Math.max(lengthM, x.length_m),
   );
 }
+
+/**
+ * Punkte für „Auf Auswahl zoomen“: beim Segment die ganze Auswahl, bei der Strecke nur Start und Ziel (#79),
+ * denn dort umfasst die Auswahl meist die ganze Runde und Start und Ziel sind das, was man genau setzen will.
+ */
+export function zoomTargets(kind: SegmentKind, pts: SelPoint[], [s, e]: Range): SelPoint[] {
+  if (kind === "route") return [pts[s], pts[e]].filter((p): p is SelPoint => p != null);
+  return pts.slice(s, e + 1);
+}
+
+/** Höchste Zoomstufe für „Auf Auswahl zoomen“: liegen Start und Ziel fast aufeinander, nicht bis auf Hausnummern. */
+export const ZOOM_TARGET_MAX = 17;
