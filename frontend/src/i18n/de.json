@@ -468,6 +468,8 @@
   "efforts.col.speed": "Schnitt",
   "efforts.col.pace": "Pace",
   "efforts.col.hr": "HF Ø / max",
+  "efforts.col.load": "Belastung",
+  "efforts.col.loadHint": "Belastung nur über die Zeit des Versuchs",
   "efforts.col.rank": "Rang",
   "efforts.col.saved": "Rückstand",
   "efforts.rankOf": "{rank} von {of}",

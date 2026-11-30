@@ -288,7 +288,7 @@ describe("Segmentseite", () => {
   it("Bestenliste: gesamt oder dieses Jahr, Rückstand und HF-Dreiecke zur Bestzeit, Hover mit dem Diagramm verbunden", async () => {
     attemptList = [
       effort({ id: "e0", activity_id: "a0", activity_title: "Alte Bestzeit", start_time: "2025-07-01T09:00:00.000Z", duration_ms: 250_000, rank: 1, avg_heart_rate_bpm: 160 }),
-      effort({ id: "e1", activity_id: "a1", activity_title: "Runde Wald", start_time: "2026-10-01T09:10:00.000Z", duration_ms: 300_000, rank: 3, avg_heart_rate_bpm: 150 }),
+      effort({ id: "e1", activity_id: "a1", activity_title: "Runde Wald", start_time: "2026-10-01T09:10:00.000Z", duration_ms: 300_000, rank: 3, avg_heart_rate_bpm: 150, load: null }),
       effort({ id: "e2", activity_id: "a2", activity_title: "Feierabendrunde", start_time: "2026-11-01T09:10:00.000Z", duration_ms: 271_250, rank: 2, avg_heart_rate_bpm: 155 }),
     ];
     setup("/segmente/s1");
@@ -300,6 +300,9 @@ describe("Segmentseite", () => {
     expect(within(rows[1]!).getByTestId("hr-down")).toBeInTheDocument();
     expect(within(rows[1]!).getByText("Bestzeit 2026")).toBeInTheDocument();
     expect(screen.getByText("Entwicklung mit 3 Punkten")).toBeInTheDocument();
+    // Belastung je Versuch, fehlt sie noch: Strich
+    expect(screen.getByRole("columnheader", { name: "Belastung" })).toBeInTheDocument();
+    expect(rows.map((x) => within(x).getByTestId("attempt-load").textContent)).toEqual(["12", "12", "–"]);
 
     // geteilter Knopf „Jahr | 2026 ▾“
     fireEvent.click(screen.getByRole("button", { name: "Jahr" }));

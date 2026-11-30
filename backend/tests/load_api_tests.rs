@@ -349,3 +349,41 @@ async fn fatigue_weight_and_comparison_values() {
     assert!(c["week_ahead"]["fitness"].as_f64().unwrap() <= v["current"]["fitness"].as_f64().unwrap());
     assert_eq!(c["week_ago"]["fitness"], v["current"]["fitness_week_ago"]);
 }
+
+/// Belastung je Versuch (Issue #77): nur über das Zeitfenster des Versuchs, mit Zonen aus den Messpunkten.
+#[tokio::test]
+async fn effort_load_covers_only_the_attempt() {
+    let f = fixture().await;
+    // 60 min bei HF 128, Punkte alle 10 s geradeaus nach Norden
+    let ride = import(&f, &gpx("cycling", T0, 361, Some(128))).await;
+    let body = json!({ "activity_id": ride, "section_index": 0, "start_index": 60, "end_index": 120, "name": "Zehn Minuten", "sport_class": "cycling" });
+    let (s, v) = send(&f, Method::POST, "/api/v1/segments/from-activity", Some(body)).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    trackcraft::jobs::run_all(&f.cfg, &f.db).await.unwrap();
+    let efforts = |v: &Value| v.as_array().unwrap().iter().map(|e| e["load"].clone()).collect::<Vec<_>>();
+    assert_eq!(efforts(&get(&f, &format!("/api/v1/activities/{ride}/efforts")).await), [Value::Null], "vor der Berechnung");
+
+    // Ohne Zonensatz geschätzt: 50 je Stunde, etwa 10 min
+    refresh(&f).await;
+    let load = get(&f, &format!("/api/v1/activities/{ride}/efforts")).await[0]["load"].as_f64().unwrap();
+    assert!((7.5..=8.8).contains(&load), "{load}");
+    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM effort_loads").fetch_one(&f.db.reader).await.unwrap();
+    assert_eq!(stored, 1);
+
+    // Mit Zonensatz aus den Messpunkten: 60 min ergeben 72,9, der Versuch etwa ein Sechstel
+    let zones = json!({ "valid_from": "2026-01-01", "max_hr": 180, "resting_hr": 50, "model": "reserve" });
+    let (s, _) = send(&f, Method::POST, "/api/v1/hr-zones", Some(zones)).await;
+    assert_eq!(s, StatusCode::CREATED);
+    refresh(&f).await;
+    let load = get(&f, &format!("/api/v1/activities/{ride}/efforts")).await[0]["load"].as_f64().unwrap();
+    assert!((11.0..=12.5).contains(&load), "{load}");
+    let method: String = sqlx::query_scalar("SELECT method FROM effort_loads").fetch_one(&f.db.reader).await.unwrap();
+    assert_eq!(method, "samples");
+    // Nichts mehr zu tun; die Versuchsliste des Segments zeigt denselben Wert
+    let before: i64 = sqlx::query_scalar("SELECT computed_at_ms FROM effort_loads").fetch_one(&f.db.reader).await.unwrap();
+    refresh(&f).await;
+    let after: i64 = sqlx::query_scalar("SELECT computed_at_ms FROM effort_loads").fetch_one(&f.db.reader).await.unwrap();
+    assert_eq!(before, after);
+    let seg = v["data"]["id"].as_str().unwrap();
+    assert_eq!(get(&f, &format!("/api/v1/segments/{seg}/attempts")).await[0]["load"].as_f64(), Some(load));
+}

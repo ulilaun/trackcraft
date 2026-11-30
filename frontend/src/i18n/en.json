@@ -468,6 +468,8 @@
   "efforts.col.speed": "Avg speed",
   "efforts.col.pace": "Pace",
   "efforts.col.hr": "HR avg / max",
+  "efforts.col.load": "Load",
+  "efforts.col.loadHint": "Load over the attempt only",
   "efforts.col.rank": "Rank",
   "efforts.col.saved": "Gap",
   "efforts.rankOf": "{rank} of {of}",

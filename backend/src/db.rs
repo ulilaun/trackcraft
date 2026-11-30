@@ -32,6 +32,7 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
     (21, include_str!("../migrations/0021_backup_state.sql")),
     (22, include_str!("../migrations/0022_revision_history.sql")),
     (23, include_str!("../migrations/0023_backup_settings.sql")),
+    (24, include_str!("../migrations/0024_effort_loads.sql")),
 ];
 
 /// Schemaversion dieses Programms.

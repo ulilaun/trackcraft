@@ -14,6 +14,7 @@ import {
   readFilter,
   referencePoints,
   segmentPath,
+  attemptSortFirstDesc,
   sortAttempts,
   toggleSort,
   type BoardRow,
@@ -210,5 +211,9 @@ describe("Sortierung (#78)", () => {
     // Gleichstand a/d bleibt in der Ausgangsreihenfolge
     expect(ids(sortAttempts(rows, "hr", true))).toEqual(["a", "d", "c", "b"]);
     expect(ids(sortAttempts(rows, "hr", false))).toEqual(["c", "a", "d", "b"]);
+    // Belastung: höchste zuerst, noch nicht berechnete am Ende
+    const loads = [12, null, 20, 8].map((load, i) => ({ ...rows[i]!, effort: { ...rows[i]!.effort, load } }));
+    expect(attemptSortFirstDesc("load")).toBe(true);
+    expect(ids(sortAttempts(loads, "load", true))).toEqual(["c", "a", "d", "b"]);
   });
 });

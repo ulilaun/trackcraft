@@ -47,6 +47,7 @@ function effort(over: Partial<Effort> = {}): Effort {
     coverage_ratio: 1,
     avg_heart_rate_bpm: 150,
     max_heart_rate_bpm: 171,
+    load: 12.4,
     segment: { kind: "segment", category: "climb", sport_class: "cycling", length_m: 1520, elevation_gain_m: 88, average_grade_pct: 5.8, ranked_count: 7 },
     ...over,
   };

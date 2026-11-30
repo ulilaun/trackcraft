@@ -324,6 +324,7 @@ export function SegmentDetailPage() {
                   {attemptTh("time", t("efforts.col.time"), "right")}
                   {attemptTh("speed", t(running ? "efforts.col.pace" : "efforts.col.speed"), "right")}
                   {attemptTh("hr", t("efforts.col.hr"), "right")}
+                  {attemptTh("load", t("efforts.col.load"), "right", t("efforts.col.loadHint"))}
                   {attemptTh("record", t("segment.attempts.col.record"), "left")}
                   {attemptTh("behind", t("efforts.col.saved"), "right", t("segment.board.behind"))}
                 </tr>
@@ -379,6 +380,9 @@ export function SegmentDetailPage() {
                           </span>
                         )}
                         {e.avg_heart_rate_bpm ?? "–"} / {e.max_heart_rate_bpm ?? "–"}
+                      </td>
+                      <td className={`${td} num text-right`} data-testid="attempt-load">
+                        {e.load == null ? "–" : num(e.load)}
                       </td>
                       <td className={td}>
                         {e.status === "valid" ? (

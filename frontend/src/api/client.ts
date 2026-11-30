@@ -436,6 +436,8 @@ export interface Effort {
   coverage_ratio: number | null;
   avg_heart_rate_bpm: number | null;
   max_heart_rate_bpm: number | null;
+  /** Belastung (TRIMP) nur über die Zeit des Versuchs; null, solange noch nicht berechnet */
+  load: number | null;
   /** Nur in den Versuchen einer Aktivität. */
   segment?: {
     kind: SegmentKind;
