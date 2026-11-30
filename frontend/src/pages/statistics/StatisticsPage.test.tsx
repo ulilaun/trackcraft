@@ -54,7 +54,7 @@ function stats(): StatisticsResponse["data"] {
       { month: "2026-03", sport_class: "cycling", count: 3, distance_m: 120_000, total_time_ms: 16_200_000, elevation_gain_m: 1500 },
       { month: "2026-04", sport_class: "running", count: 1, distance_m: 10_000, total_time_ms: 3_000_000, elevation_gain_m: 0 },
     ],
-    by_week: [{ week: "2026-W10", week_start: "2026-03-02", sport_class: "cycling", count: 3, distance_m: 120_000, total_time_ms: 16_200_000 }],
+    by_week: [{ week: "2026-W10", week_start: "2026-03-02", sport_class: "cycling", count: 3, distance_m: 120_000, total_time_ms: 16_200_000, load: 210 }],
     records: [
       { sport_class: "cycling", kind: "distance", value: 61_234, equaled_count: 0, activity: { id: "a1", title: "Große Runde", start_time: "2026-03-05T09:00:00.000Z", sub_sport: null } },
       { sport_class: "running", kind: "speed", value: 12, equaled_count: 1, activity: { id: "r1", title: "Lauf am Fluss", start_time: "2026-04-10T07:00:00.000Z", sub_sport: null } },
@@ -203,6 +203,20 @@ describe("Statistikseite", () => {
     expect(within(run).getByText("5:00")).toBeInTheDocument();
     expect(within(run).getByRole("link", { name: /Lauf am Fluss · 1× eingestellt/ })).toHaveAttribute("href", "/aktivitaeten/r1");
     expect(screen.queryByTestId("records-ebike")).not.toBeInTheDocument();
+  });
+
+  it("Datenart je Woche: Vorgabe Distanz, Zeit und Belastung wählbar, ohne neue Abfrage", async () => {
+    setup("/statistik?von=2026-03-01&bis=2026-04-30");
+    expect(await screen.findByText("Distanz je Woche")).toBeInTheDocument();
+    const group = screen.getByRole("group", { name: "Datenart je Woche" });
+    expect(within(group).getByRole("button", { name: "Distanz" })).toHaveAttribute("aria-pressed", "true");
+    const before = calls.length;
+    fireEvent.click(within(group).getByRole("button", { name: "Belastung" }));
+    expect(screen.getByText("Belastung je Woche")).toBeInTheDocument();
+    expect(within(group).getByRole("button", { name: "Belastung" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(group).getByRole("button", { name: "Zeit" }));
+    expect(screen.getByText("Zeit je Woche")).toBeInTheDocument();
+    expect(calls.filter((c) => c.includes("/stats?")).length).toBe(calls.slice(0, before).filter((c) => c.includes("/stats?")).length);
   });
 
   it("Neue Saison anlegen, Konflikt am Feld, Ändern und Löschen mit Bestätigung", async () => {

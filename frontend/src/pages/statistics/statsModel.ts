@@ -8,16 +8,22 @@ import { SPORT_CLASSES, zeroBySport } from "../../utils/sports";
 /** Gewählter Zeitraum: eine Saison (`id` null = Vorgabesaison), ein Kalenderjahr oder Von/Bis. */
 export type Period = { kind: "season"; id: string | null } | { kind: "year"; year: number } | { kind: "range"; from: string; to: string };
 
+/** Datenart der Wochenbalken (Issue #81, Uli 29.11.2026: Vorgabe Distanz). */
+export type WeekValue = "distance" | "time" | "load";
+export const WEEK_VALUES: WeekValue[] = ["distance", "time", "load"];
+const WEEK_PARAM: Record<WeekValue, string> = { distance: "distanz", time: "zeit", load: "belastung" };
+
 export interface Selection {
   period: Period;
   sport: SportClass | null;
   sub: string | null;
+  week: WeekValue;
 }
 
 const SPORTS: SportClass[] = SPORT_CLASSES;
 const day = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Auswahl aus der Adresse: `?saison=`, `?jahr=`, `?von=&bis=`, `?sport=`, `?sub=`; ohne Angabe die Vorgabesaison. */
+/** Auswahl aus der Adresse: `?saison=`, `?jahr=`, `?von=&bis=`, `?sport=`, `?sub=`, `?woche=`; ohne Angabe die Vorgabesaison und Distanz. */
 export function readSelection(p: URLSearchParams): Selection {
   const raw = p.get("sport");
   const sport = SPORTS.includes(raw as SportClass) ? (raw as SportClass) : null;
@@ -29,7 +35,8 @@ export function readSelection(p: URLSearchParams): Selection {
   if ((day.test(from) || day.test(to)) && !(day.test(from) && day.test(to) && to < from)) {
     period = { kind: "range", from: day.test(from) ? from : "", to: day.test(to) ? to : "" };
   } else if (Number.isInteger(year) && year >= 1970 && year <= 9999) period = { kind: "year", year };
-  return { period, sport, sub };
+  const week = WEEK_VALUES.find((w) => WEEK_PARAM[w] === p.get("woche")) ?? "distance";
+  return { period, sport, sub, week };
 }
 
 export function writeSelection(s: Selection): URLSearchParams {
@@ -42,6 +49,7 @@ export function writeSelection(s: Selection): URLSearchParams {
   }
   if (s.sport) p.set("sport", s.sport);
   if (s.sport && s.sub) p.set("sub", s.sub);
+  if (s.week !== "distance") p.set("woche", WEEK_PARAM[s.week]);
   return p;
 }
 
@@ -152,8 +160,11 @@ function mondayOf(d: string): string {
   return addDays(d, -((wd + 6) % 7));
 }
 
-/** Zeit je ISO-Woche in Stunden, lückenlos von der ersten bis zur letzten Woche (höchstens 160 Wochen). */
-export function weekBars(buckets: WeekBucket[], from?: string | null, to?: string | null): StackBar[] {
+/**
+ * Wert je ISO-Woche (Distanz in km, Zeit in Stunden oder Belastung), lückenlos von der ersten bis zur letzten Woche
+ * (höchstens 160 Wochen).
+ */
+export function weekBars(buckets: WeekBucket[], value: WeekValue, from?: string | null, to?: string | null): StackBar[] {
   const starts = buckets.map((b) => b.week_start).sort();
   const first = from ? mondayOf(from) : starts[0];
   const last = to ? mondayOf(to) : starts[starts.length - 1];
@@ -167,7 +178,7 @@ export function weekBars(buckets: WeekBucket[], from?: string | null, to?: strin
   }
   for (const b of buckets) {
     const bar = out.find((x) => x.key === b.week_start);
-    if (bar) bar[b.sport_class] += b.total_time_ms / 3_600_000;
+    if (bar) bar[b.sport_class] += value === "distance" ? b.distance_m / 1000 : value === "time" ? b.total_time_ms / 3_600_000 : b.load;
   }
   return out;
 }

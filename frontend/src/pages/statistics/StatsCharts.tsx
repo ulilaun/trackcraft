@@ -14,9 +14,12 @@ const SWATCH: Record<SportClass, string> = {
   unknown: "bg-unknown",
 };
 
-/** Wert mit Einheit: km mit einer Nachkommastelle, Stunden als h:mm. */
-export function chartValue(v: number, unit: "km" | "h"): string {
+export type ChartUnit = "km" | "h" | "load";
+
+/** Wert mit Einheit: km mit einer Nachkommastelle, Stunden als h:mm, Belastung ganzzahlig ohne Einheit. */
+export function chartValue(v: number, unit: ChartUnit): string {
   if (unit === "km") return `${num(v, 1)} km`;
+  if (unit === "load") return num(Math.round(v));
   const min = Math.round(v * 60);
   return `${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")} h`;
 }
@@ -30,7 +33,7 @@ function StackTooltip({
   active?: boolean;
   payload?: { payload: StackBar }[];
   classes: SportClass[];
-  unit: "km" | "h";
+  unit: ChartUnit;
 }) {
   const d = payload?.[0]?.payload;
   if (!active || !d) return null;
@@ -58,7 +61,7 @@ function StackTooltip({
 }
 
 /** Gestapelte Balken nach Sportklasse in deren Farbe (RFC-0006 „Statistik“). */
-export function StackedBars({ bars, classes, unit, height = 200 }: { bars: StackBar[]; classes: SportClass[]; unit: "km" | "h"; height?: number }) {
+export function StackedBars({ bars, classes, unit, height = 200 }: { bars: StackBar[]; classes: SportClass[]; unit: ChartUnit; height?: number }) {
   return (
     <div style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
@@ -97,7 +100,7 @@ export function StackedBars({ bars, classes, unit, height = 200 }: { bars: Stack
 }
 
 /** Ring mit den Anteilen der Sportklassen, Legende darunter. */
-export function ShareRing({ parts, unit }: { parts: { sport: SportClass; value: number; share: number }[]; unit: "km" | "h" }) {
+export function ShareRing({ parts, unit }: { parts: { sport: SportClass; value: number; share: number }[]; unit: ChartUnit }) {
   return (
     <div className="grid content-start gap-2">
       <div className="h-36">
