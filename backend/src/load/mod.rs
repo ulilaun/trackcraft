@@ -20,6 +20,7 @@ use tokio::sync::{Mutex, Notify};
 use crate::activities::{SPORT_CLASSES, nullable};
 use crate::config::Validated;
 use crate::db::{Db, bump_revision, new_id};
+use crate::domain::track::Point;
 use model::{Computed, DayLoad, DayValue, Model, ZONES, Zones};
 
 /// Weckt den Hintergrund nach Änderungen.
@@ -648,6 +649,141 @@ pub async fn refresh(cfg: &Validated, db: &Db) -> anyhow::Result<usize> {
     }
     if total > 0 {
         tracing::info!(total, "Belastung berechnet");
+    }
+    refresh_efforts(cfg, db, &s, &sets).await?;
+    Ok(total)
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Belastung je Versuch (Issue #77): dieselbe Rechnung wie je Aktivität, aber nur über das Zeitfenster des Versuchs.
+
+struct EffortRow {
+    id: String,
+    activity_id: String,
+    start_ms: i64,
+    end_ms: i64,
+    duration_ms: i64,
+    avg_hr: Option<u32>,
+    class: String,
+}
+
+struct EffortTodo<'a> {
+    row: EffortRow,
+    plan: Plan<'a>,
+    hash: String,
+}
+
+/// Versuche des veröffentlichten Stands, deren Belastung fehlt oder nicht mehr zu den Eingaben passt; nach Aktivität sortiert.
+async fn effort_todo<'a>(cfg: &Validated, db: &Db, s: &Settings, sets: &'a [ZoneSet]) -> anyhow::Result<Vec<EffortTodo<'a>>> {
+    let stored: HashMap<String, String> = sqlx::query("SELECT effort_id, inputs_hash FROM effort_loads")
+        .fetch_all(&db.reader)
+        .await?
+        .iter()
+        .map(|r| (r.get("effort_id"), r.get("inputs_hash")))
+        .collect();
+    let rows = sqlx::query(
+        "SELECT e.id, e.activity_id, e.start_time_ms, e.end_time_ms, e.duration_ms, e.avg_heart_rate_bpm, \
+         a.sport_class, a.start_time_ms AS activity_start_ms, a.avg_heart_rate_bpm AS activity_hr, a.revision \
+         FROM segment_efforts e JOIN activities a ON a.id = e.activity_id \
+         WHERE e.calculation_version_id = (SELECT id FROM calculation_versions WHERE status = 'published') \
+         AND e.start_time_ms IS NOT NULL AND e.end_time_ms IS NOT NULL AND e.end_time_ms > e.start_time_ms \
+         ORDER BY e.activity_id, e.start_time_ms",
+    )
+    .fetch_all(&db.reader)
+    .await?;
+    let mut out = Vec::new();
+    for r in &rows {
+        let start_ms: i64 = r.get("start_time_ms");
+        let end_ms: i64 = r.get("end_time_ms");
+        let row = EffortRow {
+            id: r.get("id"),
+            activity_id: r.get("activity_id"),
+            start_ms,
+            end_ms,
+            duration_ms: r.get::<Option<i64>, _>("duration_ms").unwrap_or(end_ms - start_ms),
+            avg_hr: r.get::<Option<i64>, _>("avg_heart_rate_bpm").map(|v| v as u32),
+            class: r.get("sport_class"),
+        };
+        let activity_start: i64 = r.get("activity_start_ms");
+        let day = chrono::DateTime::from_timestamp_millis(activity_start).unwrap_or_default().with_timezone(&cfg.timezone).date_naive();
+        let has_hr = row.avg_hr.is_some() || r.get::<Option<i64>, _>("activity_hr").is_some();
+        let set = if has_hr { applicable(sets, &row.class, day) } else { None };
+        let revision: i64 = r.get("revision");
+        let window = json!([row.start_ms, row.end_ms, row.duration_ms, row.avg_hr]);
+        let per_hour = s.per_hour(&row.class);
+        let (plan, inputs) = match set {
+            Some(z) => (Plan::Hr(z), json!(["hr", model::FORMULA_VERSION, revision, window, s.sex_factor, per_hour, z.fingerprint()])),
+            None => (Plan::Estimate, json!(["est", model::FORMULA_VERSION, revision, window, per_hour])),
+        };
+        let h = hash(&inputs);
+        if stored.get(&row.id) != Some(&h) {
+            out.push(EffortTodo { row, plan, hash: h });
+        }
+    }
+    Ok(out)
+}
+
+/// Messpunkte im Zeitfenster `[start, end]`, je Abschnitt.
+fn window(sections: &[Vec<Point>], start_ms: i64, end_ms: i64) -> Vec<Vec<Point>> {
+    sections.iter().map(|s| s.iter().filter(|p| p.t_ms.is_some_and(|t| t >= start_ms && t <= end_ms)).copied().collect()).collect()
+}
+
+/// Belastung eines Versuchs: Messpunkte im Fenster, sonst Durchschnitts-HF des Versuchs, sonst Schätzung je Stunde.
+fn effort_load(row: &EffortRow, plan: &Plan, sections: Option<&[Vec<Point>]>, s: &Settings) -> (&'static str, f64) {
+    if let Plan::Hr(set) = plan {
+        if let Some(c) = sections.and_then(|p| model::from_samples(&window(p, row.start_ms, row.end_ms), &set.zones, s.sex_factor)) {
+            return ("samples", c.trimp);
+        }
+        if let Some(hr) = row.avg_hr {
+            return ("average", model::from_average(hr, row.duration_ms, &set.zones, s.sex_factor).trimp);
+        }
+    }
+    ("estimated", model::estimated(row.duration_ms, s.per_hour(&row.class)).trimp)
+}
+
+/// Rechnet fehlende oder veraltete Belastungen der Versuche; liefert ihre Zahl.
+async fn refresh_efforts(cfg: &Validated, db: &Db, s: &Settings, sets: &[ZoneSet]) -> anyhow::Result<usize> {
+    let list = effort_todo(cfg, db, s, sets).await?;
+    let total = list.len();
+    let now = chrono::Utc::now().timestamp_millis();
+    // Messpunkte der zuletzt gelesenen Aktivität; die Liste ist nach Aktivität sortiert
+    let mut cache: Option<(String, Vec<Vec<Point>>)> = None;
+    for chunk in list.chunks(BATCH) {
+        let mut computed = Vec::with_capacity(chunk.len());
+        {
+            let mut conn = db.reader.acquire().await?;
+            for t in chunk {
+                let sections = if matches!(t.plan, Plan::Hr(_)) {
+                    if cache.as_ref().is_none_or(|(id, _)| *id != t.row.activity_id) {
+                        cache = Some((t.row.activity_id.clone(), crate::calculation::sections(&mut conn, &t.row.activity_id).await?));
+                    }
+                    cache.as_ref().map(|(_, p)| p.as_slice())
+                } else {
+                    None
+                };
+                let (method, trimp) = effort_load(&t.row, &t.plan, sections, s);
+                computed.push((t, method, trimp));
+            }
+        }
+        let mut tx = db.writer.begin().await?;
+        for (t, method, trimp) in computed {
+            sqlx::query(
+                "INSERT OR REPLACE INTO effort_loads (effort_id, inputs_hash, method, trimp, computed_at_ms) \
+                 SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM segment_efforts WHERE id = ?)",
+            )
+            .bind(&t.row.id)
+            .bind(&t.hash)
+            .bind(method)
+            .bind(trimp.max(0.0))
+            .bind(now)
+            .bind(&t.row.id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+    }
+    if total > 0 {
+        tracing::info!(total, "Belastung der Versuche berechnet");
     }
     Ok(total)
 }

@@ -332,10 +332,10 @@ export function board(
 }
 
 /** Spalten der Versuchsliste am Segment, sortierbar im Browser (#78). */
-export type AttemptSort = "rank" | "date" | "time" | "speed" | "hr" | "record" | "behind";
+export type AttemptSort = "rank" | "date" | "time" | "speed" | "hr" | "load" | "record" | "behind";
 
-/** Zuerst absteigend: Datum (neueste oben), Tempo (schnellste oben), Herzfrequenz (höchste oben). */
-const ATTEMPT_DESC_FIRST: AttemptSort[] = ["date", "speed", "hr"];
+/** Zuerst absteigend: Datum (neueste oben), Tempo (schnellste oben), Herzfrequenz und Belastung (höchste oben). */
+const ATTEMPT_DESC_FIRST: AttemptSort[] = ["date", "speed", "hr", "load"];
 
 export function attemptSortFirstDesc(field: AttemptSort): boolean {
   return ATTEMPT_DESC_FIRST.includes(field);
@@ -355,6 +355,8 @@ function attemptKey(r: BoardRow, field: AttemptSort): number | null {
       return e.status === "valid" && e.duration_ms != null && e.duration_ms > 0 ? 1 / e.duration_ms : null;
     case "hr":
       return e.avg_heart_rate_bpm;
+    case "load":
+      return e.load;
     case "record":
       // absolute Bestzeit (Medaille), dann Saison-, dann Jahresbestzeit, dann ohne Marke; ungültige ans Ende
       if (e.status !== "valid") return null;

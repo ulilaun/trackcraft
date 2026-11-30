@@ -1776,7 +1776,7 @@ components:
     EffortStatus: {type: string, enum: [valid, not_ranked]}
     Effort:
       type: object
-      required: [id, segment_id, segment_name, activity_id, activity_title, activity_sport_class, activity_sub_sport, attempt_position, status, not_ranked_reason, start_time, end_time, duration_ms, rank, record_kind, improvement_ms, coverage_ratio, avg_heart_rate_bpm, max_heart_rate_bpm]
+      required: [id, segment_id, segment_name, activity_id, activity_title, activity_sport_class, activity_sub_sport, attempt_position, status, not_ranked_reason, start_time, end_time, duration_ms, rank, record_kind, improvement_ms, coverage_ratio, avg_heart_rate_bpm, max_heart_rate_bpm, load]
       properties:
         id: {$ref: '#/components/schemas/Uuid'}
         segment_id: {$ref: '#/components/schemas/Uuid'}
@@ -1797,6 +1797,7 @@ components:
         coverage_ratio: {type: [number, 'null'], minimum: 0, maximum: 1}
         avg_heart_rate_bpm: {type: [integer, 'null'], minimum: 1, description: 'Zeitgewichteter Ø über den Versuch (RFC-0002 Abschnitt 6)'}
         max_heart_rate_bpm: {type: [integer, 'null'], minimum: 1}
+        load: {type: [number, 'null'], minimum: 0, description: 'Belastung (Banister-TRIMP) nur über die Zeit des Versuchs; null, solange sie noch nicht berechnet ist'}
         segment:
           type: object
           description: Nur in `listActivityEfforts`, Kurzangaben für die Segmenttabelle des Aktivitätsdetails (RFC-0006)
@@ -1845,6 +1846,7 @@ components:
               activity_sub_sport: road
               avg_heart_rate_bpm: 148
               max_heart_rate_bpm: 167
+              load: 12.4
             - id: 0198c1f9-0000-7000-8000-00000000a002
               segment_id: 0198c1f2-aaaa-7c1e-9d44-2f6a1b8e5a11
               segment_name: Puerta de la Cabra
@@ -1864,6 +1866,7 @@ components:
               activity_sub_sport: road
               avg_heart_rate_bpm: null
               max_heart_rate_bpm: null
+              load: null
           meta:
             total: 2
             limit: 50
