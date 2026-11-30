@@ -10,6 +10,7 @@ import {
   initialRange,
   initialSport,
   makeAxis,
+  zoomTargets,
   moveNearer,
   passages,
   selectionPoints,
@@ -208,5 +209,15 @@ describe("Formular", () => {
     expect(createProblem({ name: " ", description: "", location: "", sport: "" }, 30, 20)).toBe("create.problem.name");
     expect(createProblem({ name: "A", description: "", location: "", sport: "" }, 30, 20)).toBe("create.problem.sport");
     expect(createProblem({ name: "A", description: "", location: "", sport: "ebike" }, 30, 20)).toBeNull();
+  });
+});
+
+describe("zoomTargets (#79)", () => {
+  const pts = [0, 1, 2, 3, 4].map((i) => ({ index: i, lat: 39.5 + i / 1000, lon: 2.6, ele: null, t: null, d: i * 100 }));
+  it("Strecke: nur Start und Ziel der Auswahl", () => {
+    expect(zoomTargets("route", pts, [1, 3])).toEqual([pts[1], pts[3]]);
+  });
+  it("Segment: die ganze Auswahl", () => {
+    expect(zoomTargets("segment", pts, [1, 3])).toEqual([pts[1], pts[2], pts[3]]);
   });
 });
