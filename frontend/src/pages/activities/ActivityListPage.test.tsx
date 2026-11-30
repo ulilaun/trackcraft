@@ -72,6 +72,19 @@ describe("Aktivitätenliste", () => {
     expect(screen.getAllByText("312 m").length).toBe(2);
   });
 
+  it("Summenzeile steht unter den passenden Spalten (#82)", async () => {
+    setup();
+    await screen.findByText("Runde 0");
+    const table = screen.getByRole("table");
+    const head = Array.from(table.querySelectorAll("thead th"));
+    const foot = Array.from(table.querySelectorAll("tfoot td"));
+    expect(foot.length).toBe(head.length);
+    const footAt = (label: string) => foot[head.findIndex((th) => th.textContent?.includes(label))]?.textContent;
+    expect(footAt("Distanz")).toMatch(/ km$/);
+    expect(footAt("Schnitt")).toBe("25,0 km/h");
+    expect(footAt("Aufstieg")).toBe("312 m");
+  });
+
   it("Gesamt, Sportklasse und Untertyp über das Pfeilmenü, sortieren", async () => {
     setup();
     await screen.findByText("Runde 0");
