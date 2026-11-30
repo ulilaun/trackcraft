@@ -14,7 +14,9 @@ import {
   readFilter,
   referencePoints,
   segmentPath,
+  sortAttempts,
   toggleSort,
+  type BoardRow,
   writeFilter,
 } from "./segmentModel";
 import { attempts, effort, segment, track } from "./testData";
@@ -179,5 +181,34 @@ describe("Bestenliste nach Zeitraum", () => {
   it("Jahresgrenze in der Zeitzone der Installation", () => {
     expect(localYear("2025-12-31T23:30:00Z", "Europe/Berlin")).toBe(2026);
     expect(localYear("2025-12-31T23:30:00Z", "UTC")).toBe(2025);
+  });
+});
+
+describe("Sortierung (#78)", () => {
+  it("Segmentliste: neue Spalten in der Adresse, Text und Bestzeit zuerst aufsteigend", () => {
+    const f = readFilter(new URLSearchParams("sort=-attempt_count"), "segment");
+    expect([f.sort, f.desc]).toEqual(["attempt_count", true]);
+    expect(writeFilter(f).get("sort")).toBe("-attempt_count");
+    expect(toggleSort(f, "category").desc).toBe(false);
+    expect(toggleSort(f, "best_duration_ms").desc).toBe(false);
+    expect(toggleSort(f, "last_attempt_time").desc).toBe(true);
+    expect(toggleSort(f, "attempt_count").desc).toBe(false);
+  });
+
+  it("Versuchsliste: stabil, fehlende Werte in beiden Richtungen am Ende", () => {
+    const row = (id: string, over: Partial<BoardRow> & { ms?: number | null; bpm?: number | null }): BoardRow => ({
+      effort: effort({ id, duration_ms: over.ms === undefined ? 300_000 : over.ms, avg_heart_rate_bpm: over.bpm ?? null }),
+      badge: over.badge ?? null,
+      rank: over.rank ?? null,
+      behindMs: over.behindMs ?? null,
+      hr: null,
+    });
+    const rows = [row("a", { rank: 2, bpm: 150 }), row("b", { rank: null, bpm: null }), row("c", { rank: 1, bpm: 140 }), row("d", { rank: 3, bpm: 150 })];
+    const ids = (r: BoardRow[]) => r.map((x) => x.effort.id);
+    expect(ids(sortAttempts(rows, "rank", false))).toEqual(["c", "a", "d", "b"]);
+    expect(ids(sortAttempts(rows, "rank", true))).toEqual(["d", "a", "c", "b"]);
+    // Gleichstand a/d bleibt in der Ausgangsreihenfolge
+    expect(ids(sortAttempts(rows, "hr", true))).toEqual(["a", "d", "c", "b"]);
+    expect(ids(sortAttempts(rows, "hr", false))).toEqual(["c", "a", "d", "b"]);
   });
 });

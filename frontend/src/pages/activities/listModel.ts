@@ -3,7 +3,15 @@ import type { Season, SportClass } from "../../api/client";
 import { addDays } from "../../utils/format";
 import { SPORT_CLASSES } from "../../utils/sports";
 
-export type SortField = "start_time" | "distance_m" | "total_time_ms" | "elevation_gain_m" | "load";
+export type SortField =
+  | "title"
+  | "start_time"
+  | "distance_m"
+  | "total_time_ms"
+  | "avg_speed_kmh"
+  | "elevation_gain_m"
+  | "avg_heart_rate_bpm"
+  | "load";
 
 /**
  * Zeitraum der Liste: Knopfreihe Gesamt · Letzte 12 Wochen · Jahr · Saison · Von–Bis.
@@ -55,7 +63,7 @@ export function readFilter(p: URLSearchParams): ListFilter {
   const sortRaw = p.get("sort") ?? "-start_time";
   const desc = sortRaw.startsWith("-");
   const field = sortRaw.replace(/^-/, "");
-  const fields: SortField[] = ["start_time", "distance_m", "total_time_ms", "elevation_gain_m", "load"];
+  const fields: SortField[] = ["title", "start_time", "distance_m", "total_time_ms", "avg_speed_kmh", "elevation_gain_m", "avg_heart_rate_bpm", "load"];
   return {
     period: readPeriod(p),
     q: p.get("q") ?? "",
@@ -91,8 +99,9 @@ export function writePeriod(p: URLSearchParams, z: ListPeriod): void {
 }
 
 /** Klick auf einen Spaltenkopf: erst absteigend, dann aufsteigend. */
+/** Klick auf einen Spaltenkopf: Titel zuerst A–Z, Zahlen zuerst absteigend, dann umgekehrt. */
 export function toggleSort(f: ListFilter, field: SortField): ListFilter {
-  return f.sort === field ? { ...f, desc: !f.desc } : { ...f, sort: field, desc: true };
+  return f.sort === field ? { ...f, desc: !f.desc } : { ...f, sort: field, desc: field !== "title" };
 }
 
 /** Name einer Sportklasse: ganze Klasse; dieselbe Klasse noch einmal behält ihren Untertyp. */

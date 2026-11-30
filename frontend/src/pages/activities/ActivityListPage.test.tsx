@@ -100,7 +100,7 @@ describe("Aktivitätenliste", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Radfahren" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Untertyp Radfahren wählen" })).toHaveTextContent("MTB");
-    fireEvent.click(await screen.findByText("Distanz", { selector: "th" }));
+    fireEvent.click(within(await screen.findByRole("columnheader", { name: "Distanz" })).getByRole("button"));
     await waitFor(() =>
       expect(calls.at(-1)).toBe("/api/v1/activities?sport_class=cycling&sub_sport=mtb&sort=-distance_m&limit=50&offset=0"),
     );
@@ -109,6 +109,13 @@ describe("Aktivitätenliste", () => {
     expect(screen.getByRole("menuitemradio", { name: "MTB" })).toHaveAttribute("aria-checked", "true");
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Alle Radfahren" }));
     await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/aktivitaeten?zeitraum=alle&sport=cycling&sort=-distance_m"));
+    // Alle Spalten sortierbar (#78): Ø HF zuerst absteigend, Titel zuerst A–Z
+    fireEvent.click(within(await screen.findByRole("columnheader", { name: "Ø HF" })).getByRole("button"));
+    await waitFor(() => expect(calls.at(-1)).toContain("sort=-avg_heart_rate_bpm"));
+    fireEvent.click(within(await screen.findByRole("columnheader", { name: "Titel" })).getByRole("button"));
+    await waitFor(() => expect(calls.at(-1)).toContain("sort=title&"));
+    fireEvent.click(within(await screen.findByRole("columnheader", { name: "Schnitt" })).getByRole("button"));
+    await waitFor(() => expect(calls.at(-1)).toContain("sort=-avg_speed_kmh"));
   });
 
   it("Jahr und Von–Bis", async () => {

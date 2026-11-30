@@ -361,6 +361,55 @@ async fn route_update_filter_and_delete() {
     let (_, v) = get(&f, "/api/v1/segments?sort=-length_m").await;
     let names: Vec<&str> = v["data"].as_array().unwrap().iter().map(|s| s["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["Hausrunde", "Mitte"]);
+    // Berechnete Spalten (#78): beide Richtungen, fehlende Werte am Ende, Seite nach dem Sortieren
+    let key = |s: &Value, field: &str| -> Option<f64> {
+        match field {
+            "category" => s["category"].as_str().map(|c| {
+                ["climb", "descent", "rolling", "loop", "out_and_back", "point_to_point"].iter().position(|x| *x == c).unwrap() as f64
+            }),
+            "sport_class" => {
+                s["sport_class"].as_str().map(|c| ["cycling", "ebike", "running", "skiing"].iter().position(|x| *x == c).unwrap() as f64)
+            }
+            "attempt_count" => s["summary"]["attempt_count"].as_f64(),
+            "best_duration_ms" => s["summary"]["best"]["duration_ms"].as_f64(),
+            "last_attempt_time" => s["summary"]["last_attempt_time"]
+                .as_str()
+                .map(|t| chrono::DateTime::parse_from_rfc3339(t).unwrap().timestamp_millis() as f64),
+            f => s[f].as_f64(),
+        }
+    };
+    for field in
+        ["category", "sport_class", "elevation_gain_m", "average_grade_pct", "attempt_count", "best_duration_ms", "last_attempt_time"]
+    {
+        for desc in [false, true] {
+            let sort = if desc { format!("-{field}") } else { field.to_string() };
+            let (s, v) = get(&f, &format!("/api/v1/segments?sort={sort}")).await;
+            assert_eq!(s, StatusCode::OK, "{sort}: {v}");
+            let keys: Vec<Option<f64>> = v["data"].as_array().unwrap().iter().map(|s| key(s, field)).collect();
+            assert_eq!(keys.len(), 2, "{sort}");
+            let ok = match (keys[0], keys[1]) {
+                (Some(x), Some(y)) => {
+                    if desc {
+                        x >= y
+                    } else {
+                        x <= y
+                    }
+                }
+                (None, Some(_)) => false,
+                _ => true,
+            };
+            assert!(ok, "{sort}: {keys:?}");
+            let (_, page) = get(&f, &format!("/api/v1/segments?sort={sort}&limit=1&offset=1")).await;
+            assert_eq!(page["data"].as_array().unwrap().len(), 1, "{sort}");
+            assert_eq!(page["data"][0]["id"], v["data"][1]["id"], "{sort}: Seite nach dem Sortieren");
+            assert_eq!(page["meta"]["total"], 2, "{sort}");
+        }
+    }
+    // Steigung: Hausrunde 3,0 %, Mitte eigener Wert; beide vorhanden, also echt verglichen
+    let (_, v) = get(&f, "/api/v1/segments?sort=-attempt_count").await;
+    assert!(v["data"][0]["summary"]["attempt_count"].as_i64() >= v["data"][1]["summary"]["attempt_count"].as_i64(), "{v}");
+    let (s, v) = get(&f, "/api/v1/segments?sort=rank").await;
+    assert_eq!((s, code(&v)), (StatusCode::BAD_REQUEST, "validation_failed"));
     let (_, v) = get(&f, "/api/v1/segments?q=MIT").await;
     assert_eq!(v["meta"]["total"], 1);
     let (s, v) = get(&f, "/api/v1/segments?sport_class=unknown").await;

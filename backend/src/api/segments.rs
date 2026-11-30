@@ -50,7 +50,7 @@ pub async fn list(State(state): State<AppState>, Query(params): Query<HashMap<St
         return Err(ApiError::validation("category", "invalid_value", "Unknown category"));
     }
     let order = match params.get("sort") {
-        None => "",
+        None => store::Order::Default,
         Some(s) => store::order_by(s).ok_or_else(|| ApiError::validation("sort", "invalid_value", "Unknown sort field"))?,
     };
     let (data, total, summary) =

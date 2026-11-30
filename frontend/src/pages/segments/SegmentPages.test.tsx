@@ -147,14 +147,14 @@ describe("Segmentliste", () => {
     expect(calls[0]).toBe("/api/v1/segments?kind=route&sort=name&limit=50&offset=0");
     expect(screen.getByText("Hausrunde").getAttribute("href")).toBe("/strecken/r1");
     // Strecken: Ort statt Steigung, Kategorien der Strecken als Filter
-    expect(screen.getByText("Ort", { selector: "th" })).toBeInTheDocument();
-    expect(screen.queryByText("Steigung", { selector: "th" })).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Ort" })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Steigung" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Rundkurs" }));
     await waitFor(() => expect(calls.at(-1)).toBe("/api/v1/segments?kind=route&category=loop&sort=name&limit=50&offset=0"));
     expect(screen.getByTestId("where").textContent).toBe("/strecken?art=loop");
     expect(screen.queryByRole("button", { name: "Anstieg" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Laufen" }));
-    fireEvent.click(await screen.findByText("Länge", { selector: "th" }));
+    fireEvent.click(within(await screen.findByRole("columnheader", { name: "Länge" })).getByRole("button"));
     await waitFor(() => expect(calls.at(-1)).toBe("/api/v1/segments?kind=route&sport_class=running&category=loop&sort=-length_m&limit=50&offset=0"));
   });
 
@@ -340,6 +340,21 @@ describe("Segmentseite", () => {
     expect(badge("Runde Wald")).toBe("Bestzeit Saison 2026");
     expect(badge("Feierabendrunde")).toBe("Bestzeit 2026");
     expect(badge("Alte Bestzeit")).toBeNull();
+
+    // Spaltenköpfe sortieren die Versuche (#78): Datum zuerst neueste, Zeit zuerst schnellste, zweiter Klick dreht um
+    const shown = names();
+    expect(shown.length).toBeGreaterThanOrEqual(2);
+    const only = (order: string[]) => order.filter((n) => shown.includes(n));
+    const head = (name: string) => within(screen.getByRole("columnheader", { name })).getByRole("button");
+    expect(screen.getByRole("columnheader", { name: "Zeit" })).toHaveAttribute("aria-sort", "none");
+    fireEvent.click(head("Datum · Aktivität"));
+    expect(names()).toEqual(only(["Feierabendrunde", "Runde Wald", "Alte Bestzeit"]));
+    expect(screen.getByRole("columnheader", { name: "Datum · Aktivität" })).toHaveAttribute("aria-sort", "descending");
+    fireEvent.click(head("Datum · Aktivität"));
+    expect(names()).toEqual(only(["Alte Bestzeit", "Runde Wald", "Feierabendrunde"]));
+    fireEvent.click(head("Zeit"));
+    expect(names()).toEqual(only(["Alte Bestzeit", "Feierabendrunde", "Runde Wald"]));
+    expect(screen.getByRole("columnheader", { name: "Zeit" })).toHaveAttribute("aria-sort", "ascending");
 
     // Pfeil am geteilten Knopf wählt ein anderes Jahr
     fireEvent.click(screen.getByRole("button", { name: "Jahr wählen" }));

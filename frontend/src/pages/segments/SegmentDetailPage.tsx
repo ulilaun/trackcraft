@@ -8,6 +8,7 @@ import { useFlash } from "../../components/Flash";
 import { CategoryIcon } from "../../components/CategoryIcon";
 import { PeriodButton, SeasonPill, YearPill } from "../../components/PeriodButton";
 import { Problem } from "../../components/Problem";
+import { SortTh } from "../../components/SortTh";
 import { ActivitySportIcon, SportIcon } from "../../components/SportIcon";
 import { useConfig } from "../../hooks/useConfig";
 import { t, type TextKey } from "../../i18n";
@@ -29,6 +30,9 @@ import {
   referencePoints,
   segmentPath,
   type BoardPeriod,
+  sortAttempts,
+  attemptSortFirstDesc,
+  type AttemptSort,
 } from "./segmentModel";
 
 /** Woher die Segmentseite geöffnet wurde (RFC-0006 „Navigation“); `activityId` hebt deren Versuch hervor. */
@@ -58,6 +62,7 @@ export function SegmentDetailPage() {
   const seasons = useSeasons();
   // Versuch unter der Maus, gemeinsam für Balken und Tabellenzeile
   const [hoverEffort, setHoverEffort] = useState<string | null>(null);
+  const [attemptSort, setAttemptSort] = useState<{ field: AttemptSort; desc: boolean } | null>(null);
 
   const segment = useQuery({
     queryKey: ["segments", "one", id],
@@ -151,7 +156,24 @@ export function SegmentDetailPage() {
     else navigate(listPath(s.kind), { replace: true });
   };
   const textButton = "flex items-center gap-1.5 rounded-lg border border-line bg-card-2 px-3 py-1.5 text-sm hover:border-accent";
-  const th = "px-2 py-1.5 text-left text-xs font-medium text-muted";
+  const thBox = "px-2 py-1.5 text-xs text-muted";
+  // Versuchsliste: ohne Klick in der Reihenfolge des Zeitraums (Platz), sonst nach der gewählten Spalte (#78)
+  const attemptRows = attemptSort ? sortAttempts(view.rows, attemptSort.field, attemptSort.desc) : view.rows;
+  const attemptTh = (field: AttemptSort, label: string, align: "left" | "right", title?: string) => {
+    const active = attemptSort?.field === field;
+    return (
+      <SortTh
+        active={active}
+        desc={active ? attemptSort.desc : false}
+        align={align}
+        className={thBox}
+        title={title}
+        onClick={() => setAttemptSort(active ? { field, desc: !attemptSort.desc } : { field, desc: attemptSortFirstDesc(field) })}
+      >
+        {label}
+      </SortTh>
+    );
+  };
   const td = "px-2 py-1.5";
 
   return (
@@ -297,19 +319,17 @@ export function SegmentDetailPage() {
             <table className="w-full whitespace-nowrap text-sm">
               <thead>
                 <tr className="border-b border-line">
-                  <th className={th}>{t("efforts.col.rank")}</th>
-                  <th className={th}>{t("segment.attempts.col.date")}</th>
-                  <th className={`${th} text-right`}>{t("efforts.col.time")}</th>
-                  <th className={`${th} text-right`}>{t(running ? "efforts.col.pace" : "efforts.col.speed")}</th>
-                  <th className={`${th} text-right`}>{t("efforts.col.hr")}</th>
-                  <th className={th}>{t("segment.attempts.col.record")}</th>
-                  <th className={`${th} text-right`} title={t("segment.board.behind")}>
-                    {t("efforts.col.saved")}
-                  </th>
+                  {attemptTh("rank", t("efforts.col.rank"), "left")}
+                  {attemptTh("date", t("segment.attempts.col.date"), "left")}
+                  {attemptTh("time", t("efforts.col.time"), "right")}
+                  {attemptTh("speed", t(running ? "efforts.col.pace" : "efforts.col.speed"), "right")}
+                  {attemptTh("hr", t("efforts.col.hr"), "right")}
+                  {attemptTh("record", t("segment.attempts.col.record"), "left")}
+                  {attemptTh("behind", t("efforts.col.saved"), "right", t("segment.board.behind"))}
                 </tr>
               </thead>
               <tbody>
-                {view.rows.map(({ effort: e, badge, rank, behindMs, hr }) => {
+                {attemptRows.map(({ effort: e, badge, rank, behindMs, hr }) => {
                   const mine = e.activity_id === origin.activityId;
                   const hovered = hoverEffort === e.id;
                   return (

@@ -177,9 +177,38 @@ async fn list_with_summary_filters_and_sort() {
     assert_eq!(v["data"][0]["id"], b.as_str());
     let (_, v) = get(&f, "/api/v1/activities?sort=elevation_gain_m").await;
     assert_eq!(v["data"][0]["id"], c.as_str());
+    // Neue Spalten (#78): Titel, Schnitt, Ø HF in beiden Richtungen
+    for (field, text) in [("title", true), ("avg_speed_kmh", false), ("avg_heart_rate_bpm", false)] {
+        for desc in [false, true] {
+            let sort = if desc { format!("-{field}") } else { field.to_string() };
+            let (s, v) = get(&f, &format!("/api/v1/activities?sort={sort}")).await;
+            assert_eq!(s, StatusCode::OK, "{sort}: {v}");
+            let rows = v["data"].as_array().unwrap();
+            assert_eq!(rows.len(), 3, "{sort}");
+            for w in rows.windows(2) {
+                let ok = if text {
+                    let (x, y) = (w[0][field].as_str().unwrap().to_lowercase(), w[1][field].as_str().unwrap().to_lowercase());
+                    if desc { x >= y } else { x <= y }
+                } else {
+                    match (w[0][field].as_f64(), w[1][field].as_f64()) {
+                        (Some(x), Some(y)) => {
+                            if desc {
+                                x >= y
+                            } else {
+                                x <= y
+                            }
+                        }
+                        (None, Some(_)) => false,
+                        _ => true,
+                    }
+                };
+                assert!(ok, "{sort}: {} vor {}", w[0][field], w[1][field]);
+            }
+        }
+    }
 
     // Ungültige Parameter
-    for q in ["sort=title", "sport_class=walking", "from=gestern", "foo=1", "route_id=x", "q="] {
+    for q in ["sort=avg_power", "sport_class=walking", "from=gestern", "foo=1", "route_id=x", "q="] {
         let (s, e) = get(&f, &format!("/api/v1/activities?{q}")).await;
         assert_eq!((s, code(&e)), (StatusCode::BAD_REQUEST, "validation_failed"), "{q}");
     }

@@ -10,6 +10,7 @@ import {
   type SegmentResponse,
   type StatisticsPeriodsResponse,
 } from "../../api/client";
+import { SortTh } from "../../components/SortTh";
 import { Card, KpiCard } from "../../components/Card";
 import { PeriodButton, SeasonPill, YearPill, periodSelect } from "../../components/PeriodButton";
 import { Problem } from "../../components/Problem";
@@ -183,15 +184,10 @@ export function ActivityListPage() {
   const s = meta?.summary;
   const remaining = meta ? meta.total - rows.length : 0;
 
-  const sortTh = (field: SortField, key: TextKey) => (
-    <th
-      className="cursor-pointer select-none px-3 py-2.5 text-right font-medium hover:text-text"
-      aria-sort={filter.sort === field ? (filter.desc ? "descending" : "ascending") : "none"}
-      onClick={() => apply(toggleSort(filter, field))}
-    >
+  const sortTh = (field: SortField, key: TextKey, align: "left" | "right" = "right") => (
+    <SortTh active={filter.sort === field} desc={filter.desc} align={align} onClick={() => apply(toggleSort(filter, field))}>
       {t(key)}
-      {filter.sort === field ? (filter.desc ? " ↓" : " ↑") : ""}
-    </th>
+    </SortTh>
   );
 
   return (
@@ -331,13 +327,13 @@ export function ActivityListPage() {
             <table className="w-full border-collapse whitespace-nowrap text-sm">
               <thead className="text-xs text-muted">
                 <tr>
-                  <th className="px-3 py-2.5 text-left font-medium">{t("list.col.title")}</th>
+                  {sortTh("title", "list.col.title", "left")}
                   {sortTh("start_time", "list.col.start")}
                   {sortTh("distance_m", "list.col.distance")}
                   {sortTh("total_time_ms", "list.col.time")}
-                  <th className="px-3 py-2.5 text-right font-medium">{t("list.col.avg")}</th>
+                  {sortTh("avg_speed_kmh", "list.col.avg")}
                   {sortTh("elevation_gain_m", "list.col.gain")}
-                  <th className="px-3 py-2.5 text-right font-medium">{t("list.col.hr")}</th>
+                  {sortTh("avg_heart_rate_bpm", "list.col.hr")}
                   {sortTh("load", "list.col.load")}
                 </tr>
               </thead>
