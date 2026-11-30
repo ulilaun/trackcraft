@@ -155,9 +155,12 @@ async fn document(state: &AppState) -> anyhow::Result<(Value, Vec<Entry>, Vec<St
         });
     }
 
-    let (mut segments, _, _) =
-        store::list(cfg, db, &store::ListQuery { q: None, sport_class: None, kind: None, category: None, order: "", limit: -1, offset: 0 })
-            .await?;
+    let (mut segments, _, _) = store::list(
+        cfg,
+        db,
+        &store::ListQuery { q: None, sport_class: None, kind: None, category: None, order: store::Order::Default, limit: -1, offset: 0 },
+    )
+    .await?;
     for s in &mut segments {
         let id = s["id"].as_str().unwrap_or_default().to_string();
         if let Some(t) = store::track(db, &id, None).await? {

@@ -105,7 +105,7 @@ paths:
           schema:
             type: string
             default: -start_time
-            enum: [-start_time, start_time, -distance_m, distance_m, -total_time_ms, total_time_ms, -elevation_gain_m, elevation_gain_m, -load, load]
+            enum: [-start_time, start_time, -distance_m, distance_m, -total_time_ms, total_time_ms, -elevation_gain_m, elevation_gain_m, -load, load, title, -title, -avg_speed_kmh, avg_speed_kmh, -avg_heart_rate_bpm, avg_heart_rate_bpm]
         - {$ref: '#/components/parameters/Limit'}
         - {$ref: '#/components/parameters/Offset'}
       responses:
@@ -568,10 +568,11 @@ paths:
         - {name: category, in: query, description: 'Wirksame Kategorie (von Hand gewählt, sonst automatisch)', schema: {$ref: '#/components/schemas/SegmentCategory'}}
         - name: sort
           in: query
+          description: 'Fehlende Werte stehen in beiden Richtungen am Ende; Kategorie und Sportklasse in Katalogreihenfolge'
           schema:
             type: string
             default: name
-            enum: [name, -name, created_at, -created_at, length_m, -length_m, location, -location]
+            enum: [name, -name, created_at, -created_at, length_m, -length_m, location, -location, category, -category, sport_class, -sport_class, elevation_gain_m, -elevation_gain_m, average_grade_pct, -average_grade_pct, attempt_count, -attempt_count, best_duration_ms, -best_duration_ms, last_attempt_time, -last_attempt_time]
         - {$ref: '#/components/parameters/Limit'}
         - {$ref: '#/components/parameters/Offset'}
       responses:

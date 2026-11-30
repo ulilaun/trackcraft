@@ -1,3 +1,4 @@
+import { SortTh } from "../../components/SortTh";
 import { useEffect, useState, type ReactNode } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -74,16 +75,10 @@ export function SegmentListPage({ kind }: { kind: SegmentKind }) {
   const remaining = meta ? meta.total - rows.length : 0;
 
   const sortTh = (field: SegmentSort, key: TextKey, align: "left" | "right") => (
-    <th
-      className={`cursor-pointer select-none px-3 py-2.5 text-${align} font-medium hover:text-text`}
-      aria-sort={filter.sort === field ? (filter.desc ? "descending" : "ascending") : "none"}
-      onClick={() => apply(toggleSort(filter, field))}
-    >
+    <SortTh active={filter.sort === field} desc={filter.desc} align={align} onClick={() => apply(toggleSort(filter, field))}>
       {t(key)}
-      {filter.sort === field ? (filter.desc ? " ↓" : " ↑") : ""}
-    </th>
+    </SortTh>
   );
-  const th = "px-3 py-2.5 font-medium";
   const route = kind === "route";
 
   return (
@@ -146,15 +141,15 @@ export function SegmentListPage({ kind }: { kind: SegmentKind }) {
               <thead className="text-xs text-muted">
                 <tr>
                   {sortTh("name", "segments.col.name", "left")}
-                  <th className={`${th} text-left`}>{t("segments.col.category")}</th>
+                  {sortTh("category", "segments.col.category", "left")}
                   {route && sortTh("location", "segments.col.location", "left")}
-                  <th className={`${th} text-left`}>{t("segments.col.sport")}</th>
+                  {sortTh("sport_class", "segments.col.sport", "left")}
                   {sortTh("length_m", "segments.col.length", "right")}
-                  <th className={`${th} text-right`}>{t("segments.col.gain")}</th>
-                  {!route && <th className={`${th} text-right`}>{t("segments.col.grade")}</th>}
-                  <th className={`${th} text-right`}>{t("segments.col.attempts")}</th>
-                  <th className={`${th} text-right`}>{t("segments.col.best")}</th>
-                  <th className={`${th} text-right`}>{t("segments.col.last")}</th>
+                  {sortTh("elevation_gain_m", "segments.col.gain", "right")}
+                  {!route && sortTh("average_grade_pct", "segments.col.grade", "right")}
+                  {sortTh("attempt_count", "segments.col.attempts", "right")}
+                  {sortTh("best_duration_ms", "segments.col.best", "right")}
+                  {sortTh("last_attempt_time", "segments.col.last", "right")}
                 </tr>
               </thead>
               <tbody>

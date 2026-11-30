@@ -133,6 +133,12 @@ pub enum Sort {
     ElevationAsc,
     LoadDesc,
     LoadAsc,
+    TitleAsc,
+    TitleDesc,
+    SpeedDesc,
+    SpeedAsc,
+    HeartRateDesc,
+    HeartRateAsc,
 }
 
 impl Sort {
@@ -148,6 +154,12 @@ impl Sort {
             "elevation_gain_m" => Self::ElevationAsc,
             "-load" => Self::LoadDesc,
             "load" => Self::LoadAsc,
+            "title" => Self::TitleAsc,
+            "-title" => Self::TitleDesc,
+            "-avg_speed_kmh" => Self::SpeedDesc,
+            "avg_speed_kmh" => Self::SpeedAsc,
+            "-avg_heart_rate_bpm" => Self::HeartRateDesc,
+            "avg_heart_rate_bpm" => Self::HeartRateAsc,
             _ => return None,
         })
     }
@@ -165,6 +177,13 @@ impl Sort {
             Self::ElevationAsc => "x.elevation IS NULL, x.elevation ASC, x.id ASC",
             Self::LoadDesc => "x.load_trimp IS NULL, x.load_trimp DESC, x.id DESC",
             Self::LoadAsc => "x.load_trimp IS NULL, x.load_trimp ASC, x.id ASC",
+            Self::TitleAsc => "x.title COLLATE NOCASE ASC, x.start_time_ms DESC, x.id DESC",
+            Self::TitleDesc => "x.title COLLATE NOCASE DESC, x.start_time_ms DESC, x.id DESC",
+            // Schnitt wie `avg_speed`: nur mit Distanz und Zeit, sonst am Ende
+            Self::SpeedDesc => "(x.distance_m IS NULL OR x.total_time_ms <= 0), x.distance_m * 1.0 / x.total_time_ms DESC, x.id DESC",
+            Self::SpeedAsc => "(x.distance_m IS NULL OR x.total_time_ms <= 0), x.distance_m * 1.0 / x.total_time_ms ASC, x.id ASC",
+            Self::HeartRateDesc => "x.avg_heart_rate_bpm IS NULL, x.avg_heart_rate_bpm DESC, x.id DESC",
+            Self::HeartRateAsc => "x.avg_heart_rate_bpm IS NULL, x.avg_heart_rate_bpm ASC, x.id ASC",
         }
     }
 }
@@ -791,6 +810,9 @@ mod tests {
     #[test]
     fn sort_values() {
         assert_eq!(Sort::parse("-elevation_gain_m"), Some(Sort::ElevationDesc));
-        assert_eq!(Sort::parse("title"), None);
+        assert_eq!(Sort::parse("title"), Some(Sort::TitleAsc));
+        assert_eq!(Sort::parse("-avg_speed_kmh"), Some(Sort::SpeedDesc));
+        assert_eq!(Sort::parse("-avg_heart_rate_bpm"), Some(Sort::HeartRateDesc));
+        assert_eq!(Sort::parse("avg_power"), None);
     }
 }

@@ -512,13 +512,91 @@ pub struct ListQuery {
     pub sport_class: Option<String>,
     pub kind: Option<String>,
     pub category: Option<String>,
-    /// SQL-Sortierung aus einer festen Liste
-    pub order: &'static str,
+    /// Sortierung aus einer festen Liste
+    pub order: Order,
     pub limit: i64,
     pub offset: i64,
 }
 
-pub fn order_by(sort: &str) -> Option<&'static str> {
+/// Sortierung der Segmentliste: Felder aus der Tabelle in SQL, berechnete Werte nach dem Berechnen (#78).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Order {
+    /// Vorgabe: Name
+    #[default]
+    Default,
+    Sql(&'static str),
+    Computed(Computed, bool),
+}
+
+/// Werte, die erst `segment_json` liefert; `bool` in `Order::Computed` = absteigend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Computed {
+    Category,
+    Sport,
+    Gain,
+    Grade,
+    Attempts,
+    Best,
+    Last,
+}
+
+impl Computed {
+    /// Sortierwert; `None` steht in beiden Richtungen am Ende.
+    fn key(self, v: &Value) -> Option<f64> {
+        let pos = |list: &[&str], x: Option<&str>| x.and_then(|x| list.iter().position(|c| *c == x)).map(|i| i as f64);
+        match self {
+            Self::Category => {
+                let all: Vec<&str> = SEGMENT_CATEGORIES.iter().chain(ROUTE_CATEGORIES.iter()).copied().collect();
+                pos(&all, v["category"].as_str())
+            }
+            Self::Sport => pos(&RANKED, v["sport_class"].as_str()),
+            Self::Gain => v["elevation_gain_m"].as_f64(),
+            Self::Grade => v["average_grade_pct"].as_f64(),
+            Self::Attempts => v["summary"]["attempt_count"].as_f64(),
+            Self::Best => v["summary"]["best"]["duration_ms"].as_f64(),
+            Self::Last => v["summary"]["last_attempt_time"]
+                .as_str()
+                .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+                .map(|d| d.timestamp_millis() as f64),
+        }
+    }
+}
+
+/// Stabil sortieren: Gleichstände behalten die Namensreihenfolge der Abfrage.
+fn sort_computed(list: &mut [Value], c: Computed, desc: bool) {
+    list.sort_by(|a, b| match (c.key(a), c.key(b)) {
+        (Some(x), Some(y)) => {
+            let o = x.total_cmp(&y);
+            if desc { o.reverse() } else { o }
+        }
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => std::cmp::Ordering::Equal,
+    });
+}
+
+pub fn order_by(sort: &str) -> Option<Order> {
+    let (desc, field) = match sort.strip_prefix('-') {
+        Some(f) => (true, f),
+        None => (false, sort),
+    };
+    let computed = match field {
+        "category" => Some(Computed::Category),
+        "sport_class" => Some(Computed::Sport),
+        "elevation_gain_m" => Some(Computed::Gain),
+        "average_grade_pct" => Some(Computed::Grade),
+        "attempt_count" => Some(Computed::Attempts),
+        "best_duration_ms" => Some(Computed::Best),
+        "last_attempt_time" => Some(Computed::Last),
+        _ => None,
+    };
+    if let Some(c) = computed {
+        return Some(Order::Computed(c, desc));
+    }
+    sql_order(sort).map(Order::Sql)
+}
+
+fn sql_order(sort: &str) -> Option<&'static str> {
     Some(match sort {
         "name" => "name COLLATE NOCASE, id",
         "-name" => "name COLLATE NOCASE DESC, id",
@@ -585,16 +663,37 @@ pub async fn list(cfg: &Validated, db: &Db, q: &ListQuery) -> anyhow::Result<(Ve
         improvements += derived(&mut conn, &id).await?.values().filter(|d| d.record_kind == Some(ranking::RecordKind::Improvement)).count();
     }
     let summary = json!({ "count": total, "attempt_count": attempts, "length_m": length_m, "improvement_count": improvements });
-    let order = if q.order.is_empty() { "name COLLATE NOCASE, id" } else { q.order };
-    let sql = format!("{SEGMENT_COLUMNS} WHERE {filter} ORDER BY {order} LIMIT ? OFFSET ?");
+    let order = match q.order {
+        Order::Sql(o) => o,
+        Order::Default | Order::Computed(..) => "name COLLATE NOCASE, id",
+    };
+    // Berechnete Werte: alle gefilterten Segmente berechnen, sortieren, dann die Seite ausschneiden.
+    let computed = match q.order {
+        Order::Computed(c, desc) => Some((c, desc)),
+        _ => None,
+    };
+    let sql = if computed.is_some() {
+        format!("{SEGMENT_COLUMNS} WHERE {filter} ORDER BY {order}")
+    } else {
+        format!("{SEGMENT_COLUMNS} WHERE {filter} ORDER BY {order} LIMIT ? OFFSET ?")
+    };
     let mut lq = sqlx::query(sqlx::AssertSqlSafe(sql));
     for b in &binds {
         lq = lq.bind(b);
     }
-    let rows = lq.bind(q.limit).bind(q.offset).fetch_all(&mut *conn).await?;
+    if computed.is_none() {
+        lq = lq.bind(q.limit).bind(q.offset);
+    }
+    let rows = lq.fetch_all(&mut *conn).await?;
     let mut out = Vec::with_capacity(rows.len());
     for r in &rows {
         out.push(segment_json(cfg, &mut conn, r).await?);
+    }
+    if let Some((c, desc)) = computed {
+        sort_computed(&mut out, c, desc);
+        let skip = usize::try_from(q.offset).unwrap_or(0);
+        let take = usize::try_from(q.limit).unwrap_or(usize::MAX);
+        out = out.into_iter().skip(skip).take(take).collect();
     }
     Ok((out, total, summary))
 }

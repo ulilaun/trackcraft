@@ -14,7 +14,18 @@ import { categoriesFor } from "../../components/CategoryIcon";
 import type { TrackPoint } from "../activities/trackModel";
 import { RANKED_CLASSES } from "../../utils/sports";
 
-export type SegmentSort = "name" | "length_m" | "created_at" | "location";
+export type SegmentSort =
+  | "name"
+  | "length_m"
+  | "created_at"
+  | "location"
+  | "category"
+  | "sport_class"
+  | "elevation_gain_m"
+  | "average_grade_pct"
+  | "attempt_count"
+  | "best_duration_ms"
+  | "last_attempt_time";
 
 export interface SegmentFilter {
   /** Seite Segmente oder Seite Strecken (eigene Einträge in der Kopfzeile). */
@@ -29,7 +40,21 @@ export interface SegmentFilter {
 
 export const PAGE_SIZE = 50;
 export { RANKED_CLASSES };
-const SORTS: SegmentSort[] = ["name", "length_m", "created_at", "location"];
+const SORTS: SegmentSort[] = [
+  "name",
+  "length_m",
+  "created_at",
+  "location",
+  "category",
+  "sport_class",
+  "elevation_gain_m",
+  "average_grade_pct",
+  "attempt_count",
+  "best_duration_ms",
+  "last_attempt_time",
+];
+/** Zuerst aufsteigend: Text und Kataloge, dazu die Bestzeit (schnellste oben). */
+const ASC_FIRST: SegmentSort[] = ["name", "location", "category", "sport_class", "best_duration_ms"];
 
 /** Adresse der Liste: Segmente und Strecken haben je eine eigene Seite. */
 export function listPath(kind: SegmentKind): string {
@@ -67,9 +92,9 @@ export function writeFilter(f: SegmentFilter): URLSearchParams {
   return p;
 }
 
-/** Klick auf einen Spaltenkopf: Name zuerst aufsteigend, Zahlen zuerst absteigend, dann umgekehrt. */
+/** Klick auf einen Spaltenkopf: Text und Bestzeit zuerst aufsteigend, Zahlen zuerst absteigend, dann umgekehrt. */
 export function toggleSort(f: SegmentFilter, field: SegmentSort): SegmentFilter {
-  return f.sort === field ? { ...f, desc: !f.desc } : { ...f, sort: field, desc: field !== "name" && field !== "location" };
+  return f.sort === field ? { ...f, desc: !f.desc } : { ...f, sort: field, desc: !ASC_FIRST.includes(field) };
 }
 
 /** Query für `GET /segments`. */
@@ -304,4 +329,48 @@ export function board(
     };
   };
   return { rows: [...ranked.map((e, i) => row(e, i + 1)), ...rest.map((e) => row(e, null))], best, yearBestId: yearBest?.id ?? null, year };
+}
+
+/** Spalten der Versuchsliste am Segment, sortierbar im Browser (#78). */
+export type AttemptSort = "rank" | "date" | "time" | "speed" | "hr" | "record" | "behind";
+
+/** Zuerst absteigend: Datum (neueste oben), Tempo (schnellste oben), Herzfrequenz (höchste oben). */
+const ATTEMPT_DESC_FIRST: AttemptSort[] = ["date", "speed", "hr"];
+
+export function attemptSortFirstDesc(field: AttemptSort): boolean {
+  return ATTEMPT_DESC_FIRST.includes(field);
+}
+
+function attemptKey(r: BoardRow, field: AttemptSort): number | null {
+  const e = r.effort;
+  switch (field) {
+    case "rank":
+      return r.rank;
+    case "date":
+      return e.start_time == null ? null : Date.parse(e.start_time);
+    case "time":
+      return e.duration_ms;
+    case "speed":
+      // gleiche Strecke: schneller = kürzere Zeit; ungültige Versuche ohne Tempo
+      return e.status === "valid" && e.duration_ms != null && e.duration_ms > 0 ? 1 / e.duration_ms : null;
+    case "hr":
+      return e.avg_heart_rate_bpm;
+    case "record":
+      // absolute Bestzeit (Medaille), dann Saison-, dann Jahresbestzeit, dann ohne Marke; ungültige ans Ende
+      if (e.status !== "valid") return null;
+      return e.rank === 1 ? 0 : r.badge?.kind === "season" ? 1 : r.badge?.kind === "year" ? 2 : 3;
+    case "behind":
+      return r.behindMs;
+  }
+}
+
+/** Stabil sortiert; fehlende Werte stehen in beiden Richtungen am Ende. */
+export function sortAttempts(rows: BoardRow[], field: AttemptSort, desc: boolean): BoardRow[] {
+  return rows
+    .map((r, i) => ({ r, i, k: attemptKey(r, field) }))
+    .sort((a, b) => {
+      if (a.k == null || b.k == null) return a.k == null && b.k == null ? a.i - b.i : a.k == null ? 1 : -1;
+      return (desc ? b.k - a.k : a.k - b.k) || a.i - b.i;
+    })
+    .map((x) => x.r);
 }
