@@ -91,6 +91,7 @@ beforeEach(() => {
       if (method !== "GET") {
         const body: unknown = init?.body ? JSON.parse(String(init.body)) : null;
         writes.push({ method, url, body });
+        if (url.includes("/manual-rank")) return new Response(null, { status: 204 });
         if (url.includes("/name-transfer")) {
           return json(200, { data: { name: "Hausrunde", location: "Aischfeld", activity_count: 5, changed_count: 4 } });
         }
@@ -150,6 +151,53 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe("Trotzdem werten (#97)", () => {
+  const ambiguous = (over: Partial<Effort>) =>
+    effort({ status: "not_ranked", not_ranked_reason: "ambiguous_geometry", rank: null, record_kind: null, ...over });
+
+  it("Knopf nur bis zur Schwelle, von Hand gewertete lassen sich zurücknehmen und sind in der Liste markiert", async () => {
+    attemptList = [
+      ...attempts(),
+      ambiguous({ id: "e5", activity_id: "a5", activity_title: "Kleiner Schlenker", start_time: "2026-11-03T09:10:00.000Z", deviation_m: 40 }),
+      ambiguous({ id: "e6", activity_id: "a6", activity_title: "Großer Umweg", start_time: "2026-11-02T09:10:00.000Z", deviation_m: 5400 }),
+      effort({
+        id: "e7",
+        activity_id: "a7",
+        activity_title: "Umgekehrt gefahren",
+        start_time: "2026-11-04T09:10:00.000Z",
+        duration_ms: 290_000,
+        rank: 2,
+        deviation_m: 12,
+        manually_ranked: true,
+      }),
+    ];
+    setup("/segmente/s1");
+    // normale Liste: von Hand gewertet mit Hand; Hinweis zählt nur nicht gewertete (e3, e5, e6)
+    const marked = (await screen.findByText("Umgekehrt gefahren")).closest("tr")!;
+    expect(within(marked).getByTestId("manual-rank-mark")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "3 nicht gewertete Versuche – prüfen" }));
+
+    const row = (title: string) => screen.getAllByTestId("review-row").find((r) => within(r).queryByText(title))!;
+    expect(within(row("Kleiner Schlenker")).getByText("Abweichung 40 m")).toBeInTheDocument();
+    expect(within(row("Großer Umweg")).getByText("Abweichung 5,40 km")).toBeInTheDocument();
+    const far = within(row("Großer Umweg")).getByRole("button", { name: "Trotzdem werten" });
+    expect(far).toBeDisabled();
+    expect(far.getAttribute("title")).toBe("Abweichung 5,40 km, erlaubt sind höchstens 100 m");
+    // ohne Abweichung (ältere Daten) kein Knopf
+    expect(within(row("Regenfahrt")).queryByRole("button", { name: "Trotzdem werten" })).not.toBeInTheDocument();
+    expect(within(row("Umgekehrt gefahren")).getByText("von Hand gewertet")).toBeInTheDocument();
+
+    fireEvent.click(within(row("Kleiner Schlenker")).getByRole("button", { name: "Trotzdem werten" }));
+    await waitFor(() => expect(writes).toContainEqual({ method: "PUT", url: "/api/v1/segments/s1/attempts/e5/manual-rank", body: null }));
+    expect(await screen.findByText("Versuch wird gewertet.")).toBeInTheDocument();
+    // Auswahl bleibt: der Knopf wählt die Zeile nicht
+    expect(row("Umgekehrt gefahren").getAttribute("data-selected")).toBe("true");
+
+    fireEvent.click(within(row("Umgekehrt gefahren")).getByRole("button", { name: "Zurücknehmen" }));
+    await waitFor(() => expect(writes).toContainEqual({ method: "DELETE", url: "/api/v1/segments/s1/attempts/e7/manual-rank", body: null }));
+  });
 });
 
 describe("Segmentliste", () => {

@@ -45,6 +45,8 @@ function effort(over: Partial<Effort> = {}): Effort {
     record_kind: "improvement",
     improvement_ms: 12_300,
     coverage_ratio: 1,
+    deviation_m: null,
+    manually_ranked: false,
     avg_heart_rate_bpm: 150,
     max_heart_rate_bpm: 171,
     load: 12.4,

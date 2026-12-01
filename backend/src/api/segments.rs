@@ -208,6 +208,27 @@ pub async fn attempts(
     Ok(Json(json!({ "data": data, "meta": { "total": total, "limit": limit, "offset": offset, "calculation": calculation } })))
 }
 
+async fn manual_rank(state: &AppState, id: &str, effort_id: &str, on: bool) -> Result<StatusCode, ApiError> {
+    match store::set_manual_rank(&state.cfg, &state.db, id, effort_id, on).await? {
+        Ok(()) => Ok(StatusCode::NO_CONTENT),
+        Err(store::ManualRankError::NotFound) => Err(ApiError::EFFORT_NOT_FOUND),
+        Err(store::ManualRankError::NotAllowed) => Err(ApiError::MANUAL_RANK_NOT_ALLOWED),
+    }
+}
+
+/// Mehrdeutigen Versuch trotzdem werten (#97).
+pub async fn set_manual_rank(State(state): State<AppState>, Path((id, effort_id)): Path<(String, String)>) -> Result<StatusCode, ApiError> {
+    manual_rank(&state, &id, &effort_id, true).await
+}
+
+/// Wertung von Hand zurücknehmen (#97).
+pub async fn clear_manual_rank(
+    State(state): State<AppState>,
+    Path((id, effort_id)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    manual_rank(&state, &id, &effort_id, false).await
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Aufträge
 

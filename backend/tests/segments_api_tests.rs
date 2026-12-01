@@ -707,3 +707,122 @@ async fn new_activity_on_a_route_takes_its_name_and_location() {
     let (_, v) = get(&f, &format!("/api/v1/activities/{g}")).await;
     assert_eq!((v["data"]["title"].as_str(), v["data"]["location"].as_str()), (Some("Hausrunde"), None), "{v}");
 }
+
+/// Fahrt nach Norden wie `gpx`, nach dem 15. Punkt ein Abstecher gut 100 m nach Osten und zurück (#97).
+fn gpx_with_detour(name: &str, start: i64) -> Vec<u8> {
+    let mut pts: Vec<(f64, f64)> = (0..=15).map(|i| (47.0 + i as f64 * 0.0003, 11.0)).collect();
+    let (la, lo) = *pts.last().unwrap();
+    pts.extend((1..=5).map(|k| (la, lo + k as f64 * 0.00027)));
+    pts.extend((0..5).rev().map(|k| (la, lo + k as f64 * 0.00027)));
+    pts.extend((16..40).map(|i| (47.0 + i as f64 * 0.0003, 11.0)));
+    let mut s = format!(
+        "<?xml version=\"1.0\"?>\n<gpx version=\"1.1\" creator=\"test\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n<trk><name>{name}</name><type>cycling</type><trkseg>\n"
+    );
+    for (i, (la, lo)) in pts.iter().enumerate() {
+        let t = chrono::DateTime::from_timestamp(start + i as i64 * 10, 0).unwrap();
+        s.push_str(&format!(
+            "<trkpt lat=\"{la:.6}\" lon=\"{lo:.6}\"><ele>500</ele><time>{}</time></trkpt>\n",
+            t.format("%Y-%m-%dT%H:%M:%SZ")
+        ));
+    }
+    s.push_str("</trkseg></trk></gpx>\n");
+    s.into_bytes()
+}
+
+async fn attempts_of(f: &Fixture, id: &str) -> Vec<Value> {
+    get(f, &format!("/api/v1/segments/{id}/attempts")).await.1["data"].as_array().unwrap().clone()
+}
+
+/// Fixture über ein Datenverzeichnis, das ein späterer Start mit anderer TOML wieder öffnet.
+async fn fixture_in(dir: &std::path::Path, extra: &str) -> Fixture {
+    let text = common::config_text(dir, "", extra);
+    let cfg = config::parse(&dir.join("t.toml"), &text).unwrap();
+    let started = startup::prepare(&cfg).await.unwrap();
+    let db = started.db.clone();
+    drop(started);
+    let cfg = Arc::new(cfg);
+    let app = api::router(AppState {
+        cfg: cfg.clone(),
+        db: db.clone(),
+        garmin: Default::default(),
+        backup: Default::default(),
+        secrets: Default::default(),
+    });
+    Fixture { _dir: common::temp(), cfg, app, db }
+}
+
+#[tokio::test]
+async fn ambiguous_attempt_can_be_ranked_by_hand_below_the_limit() {
+    let dir = common::temp();
+    // Schwelle 500 m: der Abstecher (gut 2 · 80 m außerhalb der Toleranz) liegt darunter
+    let f = fixture_in(dir.path(), "[segments]\nmanual_rank_min_m = 500.0\n").await;
+    let a = import(&f, "a.gpx", &gpx("A", "cycling", T0, 40, 10)).await;
+    let b = import(&f, "b.gpx", &gpx_with_detour("B", T0 + DAY)).await;
+    run_jobs(&f).await;
+    let (_, v) = create(
+        &f,
+        json!({ "activity_id": a, "section_index": 0, "start_index": 5, "end_index": 30, "name": "S", "sport_class": "cycling" }),
+    )
+    .await;
+    let id = v["data"]["id"].as_str().unwrap().to_string();
+    assert_eq!(v["data"]["manual_rank_limit_m"], 500.0);
+    run_jobs(&f).await;
+
+    let rows = attempts_of(&f, &id).await;
+    let detour = rows.iter().find(|r| r["activity_id"] == b.as_str()).unwrap().clone();
+    let plain = rows.iter().find(|r| r["activity_id"] == a.as_str()).unwrap().clone();
+    assert_eq!(detour["not_ranked_reason"], "ambiguous_geometry", "{detour}");
+    let dev = detour["deviation_m"].as_f64().unwrap();
+    assert!((100.0..=250.0).contains(&dev), "{dev}");
+    assert_eq!(detour["manually_ranked"], false);
+    assert_eq!(plain["deviation_m"], Value::Null);
+
+    let path = |e: &Value| format!("/api/v1/segments/{id}/attempts/{}/manual-rank", e["id"].as_str().unwrap());
+    // gewerteter Versuch, unbekannter Versuch, Zurücknehmen ohne Wertung
+    let (s, v) = with_body(&f, Method::PUT, &path(&plain), json!(null)).await;
+    assert_eq!((s, code(&v)), (StatusCode::CONFLICT, "manual_rank_not_allowed"));
+    let (s, v) = with_body(&f, Method::PUT, &format!("/api/v1/segments/{id}/attempts/{a}/manual-rank"), json!(null)).await;
+    assert_eq!((s, code(&v)), (StatusCode::NOT_FOUND, "effort_not_found"));
+    let (s, v) = delete(&f, &path(&detour)).await;
+    assert_eq!((s, code(&v)), (StatusCode::CONFLICT, "manual_rank_not_allowed"));
+
+    // trotzdem werten: steht in der Rangliste und zählt
+    let (s, _) = with_body(&f, Method::PUT, &path(&detour), json!(null)).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, v) = get(&f, &format!("/api/v1/segments/{id}/leaderboard")).await;
+    assert_eq!(v["meta"]["total"], 2);
+    let row = v["data"].as_array().unwrap().iter().find(|r| r["activity_id"] == b.as_str()).unwrap().clone();
+    assert_eq!((row["status"].as_str(), row["manually_ranked"].as_bool()), (Some("valid"), Some(true)));
+    assert_eq!(row["not_ranked_reason"], Value::Null);
+    assert_eq!(row["deviation_m"].as_f64(), Some(dev));
+    f.db.close().await;
+
+    // Neuberechnung mit anderer, noch ausreichender Schwelle: Wertung bleibt
+    let f = fixture_in(dir.path(), "[segments]\nmanual_rank_min_m = 400.0\n").await;
+    let rows = attempts_of(&f, &id).await;
+    let again = rows.iter().find(|r| r["activity_id"] == b.as_str()).unwrap().clone();
+    assert_eq!((again["status"].as_str(), again["manually_ranked"].as_bool()), (Some("valid"), Some(true)));
+    f.db.close().await;
+
+    // Schwelle unter der Abweichung: Versuch ist wieder mehrdeutig, Wertung lässt sich nicht setzen
+    let f = fixture_in(dir.path(), "").await;
+    let rows = attempts_of(&f, &id).await;
+    let low = rows.iter().find(|r| r["activity_id"] == b.as_str()).unwrap().clone();
+    assert_eq!((low["status"].as_str(), low["manually_ranked"].as_bool()), (Some("not_ranked"), Some(false)));
+    let (s, v) = with_body(&f, Method::PUT, &path(&low), json!(null)).await;
+    assert_eq!((s, code(&v)), (StatusCode::CONFLICT, "manual_rank_not_allowed"));
+    f.db.close().await;
+
+    // wieder höhere Schwelle: die gespeicherte Entscheidung gilt wieder; zurücknehmen
+    let f = fixture_in(dir.path(), "[segments]\nmanual_rank_min_m = 500.0\n").await;
+    let rows = attempts_of(&f, &id).await;
+    let back = rows.iter().find(|r| r["activity_id"] == b.as_str()).unwrap().clone();
+    assert_eq!(back["manually_ranked"], true);
+    let (s, _) = delete(&f, &path(&back)).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let rows = attempts_of(&f, &id).await;
+    let off = rows.iter().find(|r| r["activity_id"] == b.as_str()).unwrap().clone();
+    assert_eq!((off["status"].as_str(), off["not_ranked_reason"].as_str()), (Some("not_ranked"), Some("ambiguous_geometry")));
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM manual_ranks").fetch_one(&f.db.reader).await.unwrap();
+    assert_eq!(n, 0);
+}

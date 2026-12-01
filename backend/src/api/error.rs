@@ -68,6 +68,12 @@ impl ApiError {
         Self::new(StatusCode::BAD_REQUEST, "segment_too_short", "Segment is shorter than the minimum length");
     pub const ROUTE_ALREADY_MATCHED: Self =
         Self::new(StatusCode::CONFLICT, "route_already_matched", "Activity already has an attempt on a route");
+    pub const EFFORT_NOT_FOUND: Self = Self::new(StatusCode::NOT_FOUND, "effort_not_found", "Attempt not found");
+    pub const MANUAL_RANK_NOT_ALLOWED: Self = Self::new(
+        StatusCode::CONFLICT,
+        "manual_rank_not_allowed",
+        "Only an ambiguous attempt with a deviation below the limit can be ranked by hand",
+    );
     pub const SEGMENT_NOT_ROUTE: Self = Self::new(StatusCode::CONFLICT, "segment_not_route", "Only a route passes its name to activities");
     pub const SEGMENT_DIRECTION_UNDETERMINABLE: Self =
         Self::new(StatusCode::BAD_REQUEST, "segment_direction_undeterminable", "Direction at start or end cannot be determined");
