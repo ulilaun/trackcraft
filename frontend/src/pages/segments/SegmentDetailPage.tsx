@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ListFilter, Pencil, Tags, Trash2 } from "lucide-react";
-import { ApiError, apiGet, type Effort, type SegmentResponse, type SegmentTrackResponse } from "../../api/client";
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { ArrowLeft, Check, ListFilter, Pencil, SearchCheck, Tags, Trash2 } from "lucide-react";
+import { ApiError, apiGet, type Effort, type SegmentResponse, type SegmentTrackResponse, type TrackResponse } from "../../api/client";
 import { Card, KpiCard } from "../../components/Card";
 import { useFlash } from "../../components/Flash";
 import { CategoryIcon } from "../../components/CategoryIcon";
@@ -11,9 +11,12 @@ import { Problem } from "../../components/Problem";
 import { SortTh } from "../../components/SortTh";
 import { ActivitySportIcon, SportIcon } from "../../components/SportIcon";
 import { useConfig } from "../../hooks/useConfig";
-import { t, type TextKey } from "../../i18n";
+import { t, tn, type TextKey } from "../../i18n";
 import { dateOnly, km, num, segmentTime, speed } from "../../utils/format";
 import { ActivityMap } from "../activities/ActivityMap";
+import { mergeSections, pointRange, trackStartMs } from "../activities/trackModel";
+import { CompareMap } from "./CompareMap";
+import { maxDeviation, positioned } from "./compareModel";
 import { Medal } from "../activities/SegmentEfforts";
 import { useSeasons } from "../seasons/useSeasons";
 import { ElevationProfile, ProgressionChart } from "./SegmentCharts";
@@ -110,6 +113,40 @@ export function SegmentDetailPage() {
     [efforts, view, period, origin.activityId],
   );
 
+  // Prüfmodus (#90): nicht gewertete Versuche stehen nicht in der Liste, sondern lassen sich hier mit der Referenz vergleichen
+  const [params, setParams] = useSearchParams();
+  const review = params.get("pruefen") === "1";
+  const setReview = (on: boolean) =>
+    setParams((p) => {
+      if (on) p.set("pruefen", "1");
+      else p.delete("pruefen");
+      return p;
+    });
+  const [picked, setPicked] = useState<string | null>(null);
+  const openEfforts = useMemo(
+    () =>
+      view.rows
+        .map((r) => r.effort)
+        .filter((e) => e.status !== "valid")
+        .sort((a, b) => (b.start_time ?? "").localeCompare(a.start_time ?? "")),
+    [view],
+  );
+  const selected = openEfforts.find((e) => e.id === picked) ?? openEfforts[0] ?? null;
+  const attemptTrack = useQuery({
+    queryKey: ["activities", "track", selected?.activity_id, maxPoints],
+    enabled: review && !!selected && config.isSuccess,
+    queryFn: () => apiGet<TrackResponse>(`/activities/${selected!.activity_id}/track?max_points=${maxPoints}`),
+  });
+  const reference = useMemo(() => positioned(points), [points]);
+  // Ausschnitt des Versuchs; ohne gültige Zeit die ganze Aktivität
+  const attemptPart = useMemo(() => {
+    if (!attemptTrack.data || !selected) return { points: [], whole: false };
+    const pts = mergeSections(attemptTrack.data.data.sections);
+    const range = pointRange(pts, trackStartMs(attemptTrack.data.data.sections), selected.start_time, selected.end_time);
+    return { points: positioned(range ? pts.slice(range[0], range[1] + 1) : pts), whole: !range };
+  }, [attemptTrack.data, selected]);
+  const deviation = useMemo(() => maxDeviation(attemptPart.points, reference), [attemptPart, reference]);
+
   const back = origin.from ? (
     <button type="button" className="flex items-center gap-1.5 text-sm text-muted hover:text-text" onClick={() => navigate(-1)}>
       <ArrowLeft size={14} />
@@ -159,6 +196,8 @@ export function SegmentDetailPage() {
   const thBox = "px-2 py-1.5 text-xs text-muted";
   // Versuchsliste: ohne Klick in der Reihenfolge des Zeitraums (Platz), sonst nach der gewählten Spalte (#78)
   const attemptRows = attemptSort ? sortAttempts(view.rows, attemptSort.field, attemptSort.desc) : view.rows;
+  // Nicht gewertete Versuche nur im Prüfmodus (#90)
+  const rankedRows = attemptRows.filter((r) => r.effort.status === "valid");
   const attemptTh = (field: AttemptSort, label: string, align: "left" | "right", title?: string) => {
     const active = attemptSort?.field === field;
     return (
@@ -251,6 +290,7 @@ export function SegmentDetailPage() {
         )}
       </div>
 
+      {!review && (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="p-1.5">
           {track.error ? (
@@ -267,6 +307,7 @@ export function SegmentDetailPage() {
           {track.data ? <ElevationProfile points={points} onHover={setHover} /> : <p className="text-muted">{t("state.loading")}</p>}
         </Card>
       </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("segment.attempts.title")}>
         <PeriodButton on={period.kind === "all"} onClick={() => setMode("all")}>
@@ -297,6 +338,119 @@ export function SegmentDetailPage() {
         )}
       </div>
 
+      {review ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Card className="grid grid-rows-[1fr_auto] gap-2 p-1.5">
+            {track.error ? (
+              <div className="p-3">
+                <Problem error={track.error} />
+              </div>
+            ) : !track.data || !cfg ? (
+              <p className="p-3 text-muted">{t("state.loading")}</p>
+            ) : (
+              <CompareMap
+                reference={reference}
+                attempt={attemptPart.points}
+                toleranceM={s.kind === "route" ? cfg.segments.route_tolerance_m : cfg.segments.tolerance_m}
+                tileUrl={cfg.map.tile_url}
+                attribution={cfg.map.attribution}
+              />
+            )}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-2 pb-1.5 text-xs text-muted" data-testid="compare-legend">
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block h-1.5 w-5 rounded-full bg-accent opacity-75" />
+                {t("segment.review.legend.reference")}
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block h-1 w-5 rounded-full bg-[#f59e0b]" />
+                {t("segment.review.legend.attempt")}
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block h-1 w-5 rounded-full bg-[#dc2626]" />
+                {t("segment.review.legend.off", {
+                  m: num(cfg ? (s.kind === "route" ? cfg.segments.route_tolerance_m : cfg.segments.tolerance_m) : 0),
+                })}
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block w-5 border-t-[3px] border-dashed border-[#dc2626]" />
+                {t("segment.review.legend.skipped")}
+              </span>
+              {selected && attemptTrack.isFetching && <span>{t("state.loading")}</span>}
+              {selected && !attemptTrack.isFetching && deviation != null && (
+                <span className="font-medium text-text" data-testid="compare-deviation">
+                  {t("segment.review.deviation", { m: num(deviation) })}
+                </span>
+              )}
+              {attemptPart.whole && <span>{t("segment.review.wholeActivity")}</span>}
+              {attemptTrack.error && <Problem error={attemptTrack.error} />}
+            </div>
+          </Card>
+          <Card>
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <h2 className="flex-1 text-xs font-semibold uppercase tracking-wide text-muted">{t("segment.review.title")}</h2>
+              <button type="button" className={textButton} onClick={() => setReview(false)}>
+                <Check size={14} />
+                {t("segment.review.done")}
+              </button>
+            </div>
+            <p className="mb-3 text-sm text-muted">{t("segment.review.intro")}</p>
+            {!attempts.data ? (
+              <p className="text-muted">{t("state.loading")}</p>
+            ) : openEfforts.length === 0 ? (
+              <p className="text-sm text-muted">{t("segment.review.none")}</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full whitespace-nowrap text-sm">
+                  <thead>
+                    <tr className="border-b border-line text-left">
+                      <th className={thBox}>{t("segment.attempts.col.date")}</th>
+                      <th className={`${thBox} text-right`}>{t("efforts.col.time")}</th>
+                      <th className={thBox}>{t("segment.review.col.reason")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {openEfforts.map((e) => {
+                      const on = selected?.id === e.id;
+                      return (
+                        <tr
+                          key={e.id}
+                          data-testid="review-row"
+                          data-selected={on ? "true" : undefined}
+                          aria-selected={on}
+                          className={`cursor-pointer border-b border-line last:border-0 hover:bg-card-2 ${on ? "bg-card-2 outline-2 -outline-offset-2 outline-accent" : ""}`}
+                          onClick={() => setPicked(e.id)}
+                        >
+                          <td className={td}>
+                            <span className="num">{dateOnly(e.start_time, tz)}</span>{" "}
+                            {e.activity_sport_class && (
+                              <span className="mr-1 inline-flex align-middle">
+                                <ActivitySportIcon sport={e.activity_sport_class} subKey={e.activity_sub_sport} catalog={cfg?.sub_sport_catalog} size={16} />
+                              </span>
+                            )}
+                            <Link
+                              to={`/aktivitaeten/${e.activity_id}`}
+                              state={{ from: "segment" }}
+                              className="font-medium hover:text-accent"
+                              onClick={(ev) => ev.stopPropagation()}
+                            >
+                              {e.activity_title}
+                            </Link>
+                          </td>
+                          <td className={`${td} num text-right`}>{segmentTime(e.duration_ms)}</td>
+                          <td className={`${td} whitespace-normal text-xs text-muted`}>
+                            {t(`segment.review.reason.${e.not_ranked_reason ?? "time_invalid"}` as TextKey)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </div>
+      ) : (
+      <>
       <Card title={t("segment.progress.title")}>
         {attempts.error ? (
           <Problem error={attempts.error} />
@@ -312,7 +466,7 @@ export function SegmentDetailPage() {
           <Problem error={attempts.error} />
         ) : !attempts.data ? (
           <p className="text-muted">{t("state.loading")}</p>
-        ) : view.rows.length === 0 ? (
+        ) : rankedRows.length === 0 ? (
           <p className="text-sm text-muted">{t("segment.attempts.none")}</p>
         ) : (
           <div className="overflow-x-auto">
@@ -330,7 +484,7 @@ export function SegmentDetailPage() {
                 </tr>
               </thead>
               <tbody>
-                {attemptRows.map(({ effort: e, badge, rank, behindMs, hr }) => {
+                {rankedRows.map(({ effort: e, badge, rank, behindMs, hr }) => {
                   const mine = e.activity_id === origin.activityId;
                   const hovered = hoverEffort === e.id;
                   return (
@@ -368,7 +522,7 @@ export function SegmentDetailPage() {
                         {mine && <span className="ml-2 rounded-full bg-warn/20 px-2 py-0.5 text-xs">{t("segment.attempts.own")}</span>}
                       </td>
                       <td className={`${td} num text-right`}>{segmentTime(e.duration_ms)}</td>
-                      <td className={`${td} num text-right`}>{e.status === "valid" ? avgOf(e.duration_ms) : "–"}</td>
+                      <td className={`${td} num text-right`}>{avgOf(e.duration_ms)}</td>
                       <td className={`${td} num text-right`}>
                         {hr && view.best?.avg_heart_rate_bpm != null && (
                           <span
@@ -385,20 +539,16 @@ export function SegmentDetailPage() {
                         {e.load == null ? "–" : num(e.load)}
                       </td>
                       <td className={td}>
-                        {e.status === "valid" ? (
-                          // Saison- vor Jahresbestzeit; bei der absoluten Bestzeit nichts
-                          badge?.kind === "season" ? (
-                            <span className="rounded-full bg-good/15 px-2 py-0.5 text-xs whitespace-nowrap text-good">
-                              {t("segment.board.seasonBest", { name: badge.name })}
-                            </span>
-                          ) : badge?.kind === "year" ? (
-                            <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs whitespace-nowrap text-accent">
-                              {t("segment.board.yearBest", { year: badge.year })}
-                            </span>
-                          ) : null
-                        ) : (
-                          <span className="text-xs text-muted">{t(`efforts.notRanked.${e.not_ranked_reason ?? "time_invalid"}` as TextKey)}</span>
-                        )}
+                        {/* Saison- vor Jahresbestzeit; bei der absoluten Bestzeit nichts */}
+                        {badge?.kind === "season" ? (
+                          <span className="rounded-full bg-good/15 px-2 py-0.5 text-xs whitespace-nowrap text-good">
+                            {t("segment.board.seasonBest", { name: badge.name })}
+                          </span>
+                        ) : badge?.kind === "year" ? (
+                          <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs whitespace-nowrap text-accent">
+                            {t("segment.board.yearBest", { year: badge.year })}
+                          </span>
+                        ) : null}
                       </td>
                       <td className={`${td} num text-right text-muted`}>{behindMs ? `+${segmentTime(behindMs)}` : ""}</td>
                     </tr>
@@ -408,7 +558,19 @@ export function SegmentDetailPage() {
             </table>
           </div>
         )}
+        {attempts.data && openEfforts.length > 0 && (
+          <button
+            type="button"
+            className="mt-3 flex items-center gap-1.5 text-sm text-muted hover:text-accent"
+            onClick={() => setReview(true)}
+          >
+            <SearchCheck size={14} />
+            {tn("segment.review.hint", openEfforts.length)}
+          </button>
+        )}
       </Card>
+      </>
+      )}
 
       {dialog === "edit" && <SegmentEditDialog segment={s} onClose={() => setDialog(null)} />}
       {dialog === "names" && <NameTransferDialog segment={s} onClose={() => setDialog(null)} />}
