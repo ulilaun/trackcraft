@@ -411,6 +411,8 @@
   "create.zoomEnds": "Zoom to start and finish",
   "create.zoomAll": "Whole recording",
   "create.mapHint": "Start and finish can also be dragged along the line on the map.",
+  "map.fullscreenEnter": "Full screen",
+  "map.fullscreenLeave": "Exit full screen",
   "create.twoFingers": "Move the map with two fingers",
   "create.gap": "{km} km left out",
   "create.bandHint": "Dragging moves start and finish together",

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { addFullscreenControl } from "./mapFullscreen";
 import type { TrackPoint } from "./trackModel";
 
 interface Props {
@@ -38,6 +39,7 @@ export function ActivityMap({ points, tileUrl, attribution, hoverIndex, highligh
     const last = ll[ll.length - 1];
     if (!first || !last) return;
     const map = L.map(el.current, { zoomControl: true, attributionControl: true });
+    addFullscreenControl(map);
     L.tileLayer(tileUrl, { maxZoom: 19, attribution }).addTo(map);
     const line = L.polyline(ll, { color: accent(), weight: 4 }).addTo(map);
     map.fitBounds(line.getBounds(), { padding: [16, 16] });
