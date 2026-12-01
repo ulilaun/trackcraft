@@ -343,6 +343,12 @@ pub struct SegmentsSection {
     /// Strecke: Start und Ziel höchstens so weit auseinander gilt als Rundkurs bzw. Hin & zurück (RFC-0016)
     #[serde(default = "default_route_loop_radius")]
     pub route_loop_radius_m: f64,
+    /// „Trotzdem werten“ (#97): Abweichung höchstens dieser Anteil der Länge …
+    #[serde(default = "default_manual_rank_ratio")]
+    pub manual_rank_ratio: f64,
+    /// … aber mindestens so viele Meter (Uli 01.12.2026: 1 %, mindestens 100 m)
+    #[serde(default = "default_manual_rank_min")]
+    pub manual_rank_min_m: f64,
     #[serde(default)]
     pub matching: MatchingSection,
     /// Strecken: großzügigere Werte; alles andere wie `[segments.matching]` (RFC-0002 Abschnitt 4.8)
@@ -356,6 +362,8 @@ impl Default for SegmentsSection {
             minimum_length_m: default_min_segment_length(),
             route_edge_m: default_route_edge(),
             route_loop_radius_m: default_route_loop_radius(),
+            manual_rank_ratio: default_manual_rank_ratio(),
+            manual_rank_min_m: default_manual_rank_min(),
             matching: MatchingSection::default(),
             route_matching: RouteMatchingSection::default(),
         }
@@ -363,6 +371,11 @@ impl Default for SegmentsSection {
 }
 
 impl SegmentsSection {
+    /// Größte Abweichung in Metern, bis zu der ein mehrdeutiger Versuch von Hand gewertet werden darf (#97).
+    pub fn manual_rank_limit_m(&self, length_m: f64) -> f64 {
+        (self.manual_rank_ratio * length_m).max(self.manual_rank_min_m)
+    }
+
     /// Matching-Parameter je Art (`segment` oder `route`).
     pub fn params_for(&self, kind: &str) -> MatchingSection {
         if kind != "route" {
@@ -534,6 +547,12 @@ fn default_route_edge() -> f64 {
 }
 fn default_route_loop_radius() -> f64 {
     750.0
+}
+fn default_manual_rank_ratio() -> f64 {
+    0.01
+}
+fn default_manual_rank_min() -> f64 {
+    100.0
 }
 fn default_15() -> f64 {
     15.0
@@ -806,6 +825,8 @@ fn validate(path: &Path, raw: Config) -> Result<Validated, ConfigError> {
     positive(&mut p, "[segments] minimum_length_m", sg.minimum_length_m);
     positive(&mut p, "[segments] route_edge_m", sg.route_edge_m);
     positive(&mut p, "[segments] route_loop_radius_m", sg.route_loop_radius_m);
+    positive(&mut p, "[segments] manual_rank_ratio", sg.manual_rank_ratio);
+    positive(&mut p, "[segments] manual_rank_min_m", sg.manual_rank_min_m);
     let m = &sg.matching;
     for (k, v) in [
         ("matching_radius_meters", m.matching_radius_meters),

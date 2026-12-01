@@ -434,6 +434,10 @@ export interface Effort {
   record_kind: "first_best" | "improvement" | "equaled" | null;
   improvement_ms: number | null;
   coverage_ratio: number | null;
+  /** Nur bei mehrdeutiger Passage: Meter neben der Referenz plus ausgelassene Referenz (#97) */
+  deviation_m: number | null;
+  /** Mehrdeutiger Versuch, von Hand gewertet (#97) */
+  manually_ranked: boolean;
   avg_heart_rate_bpm: number | null;
   max_heart_rate_bpm: number | null;
   /** Belastung (TRIMP) nur über die Zeit des Versuchs; null, solange noch nicht berechnet */
@@ -470,6 +474,8 @@ export interface Segment {
   start?: { lat: number; lon: number };
   end?: { lat: number; lon: number };
   length_m: number;
+  /** Bis zu dieser Abweichung darf ein mehrdeutiger Versuch von Hand gewertet werden (#97) */
+  manual_rank_limit_m: number;
   elevation_gain_m: number | null;
   elevation_loss_m: number | null;
   average_grade_pct: number | null;

@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Check, ExternalLink, ListFilter, Pencil, SearchCheck, Tags, Trash2 } from "lucide-react";
-import { ApiError, apiGet, type Effort, type SegmentResponse, type SegmentTrackResponse, type TrackResponse } from "../../api/client";
+import { ArrowLeft, Check, ExternalLink, Hand, ListFilter, Pencil, SearchCheck, Tags, Trash2, Undo2 } from "lucide-react";
+import { ApiError, apiDelete, apiGet, apiPut, type Effort, type SegmentResponse, type SegmentTrackResponse, type TrackResponse } from "../../api/client";
 import { Card, KpiCard } from "../../components/Card";
 import { useFlash } from "../../components/Flash";
 import { CategoryIcon } from "../../components/CategoryIcon";
@@ -123,14 +123,28 @@ export function SegmentDetailPage() {
       return p;
     });
   const [picked, setPicked] = useState<string | null>(null);
+  // Prüfliste: nicht gewertete und von Hand gewertete (zum Zurücknehmen, #97)
   const openEfforts = useMemo(
     () =>
       view.rows
         .map((r) => r.effort)
-        .filter((e) => e.status !== "valid")
+        .filter((e) => e.status !== "valid" || e.manually_ranked)
         .sort((a, b) => (b.start_time ?? "").localeCompare(a.start_time ?? "")),
     [view],
   );
+  const notRankedCount = openEfforts.filter((e) => e.status !== "valid").length;
+  const queryClient = useQueryClient();
+  const manualRank = useMutation({
+    mutationFn: ({ effort, on }: { effort: Effort; on: boolean }) => {
+      const path = `/segments/${id}/attempts/${effort.id}/manual-rank`;
+      return on ? apiPut<void>(path, undefined) : apiDelete(path);
+    },
+    onSuccess: (_, { on }) => {
+      flash(t(on ? "segment.review.rankedDone" : "segment.review.unrankedDone"));
+      void queryClient.invalidateQueries({ queryKey: ["segments"] });
+      void queryClient.invalidateQueries({ queryKey: ["activities"] });
+    },
+  });
   const selected = openEfforts.find((e) => e.id === picked) ?? openEfforts[0] ?? null;
   const attemptTrack = useQuery({
     queryKey: ["activities", "track", selected?.activity_id, maxPoints],
@@ -214,6 +228,44 @@ export function SegmentDetailPage() {
     );
   };
   const td = "px-2 py-1.5";
+  const distance = (m: number) => (m < 1000 ? `${num(m)} m` : `${km(m)} km`);
+  const smallButton = "inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-xs";
+  // Trotzdem werten nur bei mehrdeutiger Passage mit Zeit und Abweichung bis zur Schwelle (#97)
+  const manualButton = (e: Effort) => {
+    if (e.manually_ranked) {
+      return (
+        <button
+          type="button"
+          className={`${smallButton} hover:border-accent`}
+          disabled={manualRank.isPending}
+          onClick={(ev) => {
+            ev.stopPropagation();
+            manualRank.mutate({ effort: e, on: false });
+          }}
+        >
+          <Undo2 size={12} />
+          {t("segment.review.unrank")}
+        </button>
+      );
+    }
+    if (e.not_ranked_reason !== "ambiguous_geometry" || e.duration_ms == null || e.deviation_m == null) return null;
+    const allowed = e.deviation_m <= s.manual_rank_limit_m;
+    return (
+      <button
+        type="button"
+        className={`${smallButton} ${allowed ? "border-accent text-accent hover:bg-accent/10" : "cursor-not-allowed opacity-50"}`}
+        disabled={!allowed || manualRank.isPending}
+        title={allowed ? undefined : t("segment.review.tooFar", { d: distance(e.deviation_m), limit: distance(s.manual_rank_limit_m) })}
+        onClick={(ev) => {
+          ev.stopPropagation();
+          manualRank.mutate({ effort: e, on: true });
+        }}
+      >
+        <Hand size={12} />
+        {t("segment.review.rank")}
+      </button>
+    );
+  };
 
   return (
     <div className="grid grid-cols-1 gap-4">
@@ -407,6 +459,7 @@ export function SegmentDetailPage() {
                       <th className={`${thBox} text-right`}>{t("efforts.col.time")}</th>
                       <th className={thBox}>{t("segment.review.col.reason")}</th>
                       <th className={thBox} />
+                      <th className={thBox} />
                     </tr>
                   </thead>
                   <tbody>
@@ -433,8 +486,18 @@ export function SegmentDetailPage() {
                           </td>
                           <td className={`${td} num text-right`}>{segmentTime(e.duration_ms)}</td>
                           <td className={`${td} whitespace-normal text-xs text-muted`}>
-                            {t(`segment.review.reason.${e.not_ranked_reason ?? "time_invalid"}` as TextKey)}
+                            {e.manually_ranked ? (
+                              <span className="text-good">{t("segment.review.reason.manual")}</span>
+                            ) : (
+                              t(`segment.review.reason.${e.not_ranked_reason ?? "time_invalid"}` as TextKey)
+                            )}
+                            {e.deviation_m != null && (
+                              <span className="block" data-testid="review-deviation">
+                                {t("segment.review.deviationShort", { d: distance(e.deviation_m) })}
+                              </span>
+                            )}
                           </td>
+                          <td className={`${td} text-right`}>{manualButton(e)}</td>
                           <td className={`${td} text-right`}>
                             <Link
                               to={`/aktivitaeten/${e.activity_id}`}
@@ -528,7 +591,15 @@ export function SegmentDetailPage() {
                         </Link>
                         {mine && <span className="ml-2 rounded-full bg-warn/20 px-2 py-0.5 text-xs">{t("segment.attempts.own")}</span>}
                       </td>
-                      <td className={`${td} num text-right`}>{segmentTime(e.duration_ms)}</td>
+                      <td className={`${td} num text-right`}>
+                        {/* von Hand gewertet (#97) */}
+                        {e.manually_ranked && (
+                          <span className="mr-1 inline-flex align-middle text-muted" title={t("segment.review.reason.manual")} data-testid="manual-rank-mark">
+                            <Hand size={12} aria-label={t("segment.review.reason.manual")} />
+                          </span>
+                        )}
+                        {segmentTime(e.duration_ms)}
+                      </td>
                       <td className={`${td} num text-right`}>{avgOf(e.duration_ms)}</td>
                       <td className={`${td} num text-right`}>
                         {hr && view.best?.avg_heart_rate_bpm != null && (
@@ -565,14 +636,14 @@ export function SegmentDetailPage() {
             </table>
           </div>
         )}
-        {attempts.data && openEfforts.length > 0 && (
+        {attempts.data && notRankedCount > 0 && (
           <button
             type="button"
             className="mt-3 flex items-center gap-1.5 text-sm text-muted hover:text-accent"
             onClick={() => setReview(true)}
           >
             <SearchCheck size={14} />
-            {tn("segment.review.hint", openEfforts.length)}
+            {tn("segment.review.hint", notRankedCount)}
           </button>
         )}
       </Card>

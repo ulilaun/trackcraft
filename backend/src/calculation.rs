@@ -16,7 +16,8 @@ use crate::domain::track::{self, Point};
 use crate::import::process;
 
 /// Version des Matching- und Statistikalgorithmus (`VersionResponse.algorithm_version`).
-pub const ALGORITHM_VERSION: i64 = 1;
+/// 2: Abweichung mehrdeutiger Versuche und Wertung von Hand (#97).
+pub const ALGORITHM_VERSION: i64 = 2;
 
 /// Hash der Rechenparameter, die einen Berechnungsstand bestimmen (RFC-0021 „Neuberechnung“).
 pub fn parameters_hash(cfg: &Validated) -> String {
@@ -27,6 +28,7 @@ pub fn parameters_hash(cfg: &Validated) -> String {
     let basis = json!({
         "hysteresis_m": p.hysteresis_m,
         "minimum_length_m": s.minimum_length_m,
+        "manual_rank": [s.manual_rank_ratio, s.manual_rank_min_m],
         "matching": [m.matching_radius_meters, m.max_vector_angle_deg, m.max_offset_m, m.tolerance_m, m.min_coverage_ratio,
                      m.direction_reference_m, m.max_backstep_m, m.max_inner_gap_m, m.max_interpolation_gap_s, m.coverage_connection_s,
                      m.max_inner_gap_ratio],

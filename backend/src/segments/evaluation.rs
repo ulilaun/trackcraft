@@ -5,7 +5,7 @@
 use anyhow::Context;
 use sqlx::{Row, SqliteConnection};
 
-use super::matching::{self, Attempt, Reference};
+use super::matching::{self, Attempt, NotRanked, Reference};
 use crate::config::{MatchingSection, SegmentsSection, Validated};
 use crate::db::{Db, new_id};
 use crate::domain::track::{self, Point, e7_to_deg};
@@ -18,6 +18,8 @@ pub struct SegmentRef {
     pub id: String,
     pub reference: Reference,
     pub params: MatchingSection,
+    /// Bis zu dieser Abweichung darf ein mehrdeutiger Versuch von Hand gewertet werden (#97)
+    pub manual_limit_m: f64,
 }
 
 /// Positionen (Grad) aus einer gespeicherten Referenz.
@@ -26,10 +28,11 @@ pub fn reference_points(blob: &[u8], count: i64) -> anyhow::Result<Vec<(f64, f64
     Ok(pts.iter().filter_map(|p| p.pos.map(|(la, lo)| (e7_to_deg(la), e7_to_deg(lo)))).collect())
 }
 
-fn to_ref(id: String, kind: &str, blob: &[u8], count: i64, sg: &SegmentsSection) -> Option<SegmentRef> {
+fn to_ref(id: String, kind: &str, length_m: f64, blob: &[u8], count: i64, sg: &SegmentsSection) -> Option<SegmentRef> {
     let params = sg.params_for(kind);
+    let manual_limit_m = sg.manual_rank_limit_m(length_m);
     match reference_points(blob, count).map(|pts| Reference::new(&pts, &params)) {
-        Ok(Ok(reference)) => Some(SegmentRef { id, reference: reference.with_open_ends(kind == "route"), params }),
+        Ok(Ok(reference)) => Some(SegmentRef { id, reference: reference.with_open_ends(kind == "route"), params, manual_limit_m }),
         Ok(Err(e)) => {
             // z. B. nach einer Änderung von `direction_reference_m`: Segment bleibt, liefert aber keine Versuche
             tracing::warn!(segment = id, error = %e, "Segment wird nicht ausgewertet");
@@ -43,7 +46,7 @@ fn to_ref(id: String, kind: &str, blob: &[u8], count: i64, sg: &SegmentsSection)
 }
 
 pub async fn load_segment(conn: &mut SqliteConnection, id: &str, sg: &SegmentsSection) -> anyhow::Result<Option<(String, SegmentRef)>> {
-    let Some(r) = sqlx::query("SELECT sport_class, kind, reference, reference_point_count FROM segments WHERE id = ?")
+    let Some(r) = sqlx::query("SELECT sport_class, kind, length_m, reference, reference_point_count FROM segments WHERE id = ?")
         .bind(id)
         .fetch_optional(&mut *conn)
         .await?
@@ -52,11 +55,12 @@ pub async fn load_segment(conn: &mut SqliteConnection, id: &str, sg: &SegmentsSe
     };
     let class: String = r.get("sport_class");
     let kind: String = r.get("kind");
-    Ok(to_ref(id.to_string(), &kind, &r.get::<Vec<u8>, _>("reference"), r.get("reference_point_count"), sg).map(|s| (class, s)))
+    Ok(to_ref(id.to_string(), &kind, r.get("length_m"), &r.get::<Vec<u8>, _>("reference"), r.get("reference_point_count"), sg)
+        .map(|s| (class, s)))
 }
 
 pub async fn load_segments(conn: &mut SqliteConnection, class: &str, sg: &SegmentsSection) -> anyhow::Result<Vec<SegmentRef>> {
-    let rows = sqlx::query("SELECT id, kind, reference, reference_point_count FROM segments WHERE sport_class = ? ORDER BY id")
+    let rows = sqlx::query("SELECT id, kind, length_m, reference, reference_point_count FROM segments WHERE sport_class = ? ORDER BY id")
         .bind(class)
         .fetch_all(&mut *conn)
         .await?;
@@ -64,7 +68,7 @@ pub async fn load_segments(conn: &mut SqliteConnection, class: &str, sg: &Segmen
         .iter()
         .filter_map(|r| {
             let kind: String = r.get("kind");
-            to_ref(r.get("id"), &kind, &r.get::<Vec<u8>, _>("reference"), r.get("reference_point_count"), sg)
+            to_ref(r.get("id"), &kind, r.get("length_m"), &r.get::<Vec<u8>, _>("reference"), r.get("reference_point_count"), sg)
         })
         .collect())
 }
@@ -88,6 +92,7 @@ pub async fn sections(conn: &mut SqliteConnection, activity_id: &str) -> anyhow:
 /// Versuche eines Abschnitts auf einem Segment.
 pub struct Found {
     pub segment_id: String,
+    pub manual_limit_m: f64,
     pub activity_id: String,
     pub section_id: String,
     pub attempts: Vec<Attempt>,
@@ -101,6 +106,7 @@ pub fn match_all(segments: &[SegmentRef], activity_id: &str, sections: &[(String
             if !attempts.is_empty() {
                 out.push(Found {
                     segment_id: s.id.clone(),
+                    manual_limit_m: s.manual_limit_m,
                     activity_id: activity_id.to_string(),
                     section_id: section_id.clone(),
                     attempts,
@@ -111,16 +117,46 @@ pub fn match_all(segments: &[SegmentRef], activity_id: &str, sections: &[(String
     out
 }
 
+/// Startzeit eines Versuchs darf sich bis hierhin verschieben (z. B. nach Änderung der Referenz), ohne dass die
+/// Wertung von Hand verloren geht (#97).
+pub const MANUAL_RANK_MATCH_MS: i64 = 60_000;
+
+/// Mehrdeutiger Versuch mit Zeit und Abweichung höchstens `limit_m`: darf von Hand gewertet werden (#97).
+pub fn manual_rank_allowed(not_ranked: Option<NotRanked>, deviation_m: Option<f64>, duration_ms: Option<i64>, limit_m: f64) -> bool {
+    not_ranked == Some(NotRanked::AmbiguousGeometry) && duration_ms.is_some_and(|d| d > 0) && deviation_m.is_some_and(|d| d <= limit_m)
+}
+
+/// Wurde der Versuch von Hand gewertet? Gefunden über Segment, Aktivität und Startzeit mit Spielraum.
+pub async fn has_manual_rank(conn: &mut SqliteConnection, segment_id: &str, activity_id: &str, start_ms: i64) -> sqlx::Result<bool> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM manual_ranks WHERE segment_id = ? AND activity_id = ? AND abs(start_time_ms - ?) <= ?)",
+    )
+    .bind(segment_id)
+    .bind(activity_id)
+    .bind(start_ms)
+    .bind(MANUAL_RANK_MATCH_MS)
+    .fetch_one(conn)
+    .await
+}
+
 /// Schreibt Versuche; Abschnitte, die es inzwischen nicht mehr gibt (gelöscht, ersetzt), werden übergangen.
+/// Mehrdeutige Versuche mit Wertung von Hand und Abweichung unter der Schwelle werden gewertet geschrieben (#97).
 pub async fn insert(conn: &mut SqliteConnection, version: &str, found: &[Found], now: i64) -> sqlx::Result<u64> {
     let mut n = 0;
     for f in found {
         for a in &f.attempts {
+            let manual = match a.start_ms {
+                Some(st) if manual_rank_allowed(a.not_ranked, a.deviation_m, a.duration_ms, f.manual_limit_m) => {
+                    has_manual_rank(&mut *conn, &f.segment_id, &f.activity_id, st).await?
+                }
+                _ => false,
+            };
+            let not_ranked = if manual { None } else { a.not_ranked };
             let done = sqlx::query(
                 "INSERT INTO segment_efforts (id, calculation_version_id, segment_id, activity_id, section_id, attempt_position, status, \
                  not_ranked_reason, start_time_ms, end_time_ms, duration_ms, start_deviation_m, end_deviation_m, start_angle_deg, \
-                 end_angle_deg, coverage_ratio, avg_heart_rate_bpm, max_heart_rate_bpm, created_at_ms) \
-                 SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? \
+                 end_angle_deg, coverage_ratio, avg_heart_rate_bpm, max_heart_rate_bpm, created_at_ms, deviation_m, manually_ranked) \
+                 SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? \
                  WHERE EXISTS (SELECT 1 FROM track_sections WHERE id = ? AND activity_id = ?) \
                  AND EXISTS (SELECT 1 FROM segments WHERE id = ?)",
             )
@@ -130,8 +166,8 @@ pub async fn insert(conn: &mut SqliteConnection, version: &str, found: &[Found],
             .bind(&f.activity_id)
             .bind(&f.section_id)
             .bind(a.position as i64)
-            .bind(if a.is_valid() { "valid" } else { "not_ranked" })
-            .bind(a.not_ranked.map(|r| r.code()))
+            .bind(if not_ranked.is_none() { "valid" } else { "not_ranked" })
+            .bind(not_ranked.map(|r| r.code()))
             .bind(a.start_ms)
             .bind(a.end_ms)
             .bind(a.duration_ms)
@@ -143,6 +179,8 @@ pub async fn insert(conn: &mut SqliteConnection, version: &str, found: &[Found],
             .bind(a.avg_heart_rate_bpm.map(i64::from))
             .bind(a.max_heart_rate_bpm.map(i64::from))
             .bind(now)
+            .bind(a.deviation_m)
+            .bind(manual)
             .bind(&f.section_id)
             .bind(&f.activity_id)
             .bind(&f.segment_id)

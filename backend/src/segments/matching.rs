@@ -287,6 +287,10 @@ pub struct Attempt {
     pub end_angle_deg: f64,
     pub coverage_ratio: f64,
     pub offset_m: f64,
+    /// Nur bei mehrdeutiger Passage: Meter des Versuchs außerhalb der Toleranz um die ganze Referenz plus nicht
+    /// abgedeckte Referenz (#97). Misst, ob dieselben Wege gefahren wurden, unabhängig von der Reihenfolge;
+    /// Grundlage für „trotzdem werten“.
+    pub deviation_m: Option<f64>,
     pub avg_heart_rate_bpm: Option<u16>,
     pub max_heart_rate_bpm: Option<u16>,
 }
@@ -631,6 +635,7 @@ fn evaluate(
         (Some(_), Geometry::Ambiguous) => Some(NotRanked::AmbiguousGeometry),
         (Some(_), Geometry::Clear) => None,
     };
+    let deviation = (not_ranked == Some(NotRanked::AmbiguousGeometry)).then(|| deviation_m(r, track, shift, s, e, coverage, params));
     let (start_ms, end_ms) = match time {
         Some((a, b)) => (Some(a), Some(b)),
         None => (None, None),
@@ -659,6 +664,7 @@ fn evaluate(
         end_angle_deg: e.angle_deg,
         coverage_ratio: coverage.min(1.0),
         offset_m: shift.len(),
+        deviation_m: deviation,
         avg_heart_rate_bpm: avg_hr,
         max_heart_rate_bpm: max_hr,
     })
@@ -841,6 +847,25 @@ fn follow(r: &Reference, track: &[Tp], shift: V, s: Crossing, e: Crossing, param
         travelled = 0.0;
     }
     Ok(result)
+}
+
+/// Abweichung eines Versuchs von der Referenz ohne Rücksicht auf die Reihenfolge (#97): Länge der Trackstücke,
+/// deren Punkte weiter als die Toleranz von jeder Stelle der Referenz liegen, plus nicht abgedeckter Anteil der
+/// Referenz. Nur für mehrdeutige Versuche berechnet, daher ohne Raster.
+fn deviation_m(r: &Reference, track: &[Tp], shift: V, s: Crossing, e: Crossing, coverage: f64, params: &MatchingSection) -> f64 {
+    let tol = params.tolerance_m;
+    let last = (e.edge + 1).min(track.len() - 1);
+    let end_point = point_on(track, shift, e.edge, e.frac);
+    let mut prev = point_on(track, shift, s.edge, s.frac);
+    let mut off = 0.0;
+    for (i, q) in track.iter().enumerate().take(last + 1).skip(s.edge + 1) {
+        let p = if i == last { end_point } else { q.p - shift };
+        if r.first_within(p, 0.0, r.length, tol).is_none() {
+            off += (p - prev).len();
+        }
+        prev = p;
+    }
+    off + (1.0 - coverage).max(0.0) * r.length
 }
 
 /// Interpolierte Start- und Zielzeit in ms (gerundet, halbe ms aufgerundet); `None` bei unbelastbarer Zeit.
@@ -1195,6 +1220,18 @@ mod tests {
         let a = match_section(&r, &track(&xyt), &params());
         assert_eq!(a.len(), 1);
         assert_eq!(a[0].not_ranked, Some(NotRanked::AmbiguousGeometry));
+        // #97: Abstecher 2 · 100 m, davon je die ersten 13 m (Toleranz) noch bei der Referenz: 2 · 87 m
+        let d = a[0].deviation_m.expect("Abweichung bei mehrdeutiger Passage");
+        assert!((170.0..=180.0).contains(&d), "{d}");
+    }
+
+    #[test]
+    fn deviation_only_for_ambiguous_attempts() {
+        let r = straight(500.0);
+        let a = match_section(&r, &track(&ride(-50.0, 550.0, |_| 0.0, 0.0)), &params());
+        assert_eq!(a.len(), 1);
+        assert!(a[0].is_valid());
+        assert_eq!(a[0].deviation_m, None);
     }
 
     #[test]

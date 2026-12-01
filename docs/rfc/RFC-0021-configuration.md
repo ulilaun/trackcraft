@@ -54,6 +54,8 @@ Spalte „Wirkung“: **Neuberechnung** löst eine versionierte Neuberechnung au
 | `[segments] minimum_length_m` | optional, Vorgabe `20.0` | nur bei Segmenterstellung, kein Gate rückwirkend | ja |
 | `[segments] route_edge_m` | optional, Vorgabe `1000.0` | nur bei Streckenerstellung: größter Abstand von Start/Ziel zum Rand des Abschnitts (RFC-0016) | ja |
 | `[segments] route_loop_radius_m` | optional, Vorgabe `750.0` | automatische Kategorie von Strecken: Start und Ziel höchstens so weit auseinander = Rundkurs bzw. Hin & zurück; beim Start neu eingeordnet (RFC-0016) | ja |
+| `[segments] manual_rank_ratio` | optional, Vorgabe `0.01` | „Trotzdem werten“ (#97): mehrdeutiger Versuch darf höchstens diesen Anteil der Länge abweichen; Neuberechnung | nein |
+| `[segments] manual_rank_min_m` | optional, Vorgabe `100.0` | „Trotzdem werten“: Schwelle mindestens so viele Meter; Neuberechnung | nein |
 | `[segments.matching] matching_radius_meters` | optional, Vorgabe `20.0` | Neuberechnung | nein |
 | `[segments.matching] max_vector_angle_deg` | optional, Vorgabe `45.0` | Neuberechnung | nein |
 | `[segments.matching] max_offset_m` | optional, Vorgabe `15.0` | Neuberechnung | nein |
@@ -185,6 +187,8 @@ e_biking = 70.0
 minimum_length_m = 20.0
 route_edge_m     = 1000.0
 route_loop_radius_m = 750.0
+manual_rank_ratio   = 0.01
+manual_rank_min_m   = 100.0
 
 [segments.matching]
 matching_radius_meters  = 20.0

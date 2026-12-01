@@ -738,6 +738,31 @@ paths:
         '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/EffortListResponse'}}}}
         '400': {$ref: '#/components/responses/BadRequest'}
         '404': {$ref: '#/components/responses/NotFound'}
+  /segments/{id}/attempts/{effort_id}/manual-rank:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+      - {name: effort_id, in: path, required: true, schema: {$ref: '#/components/schemas/Uuid'}}
+    put:
+      tags: [Segments]
+      operationId: setEffortManualRank
+      summary: Mehrdeutigen Versuch trotzdem werten
+      description: |
+        Nur Versuche mit `not_ranked_reason: ambiguous_geometry`, Zeit und `deviation_m` höchstens `Segment.manual_rank_limit_m`
+        (#97); sonst `409 manual_rank_not_allowed`. Die Entscheidung übersteht Neuberechnungen, solange die Abweichung unter
+        der Schwelle bleibt. Sicherungsrelevant.
+      responses:
+        '204': {description: 'Gewertet'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    delete:
+      tags: [Segments]
+      operationId: clearEffortManualRank
+      summary: Wertung von Hand zurücknehmen
+      description: 'Nur bei `manually_ranked: true`, sonst `409 manual_rank_not_allowed`. Der Versuch ist danach wieder mehrdeutig.'
+      responses:
+        '204': {description: 'Zurückgenommen'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
   /profile:
     get:
       tags: [Profile]
@@ -1776,7 +1801,7 @@ components:
     EffortStatus: {type: string, enum: [valid, not_ranked]}
     Effort:
       type: object
-      required: [id, segment_id, segment_name, activity_id, activity_title, activity_sport_class, activity_sub_sport, attempt_position, status, not_ranked_reason, start_time, end_time, duration_ms, rank, record_kind, improvement_ms, coverage_ratio, avg_heart_rate_bpm, max_heart_rate_bpm, load]
+      required: [id, segment_id, segment_name, activity_id, activity_title, activity_sport_class, activity_sub_sport, attempt_position, status, not_ranked_reason, start_time, end_time, duration_ms, rank, record_kind, improvement_ms, coverage_ratio, deviation_m, manually_ranked, avg_heart_rate_bpm, max_heart_rate_bpm, load]
       properties:
         id: {$ref: '#/components/schemas/Uuid'}
         segment_id: {$ref: '#/components/schemas/Uuid'}
@@ -1795,6 +1820,8 @@ components:
         record_kind: {type: [string, 'null'], enum: [first_best, improvement, equaled, null], description: 'Abgeleitet: Erste Bestzeit, Verbesserung oder Rekordeinstellung zum damaligen Zeitpunkt'}
         improvement_ms: {type: [integer, 'null'], minimum: 1, description: 'Abgeleitet, nur bei `improvement`'}
         coverage_ratio: {type: [number, 'null'], minimum: 0, maximum: 1}
+        deviation_m: {type: [number, 'null'], minimum: 0, description: 'Nur bei mehrdeutiger Passage (auch von Hand gewertet): Meter neben der Referenz plus nicht abgedeckte Referenz, unabhängig von der Reihenfolge (#97)'}
+        manually_ranked: {type: boolean, description: 'Mehrdeutiger Versuch, von Hand gewertet (#97)'}
         avg_heart_rate_bpm: {type: [integer, 'null'], minimum: 1, description: 'Zeitgewichteter Ø über den Versuch (RFC-0002 Abschnitt 6)'}
         max_heart_rate_bpm: {type: [integer, 'null'], minimum: 1}
         load: {type: [number, 'null'], minimum: 0, description: 'Belastung (Banister-TRIMP) nur über die Zeit des Versuchs; null, solange sie noch nicht berechnet ist'}
@@ -1842,6 +1869,8 @@ components:
               record_kind: improvement
               improvement_ms: 4300
               coverage_ratio: 0.98
+              deviation_m: null
+              manually_ranked: false
               activity_sport_class: cycling
               activity_sub_sport: road
               avg_heart_rate_bpm: 148
@@ -1862,6 +1891,8 @@ components:
               record_kind: null
               improvement_ms: null
               coverage_ratio: 0.96
+              deviation_m: null
+              manually_ranked: false
               activity_sport_class: cycling
               activity_sub_sport: road
               avg_heart_rate_bpm: null
@@ -2056,7 +2087,7 @@ components:
         lon: {type: number, minimum: -180, maximum: 180}
     Segment:
       type: object
-      required: [id, name, description, sport_class, kind, category, category_auto, location, length_m, elevation_gain_m, elevation_loss_m, average_grade_pct, start, end, history, summary, created_at, updated_at]
+      required: [id, name, description, sport_class, kind, category, category_auto, location, length_m, manual_rank_limit_m, elevation_gain_m, elevation_loss_m, average_grade_pct, start, end, history, summary, created_at, updated_at]
       properties:
         id: {$ref: '#/components/schemas/Uuid'}
         name: {type: string, minLength: 1}
@@ -2067,6 +2098,7 @@ components:
         category_auto: {oneOf: [{$ref: '#/components/schemas/SegmentCategory'}, {type: 'null'}], description: 'Automatisch aus der Referenz (RFC-0016 „Kategorien“)'}
         location: {type: [string, 'null'], description: 'Ort als freier Text, vor allem für Rundkurse'}
         length_m: {type: number, exclusiveMinimum: 0}
+        manual_rank_limit_m: {type: number, exclusiveMinimum: 0, description: 'Größte Abweichung (`Effort.deviation_m`), bis zu der ein mehrdeutiger Versuch von Hand gewertet werden darf: `[segments] manual_rank_ratio` · Länge, mindestens `manual_rank_min_m` (#97)'}
         elevation_gain_m: {type: [number, 'null'], minimum: 0, description: 'Abgeleitet aus der Referenz (Hysterese)'}
         elevation_loss_m: {type: [number, 'null'], minimum: 0, description: 'Abgeleitet aus der Referenz (Hysterese)'}
         average_grade_pct: {type: [number, 'null'], description: 'Ø-Steigung in Prozent aus Start- und Zielhöhe der Referenz, eine Nachkommastelle'}
@@ -2096,6 +2128,7 @@ components:
             category_auto: climb
             location: null
             length_m: 8420.5
+            manual_rank_limit_m: 100
             elevation_gain_m: 512
             elevation_loss_m: 14
             average_grade_pct: 5.9

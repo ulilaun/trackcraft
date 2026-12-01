@@ -374,6 +374,8 @@ pub fn effort_json(r: &sqlx::sqlite::SqliteRow, derived: Option<&Derived>, rank:
         "record_kind": derived.and_then(|d| d.record_kind).map(|k| k.code()),
         "improvement_ms": derived.and_then(|d| d.improvement_ms),
         "coverage_ratio": r.get::<Option<f64>, _>("coverage_ratio"),
+        "deviation_m": r.get::<Option<f64>, _>("deviation_m").map(f64::round),
+        "manually_ranked": r.get::<bool, _>("manually_ranked"),
         "avg_heart_rate_bpm": r.get::<Option<i64>, _>("avg_heart_rate_bpm"),
         "max_heart_rate_bpm": r.get::<Option<i64>, _>("max_heart_rate_bpm"),
         "load": r.get::<Option<f64>, _>("load_trimp").map(|v| (v * 10.0).round() / 10.0),
@@ -383,6 +385,7 @@ pub fn effort_json(r: &sqlx::sqlite::SqliteRow, derived: Option<&Derived>, rank:
 /// Versuche des veröffentlichten Stands mit Segment- und Aktivitätsnamen.
 pub const EFFORTS: &str = "SELECT e.id, e.segment_id, s.name AS segment_name, e.activity_id, a.title AS activity_title, \
     a.sport_class AS activity_sport_class, a.sub_sport AS activity_sub_sport, e.attempt_position, e.status, e.not_ranked_reason, e.start_time_ms, e.end_time_ms, e.duration_ms, e.coverage_ratio, \
+    e.deviation_m, e.manually_ranked, \
     e.avg_heart_rate_bpm, e.max_heart_rate_bpm, l.trimp AS load_trimp \
     FROM segment_efforts e JOIN segments s ON s.id = e.segment_id JOIN activities a ON a.id = e.activity_id \
     LEFT JOIN effort_loads l ON l.effort_id = e.id \
@@ -487,10 +490,11 @@ async fn segment_json(cfg: &Validated, conn: &mut SqliteConnection, r: &sqlx::sq
         "category_auto": r.get::<Option<String>, _>("category_auto"),
         "location": r.get::<Option<String>, _>("location"),
         "length_m": length,
+        "manual_rank_limit_m": cfg.raw.segments.manual_rank_limit_m(length).round(),
         "elevation_gain_m": elevation.map(|e| e.gain_m),
         "elevation_loss_m": elevation.map(|e| e.loss_m),
         "average_grade_pct": grade,
-        "start": { "lat": r.get::<f64, _>("start_lat"), "lon": r.get::<f64, _>("start_lng") },
+        "start":{ "lat": r.get::<f64, _>("start_lat"), "lon": r.get::<f64, _>("start_lng") },
         "end": { "lat": r.get::<f64, _>("end_lat"), "lon": r.get::<f64, _>("end_lng") },
         "history": history(conn, &id).await?,
         "summary": summary(conn, &id).await?,
@@ -1177,4 +1181,88 @@ pub async fn name_transfer(db: &Db, id: &str) -> Result<Value, NameTransferError
     }
     tx.commit().await?;
     Ok(transfer_view(&r, total, changed))
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Wertung von Hand (#97)
+
+/// Warum ein Versuch nicht von Hand gewertet bzw. zurückgenommen werden kann.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ManualRankError {
+    /// Kein Versuch dieses Segments im veröffentlichten Stand
+    NotFound,
+    /// Nicht mehrdeutig, ohne Zeit oder Abweichung über der Schwelle (bzw. beim Zurücknehmen: nicht von Hand gewertet)
+    NotAllowed,
+}
+
+/// Mehrdeutigen Versuch trotzdem werten (`on`) oder die Wertung zurücknehmen. Die Entscheidung steht in
+/// `manual_ranks` und gilt auch nach Neuberechnungen, solange die Abweichung unter der Schwelle bleibt.
+pub async fn set_manual_rank(
+    cfg: &Validated,
+    db: &Db,
+    segment_id: &str,
+    effort_id: &str,
+    on: bool,
+) -> anyhow::Result<Result<(), ManualRankError>> {
+    use super::evaluation::{MANUAL_RANK_MATCH_MS, manual_rank_allowed};
+    use super::matching::NotRanked;
+    let now = chrono::Utc::now().timestamp_millis();
+    let mut tx = db.writer.begin().await?;
+    let Some(r) = sqlx::query(
+        "SELECT e.activity_id, e.status, e.not_ranked_reason, e.start_time_ms, e.duration_ms, e.deviation_m, e.manually_ranked, \
+         s.length_m FROM segment_efforts e JOIN segments s ON s.id = e.segment_id \
+         WHERE e.id = ? AND e.segment_id = ? \
+         AND e.calculation_version_id = (SELECT id FROM calculation_versions WHERE status = 'published')",
+    )
+    .bind(effort_id)
+    .bind(segment_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    else {
+        return Ok(Err(ManualRankError::NotFound));
+    };
+    let activity_id: String = r.get("activity_id");
+    let manual: bool = r.get("manually_ranked");
+    let Some(start) = r.get::<Option<i64>, _>("start_time_ms") else {
+        return Ok(Err(ManualRankError::NotAllowed));
+    };
+    // Ein von Hand gewerteter Versuch war vorher mehrdeutig
+    let ambiguous = manual || r.get::<Option<String>, _>("not_ranked_reason").as_deref() == Some(NotRanked::AmbiguousGeometry.code());
+    let limit = cfg.raw.segments.manual_rank_limit_m(r.get("length_m"));
+    if on {
+        let reason = ambiguous.then_some(NotRanked::AmbiguousGeometry);
+        if !manual_rank_allowed(reason, r.get("deviation_m"), r.get("duration_ms"), limit) {
+            return Ok(Err(ManualRankError::NotAllowed));
+        }
+        sqlx::query("INSERT OR IGNORE INTO manual_ranks (segment_id, activity_id, start_time_ms, created_at_ms) VALUES (?, ?, ?, ?)")
+            .bind(segment_id)
+            .bind(&activity_id)
+            .bind(start)
+            .bind(now)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("UPDATE segment_efforts SET status = 'valid', not_ranked_reason = NULL, manually_ranked = 1 WHERE id = ?")
+            .bind(effort_id)
+            .execute(&mut *tx)
+            .await?;
+    } else {
+        if !manual {
+            return Ok(Err(ManualRankError::NotAllowed));
+        }
+        sqlx::query("DELETE FROM manual_ranks WHERE segment_id = ? AND activity_id = ? AND abs(start_time_ms - ?) <= ?")
+            .bind(segment_id)
+            .bind(&activity_id)
+            .bind(start)
+            .bind(MANUAL_RANK_MATCH_MS)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("UPDATE segment_efforts SET status = 'not_ranked', not_ranked_reason = ?, manually_ranked = 0 WHERE id = ?")
+            .bind(NotRanked::AmbiguousGeometry.code())
+            .bind(effort_id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    db::bump_revision(&mut tx, now).await?;
+    tx.commit().await?;
+    Ok(Ok(()))
 }
