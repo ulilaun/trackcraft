@@ -411,6 +411,8 @@
   "create.zoomEnds": "Auf Start und Ziel zoomen",
   "create.zoomAll": "Ganze Aufzeichnung",
   "create.mapHint": "Start und Ziel lassen sich auch auf der Karte entlang der Linie ziehen.",
+  "map.fullscreenEnter": "Vollbild",
+  "map.fullscreenLeave": "Vollbild beenden",
   "create.twoFingers": "Karte mit zwei Fingern verschieben",
   "create.gap": "{km} km ausgelassen",
   "create.bandHint": "Ziehen verschiebt Start und Ziel gemeinsam",

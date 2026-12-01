@@ -128,6 +128,20 @@ body {
   touch-action: none;
 }
 
+/* Vollbild (#89): Karte füllt den Bildschirm ohne Rundung; im Erstellen-Dialog ist der Rahmen das Vollbild-Element. */
+.leaflet-container:fullscreen,
+.tc-map-frame:fullscreen > .leaflet-container {
+  height: 100% !important;
+  border-radius: 0;
+}
+.tc-map-frame:fullscreen > div {
+  border-radius: 0;
+}
+.tc-map-fullscreen a {
+  display: grid;
+  place-items: center;
+}
+
 /* Mini-Karte im Dashboard-Feed: fest, Klick geht an die Kachel. */
 .tc-mini-map.leaflet-container {
   cursor: pointer;

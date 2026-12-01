@@ -4,6 +4,7 @@ import "leaflet/dist/leaflet.css";
 import { t } from "../../i18n";
 import type { SegmentKind } from "../../api/client";
 import { follow, ZOOM_TARGET_MAX, zoomTargets, type Range, type SelPoint } from "./createModel";
+import { addFullscreenControl } from "./mapFullscreen";
 import { attachPointerDrag } from "./pointerDrag";
 
 interface Props {
@@ -33,6 +34,7 @@ const icon = (cls: string) => L.divIcon({ className: `tc-mk ${cls}`, iconSize: [
  */
 export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUrl, attribution }: Props) {
   const el = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
   const layers = useRef<{ map: L.Map; full: L.Polyline; sel: L.Polyline; s: L.Marker; e: L.Marker; cursor: L.CircleMarker } | null>(null);
   const current = useRef({ range, onChange });
   const [hint, setHint] = useState(false);
@@ -47,6 +49,8 @@ export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUr
     // Ausschnitt zuerst: Ohne Ansicht fügt Leaflet Ebenen erst später ein, dann hätten die Marker unten noch kein
     // Element, das eigene Ziehen hinge nirgends und die Maus verschöbe die Karte (#21).
     map.fitBounds(L.latLngBounds(ll), { padding: [16, 16] });
+    // Vollbild umfasst Karte und Zwei-Finger-Hinweis (#89)
+    addFullscreenControl(map, frame.current ?? undefined);
     L.tileLayer(tileUrl, { maxZoom: 19, attribution }).addTo(map);
     const full = L.polyline(ll, { color: token("--tc-muted", "#64748b"), weight: 4, opacity: 0.6 }).addTo(map);
     const sel = L.polyline([], { color: token("--tc-accent", "#38bdf8"), weight: 6 }).addTo(map);
@@ -161,7 +165,7 @@ export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUr
 
   return (
     <div className="grid gap-1.5">
-      <div className="relative">
+      <div ref={frame} className="tc-map-frame relative">
         <div ref={el} className="h-[clamp(180px,38dvh,360px)] w-full overflow-hidden rounded-xl border border-line" data-testid="selection-map" />
         {hint && (
           <div className="pointer-events-none absolute inset-0 z-[1000] grid place-items-center rounded-xl bg-black/45 text-sm font-semibold text-white" role="status">
