@@ -24,7 +24,7 @@ Stand: Version 1.1. Die Oberfläche gibt es auf Deutsch und Englisch (Einstellun
 | :---: | :---: |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/segment-dunkel.png"><img src="docs/screenshots/segment-hell.png" alt="Segment Sa Calobra mit Karte, Höhenprofil und Bestzeiten"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/statistik-dunkel.png"><img src="docs/screenshots/statistik-hell.png" alt="Statistik mit Saisons, Monatsdistanz und Verteilung je Sportklasse"></picture> |
 | **Dashboard** | **Aktivitätenliste** |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dunkel.png"><img src="docs/screenshots/dashboard-hell.png" alt="Dashboard mit letzten Aktivitäten, Woche, Monat und Jahr"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/aktivitaeten-dunkel.png"><img src="docs/screenshots/aktivitaeten-hell.png" alt="Aktivitätenliste mit Filtern und Summen"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dunkel.png"><img src="docs/screenshots/dashboard-hell.png" alt="Dashboard mit letzten Aktivitäten, Woche, Form, nächstem Ziel, Monat und Jahr"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/aktivitaeten-dunkel.png"><img src="docs/screenshots/aktivitaeten-hell.png" alt="Aktivitätenliste mit Filtern und Summen"></picture> |
 | **Form** | **Plan** |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/form-dunkel.png"><img src="docs/screenshots/form-hell.png" alt="Formkurve mit Fitness, Ermüdung und Form samt Vorschau"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/plan-dunkel.png"><img src="docs/screenshots/plan-hell.png" alt="Trainingsplan im Kalender mit erledigten und geplanten Einheiten und einem Ziel"></picture> |
 
@@ -41,7 +41,7 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 
 **Aktivitäten**
 - Liste mit Filtern (Sportklasse, Zeitraum, Saison, Strecke) und Summenzeile, nach jeder Spalte sortierbar (auch Titel, Geschwindigkeit und Puls).
-- Detailseite mit Kennzahlen, Karte (OpenStreetMap) und Höhen-, Puls- und Geschwindigkeitsprofil, beide mit gemeinsamer Markierung.
+- Detailseite mit Kennzahlen, Karte (OpenStreetMap) und Höhen-, Puls- und Geschwindigkeitsprofil, beide mit gemeinsamer Markierung; Karten am PC und Tablet auch im Vollbild.
 - Titel, Sportart, Ort, Beschreibung und Zeit bearbeiten; ein leerer Ort wird aus deinen anderen Aktivitäten oder per OpenStreetMap vorgeschlagen. Löschen mit Vorschau, was dabei wegfällt.
 - Sportklassen Radfahren, E-Bike, Laufen, Skifahren, Schwimmen und Studio, Untertypen (z. B. Rennrad, MTB, Trail) in der Oberfläche pflegbar.
 
@@ -51,9 +51,12 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 - Bestenlisten gesamt, je Jahr und je Saison, mit Plakette für die Saisonbestzeit, Verlaufsdiagramm und Belastung je Versuch.
 - Segmentliste nach jeder Spalte sortierbar (Kategorie, Steigung, Anzahl Versuche, Bestzeit, letzter Versuch …).
 - Erkennt Rundkurse und warnt, wenn eine neue Strecke einer vorhandenen gleicht.
+- Nicht gewertete Versuche (z. B. mit einem Abstecher) stehen nicht in der Bestenliste; der **Prüfmodus** legt sie auf der Karte über die Referenz und zeigt, wo und wie weit sie abweichen.
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/pruefen-dunkel.png"><img src="docs/screenshots/pruefen-hell.png" width="720" alt="Prüfmodus: eine Fahrt mit Abstecher auf der Karte über der Referenz des Segments Sa Calobra, Abweichung rot markiert"></picture></p>
 
 **Auswertung**
-- Dashboard mit den letzten Aktivitäten samt Kartenvorschau, der laufenden Woche (erledigt gegen geplant), Monat und Jahr.
+- Dashboard mit den letzten Aktivitäten samt Kartenvorschau, daneben laufende Woche (erledigt gegen geplant), Form, nächstes Ziel, Monat und Jahr.
 - Statistikseite mit Summen und Verteilung je Sportklasse über frei wählbare Zeiträume; die Wochenübersicht zeigt wahlweise Distanz, Zeit oder Belastung.
 - **Saisons:** frei benannte Zeiträume (z. B. „Sommer 2026“), in der Oberfläche gepflegt, wirken auf Bestenlisten, Filter und Statistik.
 

@@ -29,6 +29,8 @@ const shots = [
   { name: "aktivitaeten", url: "/aktivitaeten", viewport: desktop },
   { name: "aktivitaet", url: `/aktivitaeten/${ride.id}`, viewport: desktop },
   { name: "segment", url: `/segmente/${calobra.id}`, viewport: desktop },
+  // Prüfmodus (#90): die Fahrt mit Abstecher aus make_demo.py gegen die Referenz
+  { name: "pruefen", url: `/segmente/${calobra.id}?pruefen=1`, viewport: desktop },
   { name: "statistik", url: "/statistik", viewport: desktop },
   { name: "form", url: "/form", viewport: desktop },
   { name: "plan", url: "/plan", viewport: desktop },

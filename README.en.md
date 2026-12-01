@@ -23,10 +23,12 @@ Status: version 1.1. **The user interface is available in English and German** (
 | Segment with leaderboard | Statistics |
 | :---: | :---: |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/segment-dunkel.png"><img src="docs/screenshots/segment-hell.png" alt="Segment Sa Calobra with map, elevation profile and best times"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/statistik-dunkel.png"><img src="docs/screenshots/statistik-hell.png" alt="Statistics with seasons, monthly distance and split by sport"></picture> |
-| **Dashboard** | **Form** |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dunkel.png"><img src="docs/screenshots/dashboard-hell.png" alt="Dashboard with recent activities, week, month and year"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/form-dunkel.png"><img src="docs/screenshots/form-hell.png" alt="Fitness, fatigue and form over time with a forecast"></picture> |
+| **Dashboard** | **Activity list** |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dunkel.png"><img src="docs/screenshots/dashboard-hell.png" alt="Dashboard with recent activities, week, form, next goal, month and year"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/aktivitaeten-dunkel.png"><img src="docs/screenshots/aktivitaeten-hell.png" alt="Activity list with filters and totals"></picture> |
+| **Form** | **Plan** |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/form-dunkel.png"><img src="docs/screenshots/form-hell.png" alt="Fitness, fatigue and form over time with a forecast"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/plan-dunkel.png"><img src="docs/screenshots/plan-hell.png" alt="Training plan in the calendar with completed and planned sessions and a goal"></picture> |
 
-All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/demo/README.md)).
+All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/demo/README.md)) with the German UI; a tablet view is in [docs/screenshots](docs/screenshots).
 
 ## Features
 
@@ -38,7 +40,7 @@ All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/dem
 
 **Activities**
 - List with filters (sport, period, season, route) and totals, sortable by every column (including title, speed and heart rate).
-- Detail page with key figures, OpenStreetMap map and elevation, heart rate and speed profiles with a shared cursor.
+- Detail page with key figures, OpenStreetMap map and elevation, heart rate and speed profiles with a shared cursor; maps can go full screen on desktop and tablet.
 - Edit title, sport, place, description and time; an empty place is suggested from your other activities or OpenStreetMap.
 - Sports: cycling, e-bike, running, skiing, swimming and gym, with sub-types (road, MTB, trail …) managed in the UI.
 
@@ -48,9 +50,12 @@ All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/dem
 - Leaderboards overall, per year and per season, with a season-best badge, a history chart and training load per attempt.
 - Segment list sortable by every column (category, grade, number of attempts, best time, last attempt …).
 - Detects loops and warns when a new route matches an existing one.
+- Unranked attempts (e.g. with a detour) stay off the leaderboard; **review mode** overlays them on the reference and shows where and how far they deviate.
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/pruefen-dunkel.png"><img src="docs/screenshots/pruefen-hell.png" width="720" alt="Review mode: a ride with a detour overlaid on the reference of the Sa Calobra segment, deviation marked in red"></picture></p>
 
 **Analysis, load and planning**
-- Dashboard, statistics over any period (weekly view by distance, time or load), and freely named **seasons** that drive leaderboards, filters and statistics.
+- Dashboard (recent activities, week, form, next goal, month and year), statistics over any period (weekly view by distance, time or load), and freely named **seasons** that drive leaderboards, filters and statistics.
 - Heart rate zones, training load per activity (Banister TRIMP), and a **Form** page with fitness, fatigue and form plus a forecast.
 - Calendar with planned sessions, series, templates and drag and drop; goals such as races, and a **planning assistant** that suggests sessions up to the goal.
 
