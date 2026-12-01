@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { DashboardPage } from "./DashboardPage";
 import { activity, config, json } from "../activities/testData";
 
@@ -34,6 +34,60 @@ const block = (period: string, from: string, to: string, count: number, distance
 
 let feed: ReturnType<typeof activity>[] = [];
 let units: unknown[] = [];
+let goals: unknown[] = [];
+
+const snap = (date: string, form: number) => ({ date, fitness: 50, fatigue: 50 - form, form, monotony: null, strain: null });
+const formDay = (date: string, form: number) => ({
+  ...snap(date, form),
+  load: 0,
+  aerobic: 0,
+  anaerobic: 0,
+  estimated: 0,
+  fatigue_aerobic: null,
+  fatigue_anaerobic: null,
+});
+const formResponse = () => ({
+  data: {
+    today: "2026-11-04",
+    from: "2026-09-23",
+    to: "2026-11-04",
+    settings: {},
+    zones_configured: true,
+    pending: 0,
+    first_date: "2026-01-01",
+    current: {
+      fitness: 52.4,
+      fatigue: 64.9,
+      form: -12.5,
+      load_7d: 0,
+      load_prev_7d: 0,
+      fitness_week_ago: 0,
+      fatigue_week_ago: 0,
+      fatigue_aerobic: null,
+      fatigue_anaerobic: null,
+      monotony: null,
+      strain: null,
+      strain_week_ago: null,
+      compare: { month_ago: snap("2026-10-05", 0), week_ago: snap("2026-10-28", 0), week_ahead: null },
+    },
+    monotony_warn: 2,
+    days: [formDay("2026-11-03", -10), formDay("2026-11-04", -12.5)],
+    forecast: { mode: "plan", daily_load: 0, days: [formDay("2026-11-05", -8), formDay("2026-11-15", 7.6)] },
+    plan: { goals, last_date: null },
+  },
+});
+
+const goal = (id: string, date: string, name: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  date,
+  sport_class: "cycling",
+  name,
+  description: null,
+  url: null,
+  distance_m: 75_000,
+  target_time_s: null,
+  ...extra,
+});
 const calls: string[] = [];
 
 const unit = (id: string, date: string, title: string, duration_min: number, extra: Record<string, unknown> = {}) => ({
@@ -57,6 +111,7 @@ const unit = (id: string, date: string, title: string, duration_min: number, ext
 beforeEach(() => {
   calls.length = 0;
   units = [];
+  goals = [];
   feed = [
     activity({ id: "r1", title: "Lauf am Main", sport_class: "running", sub_sport: null, location: "Frankfurt", avg_speed_kmh: 12, has_position: false }),
     activity({ id: "a1", title: "Runde Wald", start_time: "2026-10-30T09:00:00.000Z" }),
@@ -75,6 +130,7 @@ beforeEach(() => {
           },
         });
       }
+      if (url.includes("/form?")) return json(200, formResponse());
       if (url.includes("/plan?")) return json(200, { data: { today: "2026-11-04", units, goals: [], zones_configured: true, assistant: null } });
       return json(200, { data: feed, meta: { total: 57, limit: 5, offset: 0 } });
     }),
@@ -82,16 +138,6 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllGlobals());
-
-function Where() {
-  const loc = useLocation();
-  const files = (loc.state as { files?: File[] } | null)?.files;
-  return (
-    <div>
-      Import mit {files?.map((f) => f.name).join(", ")}
-    </div>
-  );
-}
 
 function setup() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -101,7 +147,6 @@ function setup() {
         <Routes>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/aktivitaeten/:id" element={<div>Detail</div>} />
-          <Route path="/import" element={<Where />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -171,11 +216,35 @@ describe("Dashboard", () => {
     expect(await screen.findByText("Detail")).toBeInTheDocument();
   });
 
-  it("abgelegte Dateien gehen an den Importdialog", async () => {
+  it("rechts oben Form von heute mit Zustand, Vorschau nach Plan, Link zur Seite Form", async () => {
     setup();
-    await screen.findByText("Lauf am Main");
-    fireEvent.change(screen.getByTestId("file-input"), { target: { files: [new File(["x"], "fahrt.fit")] } });
-    expect(await screen.findByText("Import mit fahrt.fit")).toBeInTheDocument();
+    const form = await screen.findByTestId("dashboard-form");
+    expect(form).toHaveAttribute("href", "/form");
+    expect(within(form).getByText("52")).toBeInTheDocument();
+    expect(within(form).getByText("65")).toBeInTheDocument();
+    expect(within(form).getByText("−12")).toBeInTheDocument();
+    expect(within(form).getByText("Im Aufbau")).toBeInTheDocument();
+    expect(calls.some((c) => c.includes("/form?") && c.includes("forecast=plan") && c.includes("forecast_days=14"))).toBe(true);
+    expect(screen.queryByTestId("file-input")).not.toBeInTheDocument();
+  });
+
+  it("nächstes Ziel mit Countdown, Distanz und Form am Tag; vergangene Ziele zählen nicht", async () => {
+    goals = [goal("g0", "2026-10-01", "Vorbei"), goal("g2", "2026-12-12", "Später"), goal("g1", "2026-11-15", "Nikolaus-RTF")];
+    setup();
+    const card = await screen.findByTestId("dashboard-goal");
+    expect(card).toHaveAttribute("href", "/plan");
+    expect(within(card).getByText("Nikolaus-RTF")).toBeInTheDocument();
+    expect(within(card).getByText("15.11.2026")).toBeInTheDocument();
+    expect(within(card).getByText("11 Tage")).toBeInTheDocument();
+    expect(within(card).getByText("75,00")).toBeInTheDocument();
+    expect(within(card).getByText("+8")).toBeInTheDocument();
+  });
+
+  it("ohne künftiges Ziel keine Zielkachel", async () => {
+    goals = [goal("g0", "2026-10-01", "Vorbei")];
+    setup();
+    await screen.findByTestId("dashboard-form");
+    expect(screen.queryByTestId("dashboard-goal")).not.toBeInTheDocument();
   });
 
   it("ohne Aktivitäten ein Hinweis", async () => {

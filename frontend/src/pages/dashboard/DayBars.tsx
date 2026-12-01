@@ -41,14 +41,18 @@ function DayTooltip({ active, payload, classes }: { active?: boolean; payload?: 
   );
 }
 
-/** Distanz je Tag, nach Sportklasse gestapelt in deren Farbe (RFC-0018). */
-export function DayBars({ bars, classes }: { bars: DayBar[]; classes: SportClass[] }) {
+/**
+ * Distanz je Tag, nach Sportklasse gestapelt in deren Farbe (RFC-0018). `compact`: ohne Achsen und so hoch wie
+ * der umgebende Platz (Monatskachel im Dashboard, Uli 01.12.2026).
+ */
+export function DayBars({ bars, classes, compact = false }: { bars: DayBar[]; classes: SportClass[]; compact?: boolean }) {
   return (
-    <div className="h-36">
+    <div className={compact ? "h-full min-h-12" : "h-36"}>
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={bars} margin={{ top: 4, right: 4, bottom: 0, left: -18 }}>
-          <CartesianGrid stroke="var(--tc-line)" vertical={false} />
+        <BarChart data={bars} margin={compact ? { top: 2, right: 0, bottom: 0, left: 0 } : { top: 4, right: 4, bottom: 0, left: -18 }}>
+          {!compact && <CartesianGrid stroke="var(--tc-line)" vertical={false} />}
           <XAxis
+            hide={compact}
             dataKey="label"
             interval={bars.length > 7 ? "preserveStartEnd" : 0}
             tick={{ fill: "var(--tc-muted)", fontSize: 11 }}
@@ -56,6 +60,7 @@ export function DayBars({ bars, classes }: { bars: DayBar[]; classes: SportClass
             tickLine={false}
           />
           <YAxis
+            hide={compact}
             allowDecimals={false}
             tickFormatter={(v: number) => num(v)}
             tick={{ fill: "var(--tc-muted)", fontSize: 11 }}

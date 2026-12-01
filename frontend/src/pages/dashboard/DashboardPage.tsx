@@ -6,7 +6,7 @@ import {
   type Activity,
   type ActivityListResponse,
   type DashboardStatsResponse,
-  type PeriodBlock,
+  type FormResponse,
   type PlanResponse,
   type SportClass,
 } from "../../api/client";
@@ -15,17 +15,17 @@ import { Problem } from "../../components/Problem";
 import { ActivitySportIcon } from "../../components/SportIcon";
 import { useConfig, useSubSportLabel } from "../../hooks/useConfig";
 import { t } from "../../i18n";
-import { addDays, dateTime, duration, hoursMinutes, km, localDate, num, speed } from "../../utils/format";
+import { addDays, dateTime, duration, km, localDate, num, speed } from "../../utils/format";
 import type { DetailOrigin } from "../activities/ActivityDetailPage";
-import type { ImportHandoff } from "../import/ImportPage";
-import { DropZone } from "../import/parts";
-import { classesIn, dayBars, monthTitle, totalOf } from "./dashboardModel";
-import { DayBars } from "./DayBars";
 import { MiniMap } from "./MiniMap";
+import { FormCard, GoalCard, Kpi, MonthCard, YearCard, nextGoal } from "./SideCards";
 import { WeekCard } from "./WeekCard";
 
 /** Weniger, dafür größere Einträge mit Karte (Uli 23.11.2026). */
 export const FEED_SIZE = 5;
+/** Form im Dashboard: Wochen zurück und Tage Vorschau (Uli 01.12.2026). */
+const FORM_BACK_DAYS = 42;
+const FORM_AHEAD_DAYS = 14;
 
 const BADGE: Record<SportClass, string> = {
   cycling: "bg-cycling",
@@ -45,19 +45,6 @@ const TINT: Record<SportClass, string> = {
   studio: "bg-studio/12",
   unknown: "bg-unknown/12",
 };
-
-function Kpi({ label, value, unit, className = "" }: { label: string; value: string; unit?: string; className?: string }) {
-  return (
-    // Beschriftung einzeilig und notfalls gekürzt, Wert immer ganz (längere Texte, z. B. Englisch, überlappten sonst)
-    <div className={`min-w-0 ${className}`} title={`${label}: ${value}${unit ? ` ${unit}` : ""}`}>
-      <div className="truncate text-xs text-muted">{label}</div>
-      <div className="num whitespace-nowrap text-lg font-semibold">
-        {value}
-        {unit && <span className="ml-1 text-xs font-normal text-muted">{unit}</span>}
-      </div>
-    </div>
-  );
-}
 
 /**
  * Eine Aktivität im Feed als Kachel (RFC-0018, Uli 23.11.2026): links die feste Mini-Karte, ohne GPS das
@@ -117,40 +104,11 @@ function FeedItem({ a, timeZone, map, plan }: { a: Activity; timeZone?: string; 
   );
 }
 
-/** Laufender Monat: Einheiten, Zeit, Distanz und Distanz je Tag (RFC-0018). */
-function MonthCard({ block }: { block: PeriodBlock }) {
-  const total = totalOf(block);
-  return (
-    <Card title={t("dashboard.month", { month: monthTitle(block.period) })}>
-      <div className="grid grid-cols-3 gap-2">
-        <Kpi label={t("dashboard.count")} value={num(total.count)} />
-        <Kpi label={t("dashboard.time")} value={hoursMinutes(total.total_time_ms)} unit="h" />
-        <Kpi label={t("dashboard.distance")} value={km(total.distance_m)} unit="km" />
-      </div>
-      <div className="mt-3">
-        <DayBars bars={dayBars(block, "month")} classes={classesIn(block)} />
-      </div>
-    </Card>
-  );
-}
-
-/** Laufendes Kalenderjahr, nur Summen (Uli 23.11.2026, statt der Saison). */
-function YearCard({ block }: { block: PeriodBlock }) {
-  const total = totalOf(block);
-  return (
-    <Card title={t("dashboard.year", { year: block.period })}>
-      <div className="grid grid-cols-3 gap-2">
-        <Kpi label={t("dashboard.count")} value={num(total.count)} />
-        <Kpi label={t("dashboard.time")} value={hoursMinutes(total.total_time_ms)} unit="h" />
-        <Kpi label={t("dashboard.distance")} value={km(total.distance_m)} unit="km" />
-      </div>
-    </Card>
-  );
-}
-
-/** Startseite nach RFC-0018: links Woche mit Plan und Feed, rechts laufender Monat, Jahr und Import-Zone. */
+/**
+ * Startseite nach RFC-0018: links Woche mit Plan und Feed; rechts Form (so hoch wie die Woche), nächstes Ziel,
+ * laufender Monat und Jahr, je so hoch wie eine Aktivität (Uli 01.12.2026, Import-Zone entfällt, es gibt die Seite „Import“).
+ */
 export function DashboardPage() {
-  const navigate = useNavigate();
   const config = useConfig();
   const cfg = config.data?.data;
   const feed = useQuery({
@@ -158,10 +116,6 @@ export function DashboardPage() {
     queryFn: () => apiGet<ActivityListResponse>(`/activities?sort=-start_time&limit=${FEED_SIZE}`),
   });
   const stats = useQuery({ queryKey: ["stats", "dashboard"], queryFn: () => apiGet<DashboardStatsResponse>("/stats/dashboard") });
-  const toImport = (files: File[]) => {
-    const handoff: ImportHandoff = { files };
-    void navigate("/import", { state: handoff });
-  };
 
   const list = feed.data?.data ?? [];
   const total = feed.data?.meta.total ?? 0;
@@ -178,11 +132,34 @@ export function DashboardPage() {
   const units = plan.data?.data.units ?? [];
   const planOf = new Map(units.flatMap((u) => (u.activity_id ? [[u.activity_id, u.title] as const] : [])));
   const today = plan.data?.data.today ?? localDate(new Date(), cfg?.timezone);
+  // Form: sechs Wochen zurück, Vorschau nach Plan (reicht bis zur letzten geplanten Einheit, sonst zwei Wochen)
+  const formFrom = addDays(localDate(new Date(), cfg?.timezone), -FORM_BACK_DAYS);
+  const form = useQuery({
+    queryKey: ["form", "dashboard", formFrom],
+    queryFn: () => apiGet<FormResponse>(`/form?from=${formFrom}&forecast=plan&forecast_days=${FORM_AHEAD_DAYS}`),
+    enabled: !!config.data,
+  });
+  const fd = form.data?.data;
+  const goal = fd ? nextGoal(fd.plan.goals, fd.today) : undefined;
+  const goalForm = goal ? (fd?.forecast.days.find((d) => d.date === goal.date)?.form ?? (goal.date === fd?.today ? fd.current.form : undefined)) : undefined;
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-      <div className="grid content-start gap-4 lg:col-span-7">
+      {/* Woche und Form in einer Zeile, damit beide gleich hoch sind */}
+      <div className="grid lg:col-span-7">
         {week && <WeekCard block={week} units={units.filter((u) => u.date >= week.from && u.date <= week.to)} today={today} />}
+      </div>
+      <div className="grid lg:col-span-5">
+        {form.error ? (
+          <Card>
+            <Problem error={form.error} />
+          </Card>
+        ) : fd ? (
+          <FormCard data={fd} />
+        ) : null}
+      </div>
+
+      <div className="grid content-start gap-4 lg:col-span-7">
         <Card title={t("dashboard.feed")}>
           {feed.error ? (
             <Problem error={feed.error} />
@@ -207,6 +184,7 @@ export function DashboardPage() {
       </div>
 
       <div className="grid content-start gap-4 lg:col-span-5">
+        {goal && fd && <GoalCard goal={goal} today={fd.today} formOnDay={goalForm} />}
         {stats.error ? (
           <Card>
             <Problem error={stats.error} />
@@ -221,7 +199,6 @@ export function DashboardPage() {
             <YearCard block={stats.data.data.year} />
           </>
         )}
-        <DropZone compact maxMb={cfg?.import_limits.max_file_size_mb ?? 50} onFiles={toImport} />
       </div>
     </div>
   );
