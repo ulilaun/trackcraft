@@ -8,7 +8,7 @@
 
 **Deine Trainingsdaten auf deinem eigenen Rechner.** TrackCraft ist eine selbst gehostete Trainingsplattform für FIT- und GPX-Dateien: Aktivitäten importieren, auf der Karte ansehen, eigene Segmente und Strecken anlegen, Bestzeiten über Jahre und Saisons verfolgen, Belastung und Form beobachten und das Training bis zum nächsten Ziel planen. Ohne Cloud, ohne Konto, im eigenen Heimnetz.
 
-Stand: Version 0.9 (Vorabversion auf dem Weg zu v1.0). Die Oberfläche gibt es auf Deutsch und Englisch (Einstellungen → Darstellung, Datum und Zahlen getrennt wählbar), die Betriebsanleitungen auf Deutsch und Englisch, die Spezifikation auf Deutsch. TrackCraft ist für **eine Person** im eigenen Heimnetz gedacht und hat bewusst **kein Login** (siehe [Sicherheit](#sicherheit-nur-fürs-heimnetz)).
+Stand: Version 1.1. Die Oberfläche gibt es auf Deutsch und Englisch (Einstellungen → Darstellung, Datum und Zahlen getrennt wählbar), die Betriebsanleitungen auf Deutsch und Englisch, die Spezifikation auf Deutsch. TrackCraft ist für **eine Person** im eigenen Heimnetz gedacht und hat bewusst **kein Login** (siehe [Sicherheit](#sicherheit-nur-fürs-heimnetz)).
 
 **Ausprobieren ohne Installation:** Die [Demo](#ausprobieren) mit erfundenen Mallorca-Daten läuft unter Windows per Doppelklick oder mit einem `docker compose`-Befehl.
 
@@ -40,7 +40,7 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 - **Garmin Connect:** holt mit der persönlichen Garmin-API alle Aktivitäten ab einem Startdatum und danach regelmäßig die neuen (mit Fortschrittsanzeige).
 
 **Aktivitäten**
-- Liste mit Filtern (Sportklasse, Zeitraum, Saison, Strecke), Sortierung und Summenzeile.
+- Liste mit Filtern (Sportklasse, Zeitraum, Saison, Strecke) und Summenzeile, nach jeder Spalte sortierbar (auch Titel, Geschwindigkeit und Puls).
 - Detailseite mit Kennzahlen, Karte (OpenStreetMap) und Höhen-, Puls- und Geschwindigkeitsprofil, beide mit gemeinsamer Markierung.
 - Titel, Sportart, Ort, Beschreibung und Zeit bearbeiten; ein leerer Ort wird aus deinen anderen Aktivitäten oder per OpenStreetMap vorgeschlagen. Löschen mit Vorschau, was dabei wegfällt.
 - Sportklassen Radfahren, E-Bike, Laufen, Skifahren, Schwimmen und Studio, Untertypen (z. B. Rennrad, MTB, Trail) in der Oberfläche pflegbar.
@@ -48,12 +48,13 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 **Segmente und Strecken**
 - Abschnitt direkt auf der Karte einer Aktivität markieren und als Segment oder ganze Strecke speichern, auch auf dem Tablet per Touch.
 - TrackCraft findet jedes Segment in allen bisherigen und künftigen Aktivitäten wieder, auch bei GPS-Versatz und Lücken.
-- Bestenlisten gesamt, je Jahr und je Saison, mit Plakette für die Saisonbestzeit und Verlaufsdiagramm.
+- Bestenlisten gesamt, je Jahr und je Saison, mit Plakette für die Saisonbestzeit, Verlaufsdiagramm und Belastung je Versuch.
+- Segmentliste nach jeder Spalte sortierbar (Kategorie, Steigung, Anzahl Versuche, Bestzeit, letzter Versuch …).
 - Erkennt Rundkurse und warnt, wenn eine neue Strecke einer vorhandenen gleicht.
 
 **Auswertung**
 - Dashboard mit den letzten Aktivitäten samt Kartenvorschau, der laufenden Woche (erledigt gegen geplant), Monat und Jahr.
-- Statistikseite mit Summen und Verteilung je Sportklasse über frei wählbare Zeiträume.
+- Statistikseite mit Summen und Verteilung je Sportklasse über frei wählbare Zeiträume; die Wochenübersicht zeigt wahlweise Distanz, Zeit oder Belastung.
 - **Saisons:** frei benannte Zeiträume (z. B. „Sommer 2026“), in der Oberfläche gepflegt, wirken auf Bestenlisten, Filter und Statistik.
 
 **Belastung und Form**
@@ -71,9 +72,12 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 - Eigenes HTTPS mit einer Heimnetz-Zertifizierungsstelle, die das Setup anlegt; Handy und Tablet vertrauen ihr nach einmaligem Import.
 - Bedienbar am PC, Tablet und Handy, helles und dunkles Design.
 - Eine Datenbank (SQLite) und die unveränderten Originaldateien; jede Kennzahl lässt sich aus den Originalen neu berechnen.
+- **Sicherung:** täglich in ein Sicherungsziel deiner Wahl, Uhrzeit und Anzahl der Stände einstellbar; Wiederherstellen mit Vorschau und Prüfung direkt in der Oberfläche (Seite **Daten**).
+- Gespeicherte Geheimnisse wie der Garmin-Schlüssel liegen nur verschlüsselt in der Datenbank.
+- Einstellungen → **System** zeigt Version, Plattform, Speicherplatz und Warnungen (z. B. fehlgeschlagene Sicherung, wenig Platz, ablaufendes Zertifikat).
 - **Export:** alle Daten als ZIP (Originale, GPX je Aktivität, Fachdaten als JSON), je Aktivität Original oder GPX, die gefilterte Aktivitätenliste als CSV.
 
-**Noch nicht enthalten:** Später denkbar und als [Issues](../../issues) beschrieben: Ausrüstung und Wartung, Leistungsdaten (Watt), Laufprognosen, Gesundheitsdaten, mehrere Benutzer mit Anmeldung, weitere Sprachen, Raspberry Pi, MCP-Server.
+**Noch nicht enthalten:** Später denkbar und als [Issues](../../issues) beschrieben: Ausrüstung und Wartung, Leistungsdaten (Watt), Laufprognosen, Gesundheitsdaten, mehrere Benutzer mit Anmeldung, zuschaltbare Erweiterungen (Auswertungen), weitere Importquellen, weitere Sprachen, Raspberry Pi, MCP-Server.
 
 ## Sicherheit: nur fürs Heimnetz
 
@@ -141,7 +145,8 @@ erkennt TrackCraft selbst.
 Alles steckt in einem Datenordner: eine SQLite-Datenbank und die unveränderten Originaldateien. TrackCraft
 sichert beides täglich in ein Sicherungsziel deiner Wahl (USB-Laufwerk, zweite Platte oder Netzwerkfreigabe),
 nur bei Änderungen, und behält die letzten fünf Stände (Uhrzeit und Anzahl einstellbar); vor jeder Datenbankmigration zusätzlich.
-Wiederherstellen und den Export aller Daten als ZIP gibt es auf der Seite Daten.
+Wiederherstellen und den Export aller Daten als ZIP gibt es auf der Seite Daten. Beim Umzug auf einen anderen Rechner
+die Schlüsseldatei `secrets.key` mitnehmen (siehe Betriebsanleitung), sonst muss der Garmin-Schlüssel neu eingetragen werden.
 
 **Was verlässt mein Netz?**
 Nur die Abrufe von Kartenkacheln (Browser → OpenStreetMap oder dein Anbieter), der abschaltbare Ortsvorschlag
@@ -154,7 +159,7 @@ den Raspberry Pi ist als [Erweiterung](../../issues/7) beschrieben.
 
 ## Fragen, Fehler und Beiträge
 
-TrackCraft ist ein Freizeitprojekt mit einem Betreuer. Fragen, Fehler und Ideen bitte als [Issue](../../issues) melden, gern mit Version (Seite System) und Plattform; Sicherheitslücken vertraulich wie in [SECURITY.md](SECURITY.md). Code-Beiträge bitte erst im Issue absprechen, Einzelheiten in [CONTRIBUTING.md](CONTRIBUTING.md).
+TrackCraft ist ein Freizeitprojekt mit einem Betreuer. Fragen, Fehler und Ideen bitte als [Issue](../../issues) melden, gern mit Version (Einstellungen → System) und Plattform; Sicherheitslücken vertraulich wie in [SECURITY.md](SECURITY.md). Code-Beiträge bitte erst im Issue absprechen, Einzelheiten in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Entwicklung
 
@@ -174,9 +179,9 @@ Lokal ausprobieren: eine TOML mit `listen = "127.0.0.1:8443"`, `[tls]` und `allo
 | `infrastructure/` | Betriebsanleitungen, Setup-Skripte, Dockerfiles, Compose |
 | `scripts/` | Windows- und Linux-Paket, Coverage-Auswertung, Beispieldaten und Screenshots (`scripts/demo`) |
 | `docs/` | [Spezifikation](docs/README.md): ADRs, RFCs, [OpenAPI-Vertrag](docs/api/openapi.yaml) |
-| `.github/workflows/` | `ci` (Pull Requests), `release` (Tags `v*`), `linux-package` |
+| `.github/workflows/` | `ci` (Pull Requests, inkl. Lint des API-Vertrags mit Redocly), `release` (Tags `v*`), `linux-package` |
 
-Die Spezifikation ist verbindlich (Spec first): Änderungen am Verhalten stehen zuerst im zugehörigen RFC. Echte Trainingsdateien enthalten Positionen und liegen nie im Repository; Tests mit eigenen Dateien laufen nur lokal über `TRACKCRAFT_TEST_CORPUS` (RFC-0014).
+Die Spezifikation ist verbindlich (Spec first): Änderungen am Verhalten stehen zuerst im zugehörigen RFC. Die Backend-Tests prüfen jede API-Antwort gegen den [OpenAPI-Vertrag](docs/api/openapi.yaml); den Vertrag selbst prüft `npx @redocly/cli lint docs/api/openapi.yaml`. Echte Trainingsdateien enthalten Positionen und liegen nie im Repository; Tests mit eigenen Dateien laufen nur lokal über `TRACKCRAFT_TEST_CORPUS` (RFC-0014).
 
 ## Lizenz
 

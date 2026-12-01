@@ -558,6 +558,7 @@
   "segment.review.done": "Fertig",
   "segment.review.none": "Keine nicht gewerteten Versuche in diesem Zeitraum.",
   "segment.review.col.reason": "Grund",
+  "segment.review.openActivity": "Aktivität öffnen",
   "segment.review.reason.ambiguous_geometry": "mehrdeutige Passage",
   "segment.review.reason.time_invalid": "keine belastbare Zeit",
   "segment.review.legend.reference": "Referenz",

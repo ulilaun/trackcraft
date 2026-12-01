@@ -8,7 +8,7 @@
 
 **Your training data on your own machine.** TrackCraft is a self-hosted training platform for FIT and GPX files: import activities, view them on a map, draw your own segments and routes, track personal bests across years and seasons, follow training load and form, and plan your training up to your next goal. No cloud, no account, inside your home network.
 
-Status: version 0.9 (pre-release on the way to v1.0). **The user interface is available in English and German** (Settings → Appearance, with date and number format chosen separately); the guides for Windows, Linux and Docker are in English and German, the specification in `docs` is German. TrackCraft is built for **one person** in their home network and deliberately has **no login** (see [Security](#security-home-network-only)).
+Status: version 1.1. **The user interface is available in English and German** (Settings → Appearance, with date and number format chosen separately); the guides for Windows, Linux and Docker are in English and German, the specification in `docs` is German. TrackCraft is built for **one person** in their home network and deliberately has **no login** (see [Security](#security-home-network-only)).
 
 **Try it without installing:** the [demo](#try-it) with made-up rides on Mallorca starts with a double-click on Windows or with a single `docker compose` command.
 
@@ -37,7 +37,7 @@ All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/dem
 - **Garmin Connect:** uses the personal Garmin API to fetch your whole history from a start date, then new activities periodically.
 
 **Activities**
-- List with filters (sport, period, season, route), sorting and totals.
+- List with filters (sport, period, season, route) and totals, sortable by every column (including title, speed and heart rate).
 - Detail page with key figures, OpenStreetMap map and elevation, heart rate and speed profiles with a shared cursor.
 - Edit title, sport, place, description and time; an empty place is suggested from your other activities or OpenStreetMap.
 - Sports: cycling, e-bike, running, skiing, swimming and gym, with sub-types (road, MTB, trail …) managed in the UI.
@@ -45,11 +45,12 @@ All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/dem
 **Segments and routes**
 - Mark a section directly on an activity's map and save it as a segment or a whole route, also by touch on a tablet.
 - TrackCraft finds every segment in all past and future activities, even with GPS drift and gaps.
-- Leaderboards overall, per year and per season, with a season-best badge and a history chart.
+- Leaderboards overall, per year and per season, with a season-best badge, a history chart and training load per attempt.
+- Segment list sortable by every column (category, grade, number of attempts, best time, last attempt …).
 - Detects loops and warns when a new route matches an existing one.
 
 **Analysis, load and planning**
-- Dashboard, statistics over any period, and freely named **seasons** that drive leaderboards, filters and statistics.
+- Dashboard, statistics over any period (weekly view by distance, time or load), and freely named **seasons** that drive leaderboards, filters and statistics.
 - Heart rate zones, training load per activity (Banister TRIMP), and a **Form** page with fitness, fatigue and form plus a forecast.
 - Calendar with planned sessions, series, templates and drag and drop; goals such as races, and a **planning assistant** that suggests sessions up to the goal.
 
@@ -58,6 +59,9 @@ All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/dem
 - Own HTTPS with a home-network certificate authority created by the setup.
 - Works on desktop, tablet and phone, light and dark theme.
 - One SQLite database plus your unchanged original files; every figure can be recomputed from the originals.
+- **Backup:** daily to a target of your choice, time and number of backups adjustable; restore with preview and verification right in the UI (**Data** page).
+- Stored secrets such as the Garmin key are kept encrypted in the database.
+- Settings → **System** shows version, platform, disk space and warnings (e.g. failed backup, low disk space, expiring certificate).
 - **Export:** all data as ZIP (originals, GPX per activity, data as JSON), original or GPX per activity, and the filtered activity list as CSV.
 
 Ideas for later are described as [issues](../../issues) (in German).
@@ -101,7 +105,7 @@ For your own analysis, yes: segments, leaderboards, statistics, form and plannin
 Via Garmin Connect (personal API key, fetches your whole history) or as FIT and GPX files by drag and drop, for example from another platform's data export (unpack compressed files first). TrackCraft detects duplicates itself.
 
 **How do I back up my data?**
-Everything lives in one data folder: a SQLite database and your unchanged original files. TrackCraft backs up both daily to a backup target of your choice (USB drive, second disk or network share), only when something changed, and keeps the last five backups (time and number adjustable); additionally before every schema migration. Restore and the export of all data as ZIP are on the Data page.
+Everything lives in one data folder: a SQLite database and your unchanged original files. TrackCraft backs up both daily to a backup target of your choice (USB drive, second disk or network share), only when something changed, and keeps the last five backups (time and number adjustable); additionally before every schema migration. Restore and the export of all data as ZIP are on the Data page. When moving to another machine, take the key file `secrets.key` along (see the guide), otherwise the Garmin key has to be entered again.
 
 **What leaves my network?**
 Only map tile requests (browser → OpenStreetMap or your provider), the optional place suggestion (server → Nominatim, rounded start coordinate, can be switched off) and, if configured, the Garmin Connect download. No telemetry, no accounts, no cloud.
@@ -111,11 +115,11 @@ Officially on x86-64 so far (Windows, Linux, Docker). A small Proxmox container 
 
 ## Questions, bugs and contributions
 
-TrackCraft is a hobby project with one maintainer. Questions, bugs and ideas are welcome as [issues](../../issues), in English or German. Please discuss code contributions in an issue first, see [CONTRIBUTING.md](CONTRIBUTING.md).
+TrackCraft is a hobby project with one maintainer. Questions, bugs and ideas are welcome as [issues](../../issues), in English or German, ideally with the version (Settings → System) and platform. Please discuss code contributions in an issue first, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Development
 
-Rust backend (Axum, SQLx/SQLite, rustls) and React frontend (React 19, TypeScript, Vite, Tailwind, Leaflet, Recharts). The specification in [docs](docs/README.md) (ADRs, RFCs, OpenAPI contract) is binding: behaviour changes go into the relevant RFC first. Build and test commands are listed in the [German README](README.md#entwicklung).
+Rust backend (Axum, SQLx/SQLite, rustls) and React frontend (React 19, TypeScript, Vite, Tailwind, Leaflet, Recharts). The specification in [docs](docs/README.md) (ADRs, RFCs, OpenAPI contract) is binding: behaviour changes go into the relevant RFC first. Backend tests check every API response against the [OpenAPI contract](docs/api/openapi.yaml), and CI lints the contract with Redocly. Build and test commands are listed in the [German README](README.md#entwicklung).
 
 ## License
 
