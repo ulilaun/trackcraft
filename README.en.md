@@ -102,7 +102,7 @@ A deliberate choice for v1: TrackCraft is built for one person on their own netw
 For your own analysis, yes: segments, leaderboards, statistics, form and planning. For the social part, no – there are no friends, kudos or public leaderboards. Your segments only apply to your own activities, but retroactively to all of them, including those from ten years ago.
 
 **How do I get my old activities in?**
-Via Garmin Connect (personal API key, fetches your whole history) or as FIT and GPX files by drag and drop, for example from another platform's data export (unpack compressed files first). TrackCraft detects duplicates itself.
+Via Garmin Connect (personal API key, fetches your whole history) or as FIT and GPX files by drag and drop, for example from another platform's data export (unpack compressed files first). TrackCraft detects duplicates itself. Moving from Strava is described in [docs/anleitungen/strava.en.md](docs/anleitungen/strava.en.md).
 
 **How do I back up my data?**
 Everything lives in one data folder: a SQLite database and your unchanged original files. TrackCraft backs up both daily to a backup target of your choice (USB drive, second disk or network share), only when something changed, and keeps the last five backups (time and number adjustable); additionally before every schema migration. Restore and the export of all data as ZIP are on the Data page. When moving to another machine, take the key file `secrets.key` along (see the guide), otherwise the Garmin key has to be entered again.
