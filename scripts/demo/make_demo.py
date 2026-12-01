@@ -91,10 +91,35 @@ def speed_kmh(sport, v0, grade):
     return min(v0 * (1 + min(-grade, 0.1) * 6), 62.0)
 
 
-def activity(rng, name, coords, start_local, form):
+def detour_point(coords, dist):
+    """Distanz für den Abstecher (#90): 2 km nach dem tiefsten Punkt im mittleren Fünftel (Hafen von Sa Calobra),
+    also mitten im Segment „Sa Calobra“, das seed_demo.py dort beginnen lässt."""
+    n = len(coords)
+    low = min(range(int(n * 0.4), int(n * 0.6)), key=lambda i: coords[i][2])
+    return dist[low] + 2000  # hier ist links 350 m frei; weiter oben läge der Abstecher an der nächsten Kehre
+
+
+def detour(p, heading, start_t, start_local, hr, out_m=320.0, kmh=8.0):
+    """Abstecher zu einem Aussichtspunkt quer zur Straße und zurück, ohne Zufall (sonst verschiebt sich der Zufallswert
+    aller späteren Aktivitäten). Der Versuch wird dadurch nicht gewertet (Umweg außerhalb der Toleranz)."""
+    pts, t = [], start_t
+    steps = int(out_m / (kmh / 3.6 * STEP_S))
+    east, north = -heading[1], heading[0]  # quer zur Fahrtrichtung
+    for i in list(range(1, steps + 1)) + list(range(steps - 1, -1, -1)):
+        m = out_m * i / steps
+        when = start_local + timedelta(seconds=t)
+        lat = p[1] + north * m / 111320
+        lon = p[0] + east * m / (111320 * math.cos(math.radians(p[1])))
+        pts.append((lat, lon, p[2], local_to_utc(when), int(round(hr))))
+        t += STEP_S
+    return pts, t
+
+
+def activity(rng, name, coords, start_local, form, with_detour=False):
     sport, title, base = KINDS[name]
     dist, grades = prepare(coords)
     total = dist[-1]
+    detour_at = detour_point(coords, dist) if with_detour else None
     v0 = base * form * rng.uniform(0.96, 1.04)
     vf = 1.0
     hr_rest = 62
@@ -120,6 +145,14 @@ def activity(rng, name, coords, start_local, form):
         pts.append((lat, lon, ele, local_to_utc(when), int(round(hr + rng.gauss(0, 0.6)))))
         d += v / 3.6 * STEP_S
         t += STEP_S
+        if detour_at is not None and d >= detour_at:
+            a, b = coords[k], coords[k + 1]
+            de = (b[0] - a[0]) * 111320 * math.cos(math.radians(a[1]))
+            dn = (b[1] - a[1]) * 111320
+            norm = math.hypot(de, dn) or 1.0
+            extra, t = detour(p, (de / norm, dn / norm), t, start_local, hr)
+            pts.extend(extra)
+            detour_at = None
     return sport, title, pts
 
 
@@ -169,11 +202,13 @@ def main():
     routes = json.loads((HERE / "routes.json").read_text(encoding="utf-8"))
     rng = random.Random(20260315)
     plan = schedule(rng, last_day)
+    # Die letzte Fahrt nach Sa Calobra mit Abstecher: ein nicht gewerteter Versuch für den Prüfmodus (#90)
+    detour_n = max(n for n, (_, name) in enumerate(plan) if name == "sa_calobra")
     for n, (day, name) in enumerate(plan):
         form = 0.92 + 0.12 * n / max(len(plan) - 1, 1) + rng.uniform(-0.03, 0.03)
         hour = 8 if KINDS[name][0] == "road" else rng.choice([7, 18])
         start = datetime(day.year, day.month, day.day, hour, rng.randrange(0, 50, 5))
-        sport, title, pts = activity(rng, name, routes[name], start, form)
+        sport, title, pts = activity(rng, name, routes[name], start, form, with_detour=n == detour_n)
         path = out / f"{day.isoformat()}-{name}.gpx"
         path.write_text(gpx(sport, title, pts), encoding="utf-8")
         km = sum(haversine((a[1], a[0]), (b[1], b[0])) for a, b in zip(pts, pts[1:])) / 1000
