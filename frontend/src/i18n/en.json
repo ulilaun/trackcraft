@@ -558,6 +558,7 @@
   "segment.review.done": "Done",
   "segment.review.none": "No unranked attempts in this period.",
   "segment.review.col.reason": "Reason",
+  "segment.review.openActivity": "Open activity",
   "segment.review.reason.ambiguous_geometry": "ambiguous pass",
   "segment.review.reason.time_invalid": "no reliable time",
   "segment.review.legend.reference": "Reference",

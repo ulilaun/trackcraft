@@ -242,14 +242,17 @@ describe("Segmentseite", () => {
     expect(screen.queryByText("Entwicklung mit 2 Punkten")).not.toBeInTheDocument();
     const rows = screen.getAllByTestId("review-row");
     // neueste zuerst, die erste ist ausgewählt
-    expect(rows.map((r) => within(r).getByRole("link").textContent)).toEqual(["Umweg", "Regenfahrt"]);
+    expect(rows.map((r) => within(r).getByRole("link").getAttribute("href"))).toEqual(["/aktivitaeten/a4", "/aktivitaeten/a3"]);
+    expect(within(rows[0]!).getByRole("link", { name: "Aktivität öffnen" })).toBeInTheDocument();
     expect(rows[0]!.getAttribute("data-selected")).toBe("true");
     expect(within(rows[0]!).getByText("keine belastbare Zeit")).toBeInTheDocument();
     expect(within(rows[1]!).getByText("mehrdeutige Passage")).toBeInTheDocument();
     expect(await screen.findByText("Vergleich 3 zu 3 Punkten, Toleranz 20 m")).toBeInTheDocument();
     expect(screen.getByTestId("compare-deviation").textContent).toMatch(/^größte Abweichung \d+ m$/);
     await waitFor(() => expect(calls).toContain("/api/v1/activities/a4/track?max_points=2000"));
-    fireEvent.click(rows[1]!);
+    // Klick auf den Namen wählt nur aus, statt die Aktivität zu öffnen
+    fireEvent.click(within(rows[1]!).getByText("Regenfahrt"));
+    expect(screen.getByTestId("where").textContent).toBe("/segmente/s1?pruefen=1");
     expect(screen.getAllByTestId("review-row")[1]!.getAttribute("data-selected")).toBe("true");
     await waitFor(() => expect(calls).toContain("/api/v1/activities/a3/track?max_points=2000"));
     // ohne Endzeit: ganze Aktivität

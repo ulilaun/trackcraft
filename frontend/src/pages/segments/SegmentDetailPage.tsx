@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Check, ListFilter, Pencil, SearchCheck, Tags, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, ExternalLink, ListFilter, Pencil, SearchCheck, Tags, Trash2 } from "lucide-react";
 import { ApiError, apiGet, type Effort, type SegmentResponse, type SegmentTrackResponse, type TrackResponse } from "../../api/client";
 import { Card, KpiCard } from "../../components/Card";
 import { useFlash } from "../../components/Flash";
@@ -406,6 +406,7 @@ export function SegmentDetailPage() {
                       <th className={thBox}>{t("segment.attempts.col.date")}</th>
                       <th className={`${thBox} text-right`}>{t("efforts.col.time")}</th>
                       <th className={thBox}>{t("segment.review.col.reason")}</th>
+                      <th className={thBox} />
                     </tr>
                   </thead>
                   <tbody>
@@ -427,18 +428,24 @@ export function SegmentDetailPage() {
                                 <ActivitySportIcon sport={e.activity_sport_class} subKey={e.activity_sub_sport} catalog={cfg?.sub_sport_catalog} size={16} />
                               </span>
                             )}
-                            <Link
-                              to={`/aktivitaeten/${e.activity_id}`}
-                              state={{ from: "segment" }}
-                              className="font-medium hover:text-accent"
-                              onClick={(ev) => ev.stopPropagation()}
-                            >
-                              {e.activity_title}
-                            </Link>
+                            {/* Name wählt nur aus wie die übrige Zeile; die Aktivität öffnet der Knopf am Ende */}
+                            <span className="font-medium">{e.activity_title}</span>
                           </td>
                           <td className={`${td} num text-right`}>{segmentTime(e.duration_ms)}</td>
                           <td className={`${td} whitespace-normal text-xs text-muted`}>
                             {t(`segment.review.reason.${e.not_ranked_reason ?? "time_invalid"}` as TextKey)}
+                          </td>
+                          <td className={`${td} text-right`}>
+                            <Link
+                              to={`/aktivitaeten/${e.activity_id}`}
+                              state={{ from: "segment" }}
+                              className="inline-flex rounded-md p-1 text-muted hover:bg-card hover:text-accent"
+                              title={t("segment.review.openActivity")}
+                              aria-label={t("segment.review.openActivity")}
+                              onClick={(ev) => ev.stopPropagation()}
+                            >
+                              <ExternalLink size={14} />
+                            </Link>
                           </td>
                         </tr>
                       );
