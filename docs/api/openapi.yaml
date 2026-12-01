@@ -3070,10 +3070,12 @@ components:
                 max_points_per_session: {type: integer, minimum: 1}
             segments:
               type: object
-              required: [minimum_length_m, route_edge_m]
+              required: [minimum_length_m, route_edge_m, tolerance_m, route_tolerance_m]
               properties:
                 minimum_length_m: {type: number, exclusiveMinimum: 0}
                 route_edge_m: {type: number, exclusiveMinimum: 0, description: 'Strecke: größter Abstand von Start und Ziel zum Rand des Abschnitts'}
+                tolerance_m: {type: number, exclusiveMinimum: 0, description: 'Segment: Toleranz des Abgleichs (`[segments.matching] tolerance_m`)'}
+                route_tolerance_m: {type: number, exclusiveMinimum: 0, description: 'Strecke: Toleranz des Abgleichs (`[segments.route_matching] tolerance_m`)'}
             sub_sport_catalog:
               type: object
               description: Untertypen je Sportklasse für Auswahl, Filter und Anzeige, aus der Datenbank

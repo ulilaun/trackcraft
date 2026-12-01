@@ -191,7 +191,7 @@ export interface ConfigResponse {
     user: { display_name: string };
     map: { tile_url: string; attribution: string; track_max_points: number };
     import_limits: { max_file_size_mb: number; max_points_per_session: number };
-    segments: { minimum_length_m: number; route_edge_m: number };
+    segments: { minimum_length_m: number; route_edge_m: number; tolerance_m: number; route_tolerance_m: number };
     /** Untertyp-Katalog je Sportklasse aus der Datenbank */
     sub_sport_catalog: SubSportCatalog;
     /** `[demo] enabled`: Hinweisband „Demo mit erfundenen Daten“ */

@@ -195,7 +195,13 @@ async fn public_config(State(state): State<AppState>) -> Result<Json<serde_json:
                 "max_file_size_mb": c.import.max_file_size_mb,
                 "max_points_per_session": c.import.max_points_per_session,
             },
-            "segments": { "minimum_length_m": c.segments.minimum_length_m, "route_edge_m": c.segments.route_edge_m },
+            "segments": {
+                "minimum_length_m": c.segments.minimum_length_m,
+                "route_edge_m": c.segments.route_edge_m,
+                // Toleranz des Abgleichs, für den Kartenvergleich nicht gewerteter Versuche (#90)
+                "tolerance_m": c.segments.matching.tolerance_m,
+                "route_tolerance_m": c.segments.route_matching.tolerance_m,
+            },
             "sub_sport_catalog": catalog,
             "demo": c.demo.enabled,
         }

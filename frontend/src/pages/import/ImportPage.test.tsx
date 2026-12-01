@@ -116,7 +116,7 @@ beforeEach(() => {
             user: { display_name: "Uli" },
             map: { tile_url: "", attribution: "" },
             import_limits: { max_file_size_mb: 50, max_points_per_session: 100000 },
-            segments: { minimum_length_m: 20, route_edge_m: 1000 },
+            segments: { minimum_length_m: 20, route_edge_m: 1000, tolerance_m: 20, route_tolerance_m: 35 },
             sub_sport_catalog: {},
           },
         });

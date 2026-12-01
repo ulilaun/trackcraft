@@ -11,6 +11,13 @@ import { attempts, effort, segment, track } from "./testData";
 
 // Leaflet und Recharts brauchen Layout, das jsdom nicht hat; die Logik testet segmentModel.
 vi.mock("../activities/ActivityMap", () => ({ ActivityMap: (p: { points: unknown[] }) => <div>Karte mit {p.points.length} Punkten</div> }));
+vi.mock("./CompareMap", () => ({
+  CompareMap: (p: { reference: unknown[]; attempt: unknown[]; toleranceM: number }) => (
+    <div>
+      Vergleich {p.reference.length} zu {p.attempt.length} Punkten, Toleranz {p.toleranceM} m
+    </div>
+  ),
+}));
 vi.mock("./SegmentCharts", () => ({
   ElevationProfile: () => <div>Profil</div>,
   ProgressionChart: (p: { data: unknown[]; hoverId?: string | null; onHover?: (id: string | null) => void }) => (
@@ -106,6 +113,25 @@ beforeEach(() => {
         const def = seasonList.find((x) => x.state === "current") ?? seasonList.find((x) => x.state === "ended") ?? null;
         return json(200, { data: seasonList, meta: { total: seasonList.length, default_season_id: def?.id ?? null, today: "2026-11-12" } });
       }
+      if (url.includes("/activities/") && url.includes("/track")) {
+        // Aktivität 09:05–09:25 UTC am 05.11.2026, je 5 Minuten ein Punkt
+        const t0 = Date.parse("2026-11-05T09:05:00.000Z");
+        const n = 5;
+        const section = {
+          section_index: 0,
+          point_count: n,
+          returned_point_count: n,
+          simplified: false,
+          index: [0, 1, 2, 3, 4],
+          t_ms: Array.from({ length: n }, (_, i) => t0 + i * 300_000),
+          lat: [50, 50.0005, 50.001, 50.0015, 50.002],
+          lon: [8, 8, 8.001, 8, 8],
+          ele_m: [100, 120, 140, 160, 188],
+          hr: [null, null, null, null, null],
+          dist_m: [0, 380, 760, 1140, 1520],
+        };
+        return json(200, { data: { sections: [section] } });
+      }
       if (url.includes("/track")) return json(200, track);
       if (url.includes("/attempts")) return json(200, { data: attemptList, meta: { total: attemptList.length, limit: 200, offset: 0, ...meta } });
       if (url.includes("/segments?")) {
@@ -167,7 +193,7 @@ describe("Segmentliste", () => {
 });
 
 describe("Segmentseite", () => {
-  it("zeigt Kopf, Kennzahlen, Karte, Entwicklung und alle Versuche; ohne Herkunft Ø Zeit", async () => {
+  it("zeigt Kopf, Kennzahlen, Karte, Entwicklung und die gewerteten Versuche; ohne Herkunft Ø Zeit", async () => {
     setup("/segmente/s1");
     expect(await screen.findByRole("heading", { name: "Anstieg Wald" })).toBeInTheDocument();
     expect(screen.getByText("Anstieg")).toBeInTheDocument();
@@ -180,7 +206,8 @@ describe("Segmentseite", () => {
     expect(screen.getByText("2 gewertet · seit 01.10.2026")).toBeInTheDocument();
     expect(screen.getByText("01.11.26 · Rang 1 von 2")).toBeInTheDocument();
     const rows = screen.getAllByRole("row").slice(1);
-    expect(rows).toHaveLength(3);
+    // nicht gewertete Versuche nur im Prüfmodus (#90)
+    expect(rows).toHaveLength(2);
     expect(within(rows[0]!).getByText("PR")).toBeInTheDocument();
     // Bestzeit-Spalte: bei der absoluten Bestzeit nichts; Rückstand statt Ersparnis
     expect(within(rows[0]!).queryByText("Bestzeit 2026")).not.toBeInTheDocument();
@@ -188,8 +215,49 @@ describe("Segmentseite", () => {
     expect(within(rows[1]!).getByText("+0:28,7")).toBeInTheDocument();
     expect(within(rows[1]!).queryByText("Erste Bestzeit")).not.toBeInTheDocument();
     expect(screen.getByText("Rückstand")).toBeInTheDocument();
-    expect(within(rows[2]!).getByText("nicht gewertet: mehrdeutige Passage")).toBeInTheDocument();
+    expect(screen.queryByText("Regenfahrt")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "1 nicht gewerteter Versuch – prüfen" })).toBeInTheDocument();
     expect(screen.queryByText("Aktivitäten vergleichen")).not.toBeInTheDocument();
+  });
+
+  it("Prüfmodus: nicht gewertete Versuche mit Grund, Auswahl lädt die Aktivität für den Kartenvergleich (#90)", async () => {
+    attemptList = [
+      ...attempts(),
+      effort({
+        id: "e4",
+        activity_id: "a4",
+        activity_title: "Umweg",
+        start_time: "2026-11-05T09:10:00.000Z",
+        end_time: "2026-11-05T09:20:00.000Z",
+        status: "not_ranked",
+        not_ranked_reason: "time_invalid",
+        duration_ms: null,
+        rank: null,
+        record_kind: null,
+      }),
+    ];
+    setup("/segmente/s1");
+    fireEvent.click(await screen.findByRole("button", { name: "2 nicht gewertete Versuche – prüfen" }));
+    expect(screen.getByTestId("where").textContent).toBe("/segmente/s1?pruefen=1");
+    expect(screen.queryByText("Entwicklung mit 2 Punkten")).not.toBeInTheDocument();
+    const rows = screen.getAllByTestId("review-row");
+    // neueste zuerst, die erste ist ausgewählt
+    expect(rows.map((r) => within(r).getByRole("link").textContent)).toEqual(["Umweg", "Regenfahrt"]);
+    expect(rows[0]!.getAttribute("data-selected")).toBe("true");
+    expect(within(rows[0]!).getByText("keine belastbare Zeit")).toBeInTheDocument();
+    expect(within(rows[1]!).getByText("mehrdeutige Passage")).toBeInTheDocument();
+    expect(await screen.findByText("Vergleich 3 zu 3 Punkten, Toleranz 20 m")).toBeInTheDocument();
+    expect(screen.getByTestId("compare-deviation").textContent).toMatch(/^größte Abweichung \d+ m$/);
+    await waitFor(() => expect(calls).toContain("/api/v1/activities/a4/track?max_points=2000"));
+    fireEvent.click(rows[1]!);
+    expect(screen.getAllByTestId("review-row")[1]!.getAttribute("data-selected")).toBe("true");
+    await waitFor(() => expect(calls).toContain("/api/v1/activities/a3/track?max_points=2000"));
+    // ohne Endzeit: ganze Aktivität
+    expect(await screen.findByText("Vergleich 3 zu 5 Punkten, Toleranz 20 m")).toBeInTheDocument();
+    expect(screen.getByText("ohne gültige Zeit: ganze Aktivität")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Fertig" }));
+    expect(screen.getByTestId("where").textContent).toBe("/segmente/s1");
+    expect(await screen.findByText("Karte mit 3 Punkten")).toBeInTheDocument();
   });
 
   it("aus einer Aktivität: deren Versuch ist markiert, Klick auf einen Versuch öffnet die Aktivität", async () => {
