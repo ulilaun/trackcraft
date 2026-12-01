@@ -101,7 +101,9 @@ Abgewiesene Dateien stehen mit Grund in der Liste, zum Beispiel `.tcx`-Dateien (
   Aktivitäten mit allgemeinem Sporttyp als „Unbekannt“. Ändern kannst du das auf der Detailseite der Aktivität
   über **Bearbeiten**.
   Unter Einstellungen → Sportarten legst du fest, welcher Sporttyp aus der Datei zu welcher Sportklasse gehört; das
-  gilt für alle späteren Importe.
+  gilt für alle späteren Importe. Hast du in Strava die Sportart nachträglich geändert, etwa einen Lauf, den das Gerät
+  als Radfahrt aufgezeichnet hat, steht das nicht in der Datei. Die Sportart laut Strava findest du in
+  `activities.csv` (Spalte `Activity Type`).
 - **Titel:** Ändern auf der Detailseite über **Bearbeiten**. Den Strava-Namen findest du in `activities.csv` (Spalte `Activity Name`).
 - **TCX-Aktivitäten:** In Strava die Aktivität öffnen, im Menü **…** (Mehr) **GPX exportieren** wählen und die GPX-Datei
   importieren.
@@ -113,5 +115,10 @@ Abgewiesene Dateien stehen mit Grund in der Liste, zum Beispiel `.tcx`-Dateien (
 - Strava gibt beim Export die Datei so zurück, wie sie hochgeladen wurde, aber nicht immer bytegleich: Eine FIT-Datei
   vom Gerät und dieselbe Fahrt aus dem Strava-Export sind für TrackCraft zwei verschiedene Dateien. Die
   Duplikaterkennung (Start ±60 s, Gesamtzeit und Distanz ±5 %) erkennt sie trotzdem.
+- Hast du eine Aktivität doppelt zu Strava hochgeladen, steckt sie auch doppelt im Export. TrackCraft erkennt das:
+  Eine bytegleiche Datei wird als „bereits importiert“ übersprungen, eine ähnliche landet als vermutetes Duplikat in
+  der Einzelentscheidung.
+- Distanz und Zeit rechnet TrackCraft selbst aus den Messpunkten. Sie können von den Werten in Strava abweichen, vor
+  allem wenn du die Aktivität in Strava zugeschnitten oder bearbeitet hast; im Export steckt die hochgeladene Fassung.
 - Aktivitäten, die über andere Dienste zu Strava kamen, liegen im Export oft als von Strava erzeugte FIT-Datei vor. Sie
   enthalten meist nur Sportart, Zeit, Position und Sensorwerte, keine Geräteangaben und keinen Untertyp.
