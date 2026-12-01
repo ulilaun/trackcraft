@@ -139,7 +139,7 @@ rückwirkend für alle, auch die von vor zehn Jahren.
 **Wie kommen meine alten Aktivitäten hinein?**
 Per Garmin Connect (persönlicher API-Schlüssel, holt die ganze Historie) oder als FIT- und GPX-Dateien per
 Drag-and-drop, etwa aus dem Datenexport einer anderen Plattform (gepackte Dateien vorher entpacken). Duplikate
-erkennt TrackCraft selbst.
+erkennt TrackCraft selbst. Den Umzug von Strava beschreibt [docs/anleitungen/strava.md](docs/anleitungen/strava.md).
 
 **Wie sichere ich meine Daten?**
 Alles steckt in einem Datenordner: eine SQLite-Datenbank und die unveränderten Originaldateien. TrackCraft
