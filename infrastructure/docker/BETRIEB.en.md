@@ -2,7 +2,7 @@
 
 [Deutsch](BETRIEB.md) · English
 
-Second platform according to RFC-0005: an x86-64 host with Docker Engine and the Compose plugin (command `docker compose`, not the old `docker-compose`), e.g. a mini PC with Linux or a Synology with Container Manager. Tested on Debian 13 with Docker 29 from the official Docker package repository, in a Proxmox container with `nesting` and `keyctl`. Unlike on Windows and Linux, TrackCraft does **not do its own HTTPS** in the container: a reverse proxy belongs in front of it that offers HTTPS for the name in the home network (section “Reverse proxy”).
+Second platform according to RFC-0005: an x86-64 or arm64 host (e.g. Raspberry Pi 4/5 with a 64-bit OS; the images exist for both, Docker picks the right one) with Docker Engine and the Compose plugin (command `docker compose`, not the old `docker-compose`), e.g. a mini PC with Linux or a Synology with Container Manager. Tested on Debian 13 with Docker 29 from the official Docker package repository, in a Proxmox container with `nesting` and `keyctl`. Unlike on Windows and Linux, TrackCraft does **not do its own HTTPS** in the container: a reverse proxy belongs in front of it that offers HTTPS for the name in the home network (section “Reverse proxy”).
 
 > **Language:** the web interface is available in English (Settings → Appearance). Log messages of the program are German.
 

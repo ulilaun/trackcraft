@@ -1,4 +1,4 @@
-# TrackCraft-Backend für die Docker-Plattform (RFC-0005), nur linux/amd64.
+# TrackCraft-Backend für die Docker-Plattform (RFC-0005), linux/amd64 und linux/arm64 (Release baut beide nativ).
 # Build-Kontext: Repository-Wurzel.
 FROM rust:1-bookworm AS build
 ARG TRACKCRAFT_VERSION=""

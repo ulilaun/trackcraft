@@ -1,9 +1,8 @@
-# Prüfungen für jeden Push und Pull Request (RFC-0004, RFC-0014). Der Release-Workflow ruft ihn ebenfalls auf.
+# Prüfungen für jeden Pull Request (RFC-0004, RFC-0014). Der Release-Workflow ruft ihn ebenfalls auf.
+# Kein eigener Lauf beim Merge auf main: derselbe Stand wurde im Pull Request geprüft.
 name: ci
 
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_call:
   workflow_dispatch:
@@ -98,8 +97,31 @@ jobs:
           { echo '### Frontend-Coverage (src/utils, src/api, src/hooks, Ziel 70 %)'; echo '```'; grep -A6 'Coverage summary' coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - run: npm run build
 
+  # Docker nur prüfen, wenn sich Dockerfiles, nginx.conf oder dieser Workflow ändern. Ein übersprungener Job zählt
+  # für die Pflichtprüfung „Docker-Images bauen“ als bestanden. Beim Release baut release.yml die Images ohnehin.
+  changes:
+    name: Geänderte Bereiche
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      docker: ${{ steps.filter.outputs.docker }}
+    steps:
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            docker:
+              - 'infrastructure/docker/**'
+              - '.github/workflows/ci.yml'
+
   docker:
     name: Docker-Images bauen
+    needs: [changes]
+    if: >-
+      always() && (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && needs.changes.outputs.docker == 'true'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

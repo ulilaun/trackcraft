@@ -80,7 +80,7 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 - Einstellungen → **System** zeigt Version, Plattform, Speicherplatz und Warnungen (z. B. fehlgeschlagene Sicherung, wenig Platz, ablaufendes Zertifikat).
 - **Export:** alle Daten als ZIP (Originale, GPX je Aktivität, Fachdaten als JSON), je Aktivität Original oder GPX, die gefilterte Aktivitätenliste als CSV.
 
-**Noch nicht enthalten:** Später denkbar und als [Issues](../../issues) beschrieben: Ausrüstung und Wartung, Leistungsdaten (Watt), Laufprognosen, Gesundheitsdaten, mehrere Benutzer mit Anmeldung, zuschaltbare Erweiterungen (Auswertungen), weitere Importquellen, weitere Sprachen, Raspberry Pi, MCP-Server.
+**Noch nicht enthalten:** Später denkbar und als [Issues](../../issues) beschrieben: Ausrüstung und Wartung, Leistungsdaten (Watt), Laufprognosen, Gesundheitsdaten, mehrere Benutzer mit Anmeldung, zuschaltbare Erweiterungen (Auswertungen), weitere Importquellen, weitere Sprachen, MCP-Server.
 
 ## Sicherheit: nur fürs Heimnetz
 
@@ -111,8 +111,8 @@ Fertige Pakete gibt es unter [Releases](../../releases), jeweils mit `SHA256SUMS
 | Plattform | Voraussetzungen | Paket | Anleitung |
 | :--- | :--- | :--- | :--- |
 | Windows | Windows 11, x86-64, 2 GB freier Arbeitsspeicher | `trackcraft-<version>-windows-x86_64.zip`, Start über `setup.cmd` | [infrastructure/windows/BETRIEB.md](infrastructure/windows/BETRIEB.md) |
-| Linux | x86-64 mit systemd und glibc ≥ 2.35 (z. B. Debian 12/13, Ubuntu 22.04 und neuer), 1 GB freier Arbeitsspeicher | `trackcraft-<version>-linux-x86_64.tar.gz`, Start über `setup.sh` | [infrastructure/linux/BETRIEB.md](infrastructure/linux/BETRIEB.md) |
-| Docker | x86-64-Host mit Docker Engine und dem Compose-Plugin (`docker compose`), davor ein Reverse Proxy für HTTPS | `trackcraft-<version>-docker.zip` mit `compose.yaml`; Images `ghcr.io/ulilaun/trackcraft-backend` und `-frontend`, ohne Anmeldung ladbar | [infrastructure/docker/BETRIEB.md](infrastructure/docker/BETRIEB.md) |
+| Linux | x86-64 oder arm64 mit systemd und glibc ≥ 2.35 (z. B. Debian 12/13, Ubuntu 22.04 und neuer), 1 GB freier Arbeitsspeicher | `trackcraft-<version>-linux-x86_64.tar.gz` bzw. `-linux-aarch64.tar.gz`, Start über `setup.sh` | [infrastructure/linux/BETRIEB.md](infrastructure/linux/BETRIEB.md) |
+| Docker | x86-64- oder arm64-Host mit Docker Engine und dem Compose-Plugin (`docker compose`), davor ein Reverse Proxy für HTTPS | `trackcraft-<version>-docker.zip` mit `compose.yaml`; Images `ghcr.io/ulilaun/trackcraft-backend` und `-frontend`, ohne Anmeldung ladbar | [infrastructure/docker/BETRIEB.md](infrastructure/docker/BETRIEB.md) |
 
 Unter Windows und Linux fragt das Setup nach dem Namen des Rechners im Heimnetz (z. B. `trackcraft.home.arpa`), legt Zertifikate und Konfiguration an und startet den Dienst. Ein Update ist dasselbe Setup aus dem neueren Paket; die Datenbank wird dabei automatisch migriert. Im Browser genügt eine aktuelle Version von Firefox, Chrome, Edge oder Safari.
 
@@ -157,8 +157,10 @@ Nur die Abrufe von Kartenkacheln (Browser → OpenStreetMap oder dein Anbieter),
 Telemetrie, keine Konten, keine Cloud.
 
 **Läuft es auf einem Raspberry Pi oder NAS?**
-Offiziell bisher auf x86-64 (Windows, Linux, Docker). Ein Proxmox-Container mit Debian reicht völlig aus, arm64 für
-den Raspberry Pi ist als [Erweiterung](../../issues/7) beschrieben.
+Ja, mit 64-Bit-Betriebssystem (Raspberry Pi 4/5, arm64-NAS): Es gibt ein Linux-Paket für arm64
+(aarch64) und die Docker-Images für amd64 und arm64. Auf echter Pi-Hardware ist es noch nicht durchgespielt;
+Rückmeldungen sind willkommen. Daten besser auf einer SSD als auf der SD-Karte. Ein Proxmox-Container mit Debian
+reicht ebenfalls völlig aus.
 
 ## Fragen, Fehler und Beiträge
 
