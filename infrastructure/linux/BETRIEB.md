@@ -2,11 +2,12 @@
 
 Deutsch · [English](BETRIEB.en.md)
 
-Gilt für das Paket `trackcraft-<version>-linux-x86_64.tar.gz` (RFC-0005 „Linux“, RFC-0015). TrackCraft läuft als systemd-Dienst `trackcraft` unter einem eigenen Benutzer, liefert die Oberfläche selbst aus und spricht nur HTTPS, wie unter Windows. Erprobt auf Debian 13 in einem Proxmox-Container (LXC), zuletzt am 23.11.2026 auf einem frischen Container mit Installation, Import, Update, Sicherung und Rollback.
+Gilt für die Pakete `trackcraft-<version>-linux-x86_64.tar.gz` und `trackcraft-<version>-linux-aarch64.tar.gz` (RFC-0005 „Linux“, RFC-0015). TrackCraft läuft als systemd-Dienst `trackcraft` unter einem eigenen Benutzer, liefert die Oberfläche selbst aus und spricht nur HTTPS, wie unter Windows. Erprobt auf Debian 13 in einem Proxmox-Container (LXC), zuletzt am 23.11.2026 auf einem frischen Container mit Installation, Import, Update, Sicherung und Rollback.
 
 ## Voraussetzungen
 
-- Linux x86-64 mit systemd und glibc 2.35 oder neuer (z. B. Debian 12/13, Ubuntu 22.04 und neuer), mindestens 1 GB freier Arbeitsspeicher.
+- Linux x86-64 oder arm64 (aarch64) mit systemd und glibc 2.35 oder neuer (z. B. Debian 12/13, Ubuntu 22.04 und neuer), mindestens 1 GB freier Arbeitsspeicher.
+- arm64, z. B. Raspberry Pi 4/5 mit 64-Bit-Raspberry-Pi-OS: Das Paket wird bei jedem Release gebaut, aber noch nicht auf echter Hardware durchgespielt. Daten besser auf einer SSD als auf der SD-Karte (SQLite schreibt laufend). 32-Bit-Systeme, Pi 3 und Zero werden nicht unterstützt.
 - Feste IP-Adresse im Heimnetz und ein Name, den der Router auflöst, z. B. `<hostname>.fritz.box` bei einer FRITZ!Box (Hostname des Containers) oder `trackcraft.home.arpa` im Router-DNS.
 - Port 443 ist auf dem Rechner frei.
 
@@ -20,11 +21,12 @@ Paket und `SHA256SUMS.txt` aus dem [GitHub Release](https://github.com/ulilaun/t
 
 ```bash
 V=1.0.0
-wget https://github.com/ulilaun/trackcraft/releases/download/v$V/trackcraft-$V-linux-x86_64.tar.gz \
+A=$(uname -m)   # x86_64 oder aarch64
+wget https://github.com/ulilaun/trackcraft/releases/download/v$V/trackcraft-$V-linux-$A.tar.gz \
      https://github.com/ulilaun/trackcraft/releases/download/v$V/SHA256SUMS.txt
 sha256sum -c --ignore-missing SHA256SUMS.txt
-tar -xzf trackcraft-$V-linux-x86_64.tar.gz
-cd trackcraft-$V-linux-x86_64
+tar -xzf trackcraft-$V-linux-$A.tar.gz
+cd trackcraft-$V-linux-$A
 ```
 
 `sha256sum` muss `OK` melden. Liegt noch eine `SHA256SUMS.txt` von früher im Ordner, lädt `wget` die neue als `SHA256SUMS.txt.1`; die alte vorher löschen.

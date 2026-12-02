@@ -91,8 +91,8 @@ Packages are available under [Releases](../../releases), each with `SHA256SUMS.t
 | Platform | Requirements | Package | Guide |
 | :--- | :--- | :--- | :--- |
 | Windows | Windows 11, x86-64, 2 GB free RAM | `trackcraft-<version>-windows-x86_64.zip`, run `setup.cmd` | [infrastructure/windows/BETRIEB.en.md](infrastructure/windows/BETRIEB.en.md) |
-| Linux | x86-64 with systemd and glibc ≥ 2.35 (e.g. Debian 12/13, Ubuntu 22.04+), 1 GB free RAM | `trackcraft-<version>-linux-x86_64.tar.gz`, run `setup.sh` | [infrastructure/linux/BETRIEB.en.md](infrastructure/linux/BETRIEB.en.md) |
-| Docker | x86-64 host with Docker Engine and the Compose plugin, a reverse proxy for HTTPS in front | `trackcraft-<version>-docker.zip` with `compose.yaml`; images `ghcr.io/ulilaun/trackcraft-backend` and `-frontend`, public | [infrastructure/docker/BETRIEB.en.md](infrastructure/docker/BETRIEB.en.md) |
+| Linux | x86-64 or arm64 with systemd and glibc ≥ 2.35 (e.g. Debian 12/13, Ubuntu 22.04+), 1 GB free RAM | `trackcraft-<version>-linux-x86_64.tar.gz` or `-linux-aarch64.tar.gz`, run `setup.sh` | [infrastructure/linux/BETRIEB.en.md](infrastructure/linux/BETRIEB.en.md) |
+| Docker | x86-64 or arm64 host with Docker Engine and the Compose plugin, a reverse proxy for HTTPS in front | `trackcraft-<version>-docker.zip` with `compose.yaml`; images `ghcr.io/ulilaun/trackcraft-backend` and `-frontend`, public | [infrastructure/docker/BETRIEB.en.md](infrastructure/docker/BETRIEB.en.md) |
 
 On Windows and Linux the setup asks for the machine's name in your home network (e.g. `trackcraft.home.arpa`), creates certificates and configuration and starts the service. An update is the same setup from the newer package; the database is migrated automatically.
 
@@ -116,7 +116,7 @@ Everything lives in one data folder: a SQLite database and your unchanged origin
 Only map tile requests (browser → OpenStreetMap or your provider), the optional place suggestion (server → Nominatim, rounded start coordinate, can be switched off) and, if configured, the Garmin Connect download. No telemetry, no accounts, no cloud.
 
 **Does it run on a Raspberry Pi or NAS?**
-Officially on x86-64 so far (Windows, Linux, Docker). A small Proxmox container with Debian is plenty; arm64 for the Raspberry Pi is described as a [possible extension](../../issues/7).
+Yes, with a 64-bit OS (Raspberry Pi 4/5, arm64 NAS): there is a Linux package for arm64 (aarch64) and the Docker images are built for amd64 and arm64. It has not yet been walked through on real Pi hardware; feedback is welcome. Keep the data on an SSD rather than the SD card. A small Proxmox container with Debian is plenty as well.
 
 ## Questions, bugs and contributions
 

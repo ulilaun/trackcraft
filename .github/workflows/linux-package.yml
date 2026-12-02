@@ -1,5 +1,6 @@
-# Linux-Paket (RFC-0005 „Linux“). Der Release-Workflow ruft ihn mit der Releaseversion auf. Bei Pull Requests
-# und von Hand (workflow_dispatch) entsteht ein Testpaket als Artefakt, das kein Release ist.
+# Linux-Paket (RFC-0005 „Linux“). Der Release-Workflow ruft ihn mit der Releaseversion für x86_64 und aarch64 auf.
+# Von Hand (workflow_dispatch) entsteht ein Testpaket als Artefakt, das kein Release ist; bei Pull Requests nur, wenn
+# sich am Paket selbst etwas ändert.
 name: linux-package
 
 on:
@@ -8,22 +9,38 @@ on:
       version:
         type: string
         required: true
+      arm64:
+        type: boolean
+        default: false
   pull_request:
+    paths:
+      - scripts/package-linux.sh
+      - infrastructure/linux/**
+      - infrastructure/licenses/**
+      - .github/workflows/linux-package.yml
   workflow_dispatch:
     inputs:
       version:
         description: Version im Paket, z. B. 0.3.0-dev1
         type: string
         required: true
+      arm64:
+        description: Zusätzlich ein Paket für arm64 (aarch64) bauen
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   linux:
-    name: Linux-Paket
-    # Ältere glibc als Debian 12 (2.36), damit das Programm auf verbreiteten Systemen läuft
-    runs-on: ubuntu-22.04
+    name: Linux-Paket (${{ matrix.arch }})
+    strategy:
+      matrix:
+        arch: ${{ fromJSON(inputs.arm64 && '["x86_64","aarch64"]' || '["x86_64"]') }}
+    # Ältere glibc als Debian 12 (2.36), damit das Programm auf verbreiteten Systemen läuft. aarch64 baut nativ auf
+    # dem ARM-Runner (für öffentliche Repositories kostenlos), ohne Emulation.
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-22.04-arm' || 'ubuntu-22.04' }}
     env:
       # Pull Requests ohne Eingabe: 0.0.0-pr<Nummer>
       TRACKCRAFT_VERSION: ${{ inputs.version || format('0.0.0-pr{0}', github.event.number) }}
@@ -58,8 +75,9 @@ jobs:
       - name: Paket packen
         run: scripts/package-linux.sh "$TRACKCRAFT_VERSION" dist THIRD-PARTY-LICENSES.txt
       - name: Programm startet und kennt seine Version
-        run: dist/trackcraft-*-linux-x86_64/trackcraft --version | grep -F "$TRACKCRAFT_VERSION"
+        run: dist/trackcraft-*-linux-${{ matrix.arch }}/trackcraft --version | grep -F "$TRACKCRAFT_VERSION"
+      # x86_64 behält den bisherigen Artefaktnamen (Demo-Job und Testpakete für den Container hängen daran).
       - uses: actions/upload-artifact@v4
         with:
-          name: linux-zip
-          path: dist/trackcraft-*-linux-x86_64.tar.gz
+          name: ${{ matrix.arch == 'x86_64' && 'linux-zip' || format('linux-{0}-zip', matrix.arch) }}
+          path: dist/trackcraft-*-linux-${{ matrix.arch }}.tar.gz
