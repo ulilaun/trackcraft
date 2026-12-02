@@ -11,6 +11,11 @@ permissions:
 jobs:
   checks:
     uses: ./.github/workflows/ci.yml
+    # ci.yml braucht für den Job „Geänderte Bereiche“ pull-requests: read; ein aufgerufener Workflow darf nicht
+    # mehr Rechte verlangen, als der Aufrufer gibt (sonst startet der Release-Lauf gar nicht).
+    permissions:
+      contents: read
+      pull-requests: read
 
   meta:
     runs-on: ubuntu-latest
