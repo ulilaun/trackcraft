@@ -557,7 +557,6 @@
   "segment.review.intro": "These attempts do not count in the leaderboard. Pick one to compare it with the reference on the map.",
   "segment.review.done": "Done",
   "segment.review.none": "No unranked attempts in this period.",
-  "segment.review.col.reason": "Reason",
   "segment.review.openActivity": "Open activity",
   "segment.review.reason.ambiguous_geometry": "ambiguous pass",
   "segment.review.reason.time_invalid": "no reliable time",

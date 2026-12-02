@@ -457,8 +457,6 @@ export function SegmentDetailPage() {
                     <tr className="border-b border-line text-left">
                       <th className={thBox}>{t("segment.attempts.col.date")}</th>
                       <th className={`${thBox} text-right`}>{t("efforts.col.time")}</th>
-                      <th className={thBox}>{t("segment.review.col.reason")}</th>
-                      <th className={thBox} />
                       <th className={thBox} />
                     </tr>
                   </thead>
@@ -474,31 +472,34 @@ export function SegmentDetailPage() {
                           className={`cursor-pointer border-b border-line last:border-0 hover:bg-card-2 ${on ? "bg-card-2 outline-2 -outline-offset-2 outline-accent" : ""}`}
                           onClick={() => setPicked(e.id)}
                         >
-                          <td className={td}>
-                            <span className="num">{dateOnly(e.start_time, tz)}</span>{" "}
-                            {e.activity_sport_class && (
-                              <span className="mr-1 inline-flex align-middle">
-                                <ActivitySportIcon sport={e.activity_sport_class} subKey={e.activity_sub_sport} catalog={cfg?.sub_sport_catalog} size={16} />
-                              </span>
-                            )}
-                            {/* Name wählt nur aus wie die übrige Zeile; die Aktivität öffnet der Knopf am Ende */}
-                            <span className="font-medium">{e.activity_title}</span>
+                          {/* Grund, Abweichung und Knopf stehen umbrochen unter dem Namen, damit die Zeile ohne Scrollen passt */}
+                          <td className={`${td} whitespace-normal`}>
+                            <div>
+                              <span className="num whitespace-nowrap">{dateOnly(e.start_time, tz)}</span>{" "}
+                              {e.activity_sport_class && (
+                                <span className="mr-1 inline-flex align-middle">
+                                  <ActivitySportIcon sport={e.activity_sport_class} subKey={e.activity_sub_sport} catalog={cfg?.sub_sport_catalog} size={16} />
+                                </span>
+                              )}
+                              {/* Name wählt nur aus wie die übrige Zeile; die Aktivität öffnet der Knopf am Ende */}
+                              <span className="font-medium">{e.activity_title}</span>
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted" data-testid="review-reason">
+                              {e.manually_ranked ? (
+                                <span className="text-good">{t("segment.review.reason.manual")}</span>
+                              ) : (
+                                <span>{t(`segment.review.reason.${e.not_ranked_reason ?? "time_invalid"}` as TextKey)}</span>
+                              )}
+                              {e.deviation_m != null && (
+                                <span data-testid="review-deviation">
+                                  {t("segment.review.deviationShort", { d: distance(e.deviation_m) })}
+                                </span>
+                              )}
+                              {manualButton(e)}
+                            </div>
                           </td>
-                          <td className={`${td} num text-right`}>{segmentTime(e.duration_ms)}</td>
-                          <td className={`${td} whitespace-normal text-xs text-muted`}>
-                            {e.manually_ranked ? (
-                              <span className="text-good">{t("segment.review.reason.manual")}</span>
-                            ) : (
-                              t(`segment.review.reason.${e.not_ranked_reason ?? "time_invalid"}` as TextKey)
-                            )}
-                            {e.deviation_m != null && (
-                              <span className="block" data-testid="review-deviation">
-                                {t("segment.review.deviationShort", { d: distance(e.deviation_m) })}
-                              </span>
-                            )}
-                          </td>
-                          <td className={`${td} text-right`}>{manualButton(e)}</td>
-                          <td className={`${td} text-right`}>
+                          <td className={`${td} num text-right align-top`}>{segmentTime(e.duration_ms)}</td>
+                          <td className={`${td} text-right align-top`}>
                             <Link
                               to={`/aktivitaeten/${e.activity_id}`}
                               state={{ from: "segment" }}
