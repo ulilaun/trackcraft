@@ -8,7 +8,7 @@
 
 **Deine Trainingsdaten auf deinem eigenen Rechner.** TrackCraft ist eine selbst gehostete Trainingsplattform für FIT- und GPX-Dateien: Aktivitäten importieren, auf der Karte ansehen, eigene Segmente und Strecken anlegen, Bestzeiten über Jahre und Saisons verfolgen, Belastung und Form beobachten und das Training bis zum nächsten Ziel planen. Ohne Cloud, ohne Konto, im eigenen Heimnetz.
 
-Stand: Version 1.1. Die Oberfläche gibt es auf Deutsch und Englisch (Einstellungen → Darstellung, Datum und Zahlen getrennt wählbar), die Betriebsanleitungen auf Deutsch und Englisch, die Spezifikation auf Deutsch. TrackCraft ist für **eine Person** im eigenen Heimnetz gedacht und hat bewusst **kein Login** (siehe [Sicherheit](#sicherheit-nur-fürs-heimnetz)).
+Stand: Version 1.2. Die Oberfläche gibt es auf Deutsch und Englisch (Einstellungen → Darstellung, Datum und Zahlen getrennt wählbar), die Betriebsanleitungen auf Deutsch und Englisch, die Spezifikation auf Deutsch. TrackCraft ist für **eine Person** im eigenen Heimnetz gedacht und hat bewusst **kein Login** (siehe [Sicherheit](#sicherheit-nur-fürs-heimnetz)).
 
 **Ausprobieren ohne Installation:** Die [Demo](#ausprobieren) mit erfundenen Mallorca-Daten läuft unter Windows per Doppelklick oder mit einem `docker compose`-Befehl.
 
@@ -51,7 +51,7 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 - Bestenlisten gesamt, je Jahr und je Saison, mit Plakette für die Saisonbestzeit, Verlaufsdiagramm und Belastung je Versuch.
 - Segmentliste nach jeder Spalte sortierbar (Kategorie, Steigung, Anzahl Versuche, Bestzeit, letzter Versuch …).
 - Erkennt Rundkurse und warnt, wenn eine neue Strecke einer vorhandenen gleicht.
-- Nicht gewertete Versuche (z. B. mit einem Abstecher) stehen nicht in der Bestenliste; der **Prüfmodus** legt sie auf der Karte über die Referenz und zeigt, wo und wie weit sie abweichen.
+- Nicht gewertete Versuche (z. B. mit einem Abstecher) stehen nicht in der Bestenliste; der **Prüfmodus** legt sie auf der Karte über die Referenz und zeigt, wo und wie weit sie abweichen. Weicht ein Versuch nur minimal ab (höchstens 1 % der Länge, mindestens 100 m, einstellbar), lässt er sich mit **Trotzdem werten** von Hand in die Bestenliste nehmen und wieder herausnehmen.
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/pruefen-dunkel.png"><img src="docs/screenshots/pruefen-hell.png" width="720" alt="Prüfmodus: eine Fahrt mit Abstecher auf der Karte über der Referenz des Segments Sa Calobra, Abweichung rot markiert"></picture></p>
 

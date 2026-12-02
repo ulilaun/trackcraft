@@ -8,7 +8,7 @@
 
 **Your training data on your own machine.** TrackCraft is a self-hosted training platform for FIT and GPX files: import activities, view them on a map, draw your own segments and routes, track personal bests across years and seasons, follow training load and form, and plan your training up to your next goal. No cloud, no account, inside your home network.
 
-Status: version 1.1. **The user interface is available in English and German** (Settings → Appearance, with date and number format chosen separately); the guides for Windows, Linux and Docker are in English and German, the specification in `docs` is German. TrackCraft is built for **one person** in their home network and deliberately has **no login** (see [Security](#security-home-network-only)).
+Status: version 1.2. **The user interface is available in English and German** (Settings → Appearance, with date and number format chosen separately); the guides for Windows, Linux and Docker are in English and German, the specification in `docs` is German. TrackCraft is built for **one person** in their home network and deliberately has **no login** (see [Security](#security-home-network-only)).
 
 **Try it without installing:** the [demo](#try-it) with made-up rides on Mallorca starts with a double-click on Windows or with a single `docker compose` command.
 
@@ -50,7 +50,7 @@ All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/dem
 - Leaderboards overall, per year and per season, with a season-best badge, a history chart and training load per attempt.
 - Segment list sortable by every column (category, grade, number of attempts, best time, last attempt …).
 - Detects loops and warns when a new route matches an existing one.
-- Unranked attempts (e.g. with a detour) stay off the leaderboard; **review mode** overlays them on the reference and shows where and how far they deviate.
+- Unranked attempts (e.g. with a detour) stay off the leaderboard; **review mode** overlays them on the reference and shows where and how far they deviate. An attempt that deviates only slightly (at most 1 % of the length, at least 100 m, configurable) can be put on the leaderboard by hand with **Rank anyway** and taken off again.
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/pruefen-dunkel.png"><img src="docs/screenshots/pruefen-hell.png" width="720" alt="Review mode: a ride with a detour overlaid on the reference of the Sa Calobra segment, deviation marked in red"></picture></p>
 
