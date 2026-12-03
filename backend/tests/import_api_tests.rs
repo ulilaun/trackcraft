@@ -575,3 +575,152 @@ async fn retention_removes_orphans_and_old_entries() {
     assert_eq!(count(&f.db, "SELECT count(*) FROM jobs").await, 1);
     f.db.close().await;
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// Strava-Export (Issue #98): gepackte Dateien, Strava-Typ, Titel und Beschreibung
+
+fn gzip(bytes: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    enc.write_all(bytes).unwrap();
+    enc.finish().unwrap()
+}
+
+/// GPX wie [`gpx`], aber mit eigenem `<type>`.
+fn gpx_typed(name: &str, kind: &str) -> Vec<u8> {
+    String::from_utf8(gpx(name, 30, true)).unwrap().replace("<type>cycling</type>", &format!("<type>{kind}</type>")).into_bytes()
+}
+
+/// Multipart mit Datei und Textteilen in der angegebenen Reihenfolge.
+fn multipart_with(name: &str, bytes: &[u8], fields: &[(&str, &str)]) -> Vec<u8> {
+    let mut body = vec![];
+    for (k, v) in fields {
+        body.extend_from_slice(format!("--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").as_bytes());
+    }
+    body.extend_from_slice(&multipart(name, bytes));
+    body
+}
+
+async fn upload_with(f: &Fixture, name: &str, bytes: &[u8], fields: &[(&str, &str)]) -> (StatusCode, Value) {
+    let body = multipart_with(name, bytes, fields);
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/activities/import")
+        .header("host", HOST)
+        .header("origin", ORIGIN)
+        .header("content-type", format!("multipart/form-data; boundary={BOUNDARY}"))
+        .header("content-length", body.len())
+        .body(Body::from(body))
+        .unwrap();
+    send(&f.app, req).await
+}
+
+#[tokio::test]
+async fn gzip_upload_is_unpacked_and_stored_plain() {
+    let f = fixture().await;
+    let plain = gpx("Gepackt", 30, true);
+    let (s, v) = upload(&f, "16726696527.gpx.gz", &gzip(&plain)).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    assert_eq!(v["data"]["format"], "gpx");
+    assert_eq!(v["data"]["original_filename"], "16726696527.gpx.gz");
+    assert_eq!(v["data"]["size_bytes"], plain.len());
+    assert_eq!(v["data"]["sessions"][0]["title"], "Gepackt");
+    let (s, v) =
+        confirm(&f, &job_id(&v), json!({ "state_token": token(&v), "sessions": [{ "session_index": 0, "action": "import" }] })).await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{v}");
+
+    // Original und Prüfsumme sind die der entpackten Datei: dieselbe Datei entpackt ist bytegleich.
+    let (sha, rel): (String, String) =
+        sqlx::query_as("SELECT sha256, relative_path FROM original_files").fetch_one(&f.db.reader).await.unwrap();
+    assert_eq!(sha, import_job::sha256_hex(&plain));
+    assert_eq!(std::fs::read(archive(&f).join(rel)).unwrap(), plain);
+    let (s, v) = upload(&f, "Gepackt.gpx", &plain).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    assert_eq!(v["data"]["sessions"][0]["state"], "locked_existing");
+    f.db.close().await;
+}
+
+#[tokio::test]
+async fn gzip_limits_and_damage() {
+    let f = fixture_with("[import]\nmax_file_size_mb = 1\n").await;
+    // Klein gepackt, entpackt über der Grenze
+    let bomb = gzip(&vec![b' '; 2 * 1024 * 1024]);
+    assert!(bomb.len() < 64 * 1024);
+    let (s, v) = upload(&f, "bombe.fit.gz", &bomb).await;
+    assert_eq!((s, code(&v)), (StatusCode::PAYLOAD_TOO_LARGE, "file_too_large"));
+    // Abgeschnittenes gzip
+    let packed = gzip(&gpx("Kaputt", 30, true));
+    let (s, v) = upload(&f, "kaputt.gpx.gz", &packed[..packed.len() / 2]).await;
+    assert_eq!((s, code(&v)), (StatusCode::BAD_REQUEST, "invalid_file"));
+    // gzip mit anderem Inhalt (TCX)
+    let (s, v) = upload(&f, "a.tcx.gz", &gzip(b"<?xml version=\"1.0\"?><TrainingCenterDatabase/>")).await;
+    assert_eq!((s, code(&v)), (StatusCode::UNSUPPORTED_MEDIA_TYPE, "unsupported_format"));
+    assert_eq!(staging_entries(&f), 0);
+    assert_eq!(count(&f.db, "SELECT count(*) FROM import_jobs").await, 0);
+    f.db.close().await;
+}
+
+#[tokio::test]
+async fn strava_type_title_and_description() {
+    let f = fixture().await;
+    // Datei mit allgemeinem Typ: der Strava-Typ bestimmt die Sportart.
+    let fields = [("source_sport", "strava:Nordic Ski"), ("title", "  Langlauf am See "), ("description", "Erste Zeile\r\nZweite Zeile")];
+    let (s, v) = upload_with(&f, "1.gpx.gz", &gzip(&gpx_typed("Datei-Titel", "generic")), &fields).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    let session = &v["data"]["sessions"][0];
+    assert_eq!(session["source_sport"], "strava:nordic_ski");
+    assert_eq!((session["sport_class"].as_str(), session["sub_sport"].as_str()), (Some("skiing"), Some("nordic")));
+    assert_eq!(session["title"], "Langlauf am See");
+    let (s, v) =
+        confirm(&f, &job_id(&v), json!({ "state_token": token(&v), "sessions": [{ "session_index": 0, "action": "import" }] })).await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{v}");
+    let id = v["data"]["imported_activity_ids"][0].as_str().unwrap().to_string();
+    let row: (String, Option<String>, String, String) =
+        sqlx::query_as("SELECT title, description, sport_class, source_sport FROM activities WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&f.db.reader)
+            .await
+            .unwrap();
+    assert_eq!(row, ("Langlauf am See".into(), Some("Erste Zeile\nZweite Zeile".into()), "skiing".into(), "strava:nordic_ski".into()));
+
+    // In Strava auf Laufen umgestellt, Datei sagt Radfahren: Strava gilt.
+    let (_, v) = upload_with(&f, "2.gpx", &gpx_typed("Zwei", "cycling"), &[("source_sport", "strava:Run")]).await;
+    let session = &v["data"]["sessions"][0];
+    assert_eq!((session["source_sport"].as_str(), session["sport_class"].as_str()), (Some("strava:run"), Some("running")));
+    assert_eq!(session["title"], "Zwei");
+
+    // Gleiche Klasse: die Datei bleibt führend, ihr Untertyp bleibt.
+    let (_, v) = upload_with(&f, "3.gpx", &gpx_typed("Drei", "road"), &[("source_sport", "strava:Ride")]).await;
+    let session = &v["data"]["sessions"][0];
+    assert_eq!(session["source_sport"], "road");
+    assert_eq!((session["sport_class"].as_str(), session["sub_sport"].as_str()), (Some("cycling"), Some("road")));
+
+    // Unbekannter Strava-Typ ändert eine bekannte Sportart nicht.
+    let (_, v) = upload_with(&f, "4.gpx", &gpx_typed("Vier", "running"), &[("source_sport", "strava:Kayaking")]).await;
+    assert_eq!(v["data"]["sessions"][0]["source_sport"], "running");
+    f.db.close().await;
+}
+
+#[tokio::test]
+async fn upload_field_validation() {
+    let f = fixture().await;
+    let file = gpx("A", 10, true);
+    let long_title = "x".repeat(256);
+    let cases: [(&[(&str, &str)], &str); 5] = [
+        (&[("source_sport", "garmin:road_biking")], "validation_failed"),
+        (&[("source_sport", "strava: ")], "validation_failed"),
+        (&[("title", &long_title)], "validation_failed"),
+        (&[("title", "a"), ("title", "b")], "validation_failed"),
+        (&[("unbekannt", "x")], "validation_failed"),
+    ];
+    for (fields, expected) in cases {
+        let (s, v) = upload_with(&f, "a.gpx", &file, fields).await;
+        assert_eq!((s, code(&v)), (StatusCode::BAD_REQUEST, expected), "{fields:?}");
+    }
+    // Leere Textteile gelten als nicht angegeben.
+    let (s, v) = upload_with(&f, "a.gpx", &file, &[("title", " "), ("description", "")]).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    assert_eq!(v["data"]["sessions"][0]["title"], "A");
+    assert_eq!(staging_entries(&f), 1);
+    f.db.close().await;
+}

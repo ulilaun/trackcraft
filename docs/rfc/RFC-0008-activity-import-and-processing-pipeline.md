@@ -22,7 +22,10 @@ Status: Neufassung, Piggy 011 (Entwurf zur Freigabe). Führt die bisher in RFC-0
 | Fahrzeugabschnitt | Abschnitt 5.1 | Session ist gesperrt, andere Sessions derselben Datei bleiben importierbar |
 | Upload-Timeout | 1 Stunde | Upload wird abgebrochen |
 | GPX ohne Zeitangaben | Abschnitt 3 | Datei wird abgewiesen (`gpx_without_time`) |
+| Einzeln gepackte Datei (gzip) | wie Dateigröße | `.fit.gz`/`.gpx.gz` werden im Staging entpackt (Issue #98); die Grenze gilt für den entpackten Inhalt (Schutz gegen gzip-Bomben, `file_too_large`), beschädigtes gzip ist `invalid_file` |
 | ZIP und andere Formate | – | Datei wird abgewiesen (`unsupported_format`), Archive werden nicht entpackt |
+
+Erkannt wird gzip am Inhalt (`1f 8b`), nicht an der Endung. Als Original gilt die **entpackte** Datei: Hash, Größe, Ablage und Duplikaterkennung sind dieselben wie bei einem entpackten Upload, gepackt und entpackt hochgeladen ist dieselbe Datei.
 
 Unter Docker müssen Reverse Proxy und Nginx im Frontend-Container mindestens diese Grenzen zulassen (Body-Größe und Timeout), sonst scheitert der Upload vor dem Backend. Unter Windows nimmt das Backend den Upload direkt an und wendet dieselben Grenzen selbst an. Abgewiesene Uploads werden nicht aufbewahrt. Es bleiben nur die Fehlermeldung und ein Logeintrag, es gibt keinen `rejected`-Ordner.
 
@@ -227,6 +230,15 @@ Für die Erstbefüllung und größere Nachträge kann der Importdialog mehrere D
 | Audit-Eintrag (C11, RFC-0011) | ein Jahr |
 
 Aufgeräumt wird beim Start und danach stündlich. Die importierten Aktivitäten und Originale sind davon nicht betroffen. Beim Start bleiben im Staging nur die Ordner offener Vorgänge, alles andere wird entfernt.
+
+## 8.3 Angaben aus dem Strava-Export (Issue #98)
+
+Der Strava-Massenexport enthält je Aktivität eine gepackte Datei und `activities.csv` mit Strava-Typ, Name und Beschreibung (Anleitung `docs/anleitungen/strava.md`). Die Oberfläche liest die CSV und gibt beim Upload je Datei optional mit (RFC-0003): `source_sport` als `strava:<Typ>`, normalisiert wie GPX-Typen (`Nordic Ski` wird `strava:nordic_ski`), `title` und `description`. Sie gelten nur für Dateien mit genau einer Session und stehen am Vorgang (`import_jobs`, Migration 26).
+
+- **Strava-Typ nur wenn nötig** (Uli 03.12.2026): Er ersetzt den `source_sport` der Datei, wenn die Datei keine Sportklasse ergibt (`unknown`, etwa FIT `generic`) oder der Strava-Typ eine andere Klasse ergibt (in Strava nachträglich geändert). Bei gleicher Klasse bleibt die Datei führend und damit ihr genauerer Untertyp (`cycling-road` bleibt Rennrad bei Strava `Ride`). Ein Strava-Typ ohne Zuordnung ändert nur eine Datei ohne Klasse. Der Garmin-Typ (Abschnitt 10) ersetzt dagegen immer.
+- Die Zuordnung bringt Vorgaben für die üblichen Strava-Typen mit (`strava:ride`, `strava:run`, `strava:nordic_ski`, `strava:workout` …), änderbar unter Einstellungen → Sportarten.
+- **Titel** ersetzt den Titel aus der Datei (GPX) und den Ersatztitel; ein im Importdialog geänderter Titel gilt weiter vorrangig. **Beschreibung** wird beim Anlegen gesetzt, beim Ersetzen nur, wenn die Beschreibung der alten Aktivität nicht übernommen wird.
+- Ausrüstung (`Activity Gear`) folgt mit E1.
 
 ## 9. Offene Punkte
 

@@ -720,7 +720,7 @@ async fn sub_sport_rename_and_delete_is_blocked_while_used() {
     let (s, v) = delete(&f, "/api/v1/sub-sports/cycling/mtb").await;
     assert_eq!((s, code(&v)), (StatusCode::CONFLICT, "sub_sport_in_use"), "{v}");
     assert_eq!(v["error"]["details"]["activity_count"], 1);
-    assert_eq!(v["error"]["details"]["mapping_count"], 3); // cycling-mountain, mountain_biking, mountain
+    assert_eq!(v["error"]["details"]["mapping_count"], 4); // cycling-mountain, mountain_biking, mountain, strava:mountain_bike_ride
 
     // Umbenennen ändert nur den Namen; Aktivität und Zuordnungen behalten den Schlüssel.
     let (s, v) = with_body(&f, Method::PATCH, "/api/v1/sub-sports/cycling/mtb", json!({ "name": "gravel" })).await;

@@ -43,6 +43,35 @@ pub fn upload_path(cfg: &Validated, id: &str) -> PathBuf {
     staging_dir(cfg, id).join(UPLOAD_FILE)
 }
 
+/// Größe und SHA-256 einer entpackten Staging-Datei.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unpacked {
+    pub size: u64,
+    pub sha256: String,
+}
+
+/// Ersetzt eine gzip-gepackte Staging-Datei durch ihren Inhalt (Issue #98); `None`, wenn sie nicht gepackt ist.
+/// Als Original gilt die entpackte Datei, damit Prüfsumme und Duplikaterkennung wie bei entpackten Uploads arbeiten.
+/// Blockierend, im Blocking-Pool aufrufen.
+pub fn unpack_staged(cfg: &Validated, id: &str, max: u64) -> anyhow::Result<Result<Option<Unpacked>, import::GunzipError>> {
+    use std::io::Read;
+    let path = upload_path(cfg, id);
+    let mut head = [0u8; 2];
+    let mut file = std::fs::File::open(&path).with_context(|| format!("Staging-Datei {} fehlt", path.display()))?;
+    if file.read(&mut head)? < 2 || !import::is_gzip(&head) {
+        return Ok(Ok(None));
+    }
+    let file = std::fs::File::open(&path)?;
+    let bytes = match import::gunzip(std::io::BufReader::new(file), max) {
+        Ok(b) => b,
+        Err(e) => return Ok(Err(e)),
+    };
+    let tmp = staging_dir(cfg, id).join("upload.entpackt");
+    std::fs::write(&tmp, &bytes)?;
+    std::fs::rename(&tmp, &path)?;
+    Ok(Ok(Some(Unpacked { size: bytes.len() as u64, sha256: sha256_hex(&bytes) })))
+}
+
 fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
@@ -125,12 +154,40 @@ fn summarize(p: &Prepared, cfg: &Validated) -> SessionSummary {
     }
 }
 
-/// Parsen und Aufbereiten (rechenintensiv, im Blocking-Pool aufrufen). `source_override` ersetzt den
-/// `source_sport` einer Datei mit genau einer Session (Garmin-Typ beim Abruf).
-fn analyse(bytes: &[u8], cfg: &Validated, mapping: &SportMapping, source_override: Option<&str>) -> Result<Analysed, ImportError> {
+/// Präfix der Strava-Typen aus `activities.csv`, etwa `strava:nordic_ski` (Issue #98).
+pub const STRAVA_PREFIX: &str = "strava:";
+
+/// Angaben, die neben der Datei kommen: Garmin-Typ beim Abruf, Strava-Typ, Titel und Beschreibung aus dem
+/// Strava-Export. Sie gelten nur für Dateien mit genau einer Session.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Overrides {
+    pub source_sport: Option<String>,
+    pub title: Option<String>,
+    pub description: Option<String>,
+}
+
+/// Ein Strava-Typ ersetzt die Sportart der Datei nur, wenn nötig: die Datei ergibt keine Sportklasse, oder der
+/// Strava-Typ eine andere (in Strava nachträglich geändert). Sonst bleibt der genauere Untertyp der Datei.
+fn strava_wins(mapping: &SportMapping, file_source: Option<&str>, strava: &str) -> bool {
+    let file = mapping.resolve(file_source).sport_class;
+    let strava = mapping.resolve(Some(strava)).sport_class;
+    file == "unknown" || (strava != "unknown" && strava != file)
+}
+
+/// Parsen und Aufbereiten (rechenintensiv, im Blocking-Pool aufrufen). Bei genau einer Session ersetzt
+/// `overrides.source_sport` den `source_sport` der Datei (Garmin-Typ immer, Strava-Typ nach [`strava_wins`]) und
+/// `overrides.title` den Titel.
+fn analyse(bytes: &[u8], cfg: &Validated, mapping: &SportMapping, overrides: &Overrides) -> Result<Analysed, ImportError> {
     let mut parsed = import::parse(bytes)?;
-    if let (Some(o), [only]) = (source_override, parsed.sessions.as_mut_slice()) {
-        only.source_sport = Some(o.to_string());
+    if let [only] = parsed.sessions.as_mut_slice() {
+        if let Some(o) = &overrides.source_sport
+            && (!o.starts_with(STRAVA_PREFIX) || strava_wins(mapping, only.source_sport.as_deref(), o))
+        {
+            only.source_sport = Some(o.clone());
+        }
+        if let Some(t) = &overrides.title {
+            only.title = Some(t.clone());
+        }
     }
     let prepared = parsed.sessions.iter().map(|s| process::prepare(s, &cfg.raw, mapping, cfg.timezone)).collect();
     Ok(Analysed { format: parsed.format, prepared, checksum_ignored: parsed.checksum_ignored })
@@ -143,18 +200,13 @@ struct Analysed {
     checksum_ignored: bool,
 }
 
-async fn analyse_file(
-    cfg: &Arc<Validated>,
-    db: &Db,
-    id: &str,
-    source_override: Option<String>,
-) -> anyhow::Result<Result<Analysed, ImportError>> {
+async fn analyse_file(cfg: &Arc<Validated>, db: &Db, id: &str, overrides: Overrides) -> anyhow::Result<Result<Analysed, ImportError>> {
     let path = upload_path(cfg, id);
     let bytes = tokio::fs::read(&path).await.with_context(|| format!("Staging-Datei {} fehlt", path.display()))?;
     // Sportart-Zuordnung aus der Datenbank
     let mapping = sports::load(db).await?;
     let c = cfg.clone();
-    Ok(tokio::task::spawn_blocking(move || analyse(&bytes, &c, &mapping, source_override.as_deref())).await?)
+    Ok(tokio::task::spawn_blocking(move || analyse(&bytes, &c, &mapping, &overrides)).await?)
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -175,11 +227,12 @@ struct JobRow {
     sessions_json: String,
     sessions: Vec<SessionSummary>,
     imported_ids: Vec<String>,
-    source_override: Option<String>,
+    overrides: Overrides,
 }
 
 const JOB_COLUMNS: &str = "id, original_filename, format, size_bytes, sha256, status, error_code, error_message, \
-                           created_at_ms, finished_at_ms, sessions_json, imported_activity_ids, source_sport_override";
+                           created_at_ms, finished_at_ms, sessions_json, imported_activity_ids, source_sport_override, \
+                           title_override, description_override";
 
 fn job_from_row(r: &SqliteRow) -> anyhow::Result<JobRow> {
     let sessions_json: Option<String> = r.get("sessions_json");
@@ -199,7 +252,11 @@ fn job_from_row(r: &SqliteRow) -> anyhow::Result<JobRow> {
         sessions: serde_json::from_str(&sessions_json).context("sessions_json unlesbar")?,
         sessions_json,
         imported_ids: imported.map(|s| serde_json::from_str(&s)).transpose()?.unwrap_or_default(),
-        source_override: r.get("source_sport_override"),
+        overrides: Overrides {
+            source_sport: r.get("source_sport_override"),
+            title: r.get("title_override"),
+            description: r.get("description_override"),
+        },
     })
 }
 
@@ -445,10 +502,10 @@ impl<E: Into<anyhow::Error>> From<E> for CreateError {
 
 /// Legt den Vorgang zu einer fertig empfangenen Staging-Datei an. Bei Abweisung bleibt nichts liegen.
 pub async fn create(cfg: &Arc<Validated>, db: &Db, id: &str, filename: &str, size: i64, sha: &str) -> Result<Value, CreateError> {
-    create_with(cfg, db, id, filename, size, sha, None).await
+    create_with(cfg, db, id, filename, size, sha, &Overrides::default()).await
 }
 
-/// Wie [`create`], mit Ersatz für den `source_sport` (Garmin-Abruf).
+/// Wie [`create`], mit Angaben neben der Datei (Garmin-Abruf, Strava-Export).
 pub async fn create_with(
     cfg: &Arc<Validated>,
     db: &Db,
@@ -456,9 +513,9 @@ pub async fn create_with(
     filename: &str,
     size: i64,
     sha: &str,
-    source_override: Option<&str>,
+    overrides: &Overrides,
 ) -> Result<Value, CreateError> {
-    let analysed = analyse_file(cfg, db, id, source_override.map(str::to_string)).await;
+    let analysed = analyse_file(cfg, db, id, overrides.clone()).await;
     let Analysed { format, prepared, checksum_ignored } = match analysed {
         Ok(Ok(v)) => v,
         Ok(Err(rejected)) => {
@@ -474,7 +531,8 @@ pub async fn create_with(
     let sessions: Vec<SessionSummary> = prepared.iter().map(|p| summarize(p, cfg)).collect();
     let insert = sqlx::query(
         "INSERT INTO import_jobs (id, original_filename, format, size_bytes, sha256, status, created_at_ms, sessions_json, \
-         source_sport_override) VALUES (?, ?, ?, ?, ?, 'awaiting_decision', ?, ?, ?)",
+         source_sport_override, title_override, description_override) \
+         VALUES (?, ?, ?, ?, ?, 'awaiting_decision', ?, ?, ?, ?, ?)",
     )
     .bind(id)
     .bind(filename)
@@ -483,7 +541,9 @@ pub async fn create_with(
     .bind(sha)
     .bind(now_ms())
     .bind(serde_json::to_string(&sessions)?)
-    .bind(source_override)
+    .bind(&overrides.source_sport)
+    .bind(&overrides.title)
+    .bind(&overrides.description)
     .execute(&db.writer)
     .await;
     if let Err(e) = insert {
@@ -751,9 +811,8 @@ pub async fn confirm(cfg: &Arc<Validated>, db: &Db, id: &str, decision: &ImportD
     let (prepared, checksum_ignored) = if plans.is_empty() {
         (vec![], false)
     } else {
-        let Analysed { prepared, checksum_ignored, .. } = analyse_file(cfg, db, &job.id, job.source_override.clone())
-            .await?
-            .map_err(|e| anyhow!("Staging-Datei nicht mehr lesbar: {e}"))?;
+        let Analysed { prepared, checksum_ignored, .. } =
+            analyse_file(cfg, db, &job.id, job.overrides.clone()).await?.map_err(|e| anyhow!("Staging-Datei nicht mehr lesbar: {e}"))?;
         let fresh: Vec<SessionSummary> = prepared.iter().map(|p| summarize(p, cfg)).collect();
         let fresh_json = serde_json::to_string(&fresh)?;
         if fresh_json != job.sessions_json {
@@ -942,6 +1001,8 @@ async fn write_activities(
         let hr_src = hr.map(|(_, o)| if o == ValueOrigin::File { "file" } else { "points" });
         let ascent = p.ascent_file_m.filter(|a| *a > 0.0);
         let has_position = p.sections.iter().flatten().any(|pt| pt.pos.is_some());
+        // Beschreibung aus dem Upload (Strava-Export), wie der Titel nur bei genau einer Session.
+        let own_description = if prepared.len() == 1 { job.overrides.description.clone() } else { None };
         let own_title = || {
             plan.title
                 .clone()
@@ -953,17 +1014,18 @@ async fn write_activities(
             PlanAction::Import => {
                 let id = new_id();
                 sqlx::query(
-                    "INSERT INTO activities (id, user_id, original_file_id, session_index, title, sport_class, source_sport, sub_sport, \
-                     start_time_ms, start_time_origin, total_time_ms, total_time_origin, distance_m, distance_origin, \
+                    "INSERT INTO activities (id, user_id, original_file_id, session_index, title, description, sport_class, source_sport, \
+                     sub_sport, start_time_ms, start_time_origin, total_time_ms, total_time_origin, distance_m, distance_origin, \
                      elevation_gain_file_m, filtered_outliers_count, max_speed_threshold_kmh, created_at_ms, updated_at_ms, \
                      avg_heart_rate_bpm, heart_rate_origin, has_position) \
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 )
                 .bind(&id)
                 .bind(&user_id)
                 .bind(&file_id)
                 .bind(p.session_index as i64)
                 .bind(own_title())
+                .bind(&own_description)
                 .bind(p.sport_class)
                 .bind(&p.source_sport)
                 .bind(&p.sub_sport)
@@ -998,7 +1060,7 @@ async fn write_activities(
                 let old_title: String = old.get("title");
                 let old_file: String = old.get("original_file_id");
                 let title = if carry.title { old_title } else { own_title() };
-                let description: Option<String> = if carry.description { old.get("description") } else { None };
+                let description: Option<String> = if carry.description { old.get("description") } else { own_description.clone() };
                 let location: Option<String> = if carry.location { old.get("location") } else { None };
                 let sport_class: String = if carry.sport_class { old.get("sport_class") } else { p.sport_class.to_string() };
                 let mut sub_sport: Option<String> = if carry.sub_sport { old.get("sub_sport") } else { p.sub_sport.clone() };

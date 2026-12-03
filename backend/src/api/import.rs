@@ -16,16 +16,63 @@ use tokio::io::AsyncWriteExt;
 use super::AppState;
 use super::error::ApiError;
 use crate::db::new_id;
-use crate::import::ImportError;
-use crate::import_job::{self, CancelError, ConfirmError, CreateError, ImportDecision};
+use crate::import::gpx::normalize_type;
+use crate::import::{GunzipError, ImportError};
+use crate::import_job::{self, CancelError, ConfirmError, CreateError, ImportDecision, Overrides, STRAVA_PREFIX};
 
-/// Spielraum für Multipart-Rahmen und Kopfzeilen über der Dateigröße.
-const MULTIPART_OVERHEAD: u64 = 64 * 1024;
+/// Spielraum für Multipart-Rahmen, Kopfzeilen und Textteile über der Dateigröße.
+const MULTIPART_OVERHEAD: u64 = 256 * 1024;
+
+/// Höchstlängen der Textfelder neben der Datei (Zeichen).
+const TITLE_MAX_CHARS: usize = 255;
+const DESCRIPTION_MAX_CHARS: usize = 10_000;
+/// Obergrenze je Textfeld beim Lesen (Byte), weit über den Zeichengrenzen.
+const TEXT_FIELD_MAX_BYTES: usize = 64 * 1024;
 
 struct Received {
     filename: String,
     size: u64,
     sha256: String,
+    overrides: Overrides,
+}
+
+fn bad_multipart() -> ApiError {
+    ApiError::validation("file", "invalid_multipart", "Expected multipart/form-data with one part 'file'")
+}
+
+async fn read_text(field: &mut axum::extract::multipart::Field<'_>, name: &str) -> Result<String, ApiError> {
+    let mut buf = Vec::new();
+    while let Some(chunk) = field.chunk().await.map_err(|_| bad_multipart())? {
+        buf.extend_from_slice(&chunk);
+        if buf.len() > TEXT_FIELD_MAX_BYTES {
+            return Err(ApiError::validation(name, "too_long", "Field is too long"));
+        }
+    }
+    String::from_utf8(buf).map_err(|_| ApiError::validation(name, "invalid_value", "Field must be UTF-8 text"))
+}
+
+/// `strava:<Typ>` mit dem Typ aus `activities.csv`, normalisiert wie GPX-Typen: `strava:Nordic Ski` wird
+/// `strava:nordic_ski`. Andere Quellen sind über den Upload nicht erlaubt.
+fn check_source_sport(raw: &str) -> Result<String, ApiError> {
+    let invalid = || ApiError::validation("source_sport", "invalid_value", "source_sport must be 'strava:' followed by a type");
+    let rest = raw.trim().strip_prefix(STRAVA_PREFIX).ok_or_else(invalid)?;
+    let key = normalize_type(rest).ok_or_else(invalid)?;
+    let out = format!("{STRAVA_PREFIX}{key}");
+    if out.chars().count() > 64 {
+        return Err(ApiError::validation("source_sport", "too_long", "source_sport must have at most 64 characters"));
+    }
+    Ok(out)
+}
+
+/// Text ohne Steuerzeichen (Zeilenumbrüche nur, wenn `multiline`), außen ohne Leerraum; leer heißt keine Angabe.
+fn clean_text(raw: &str, name: &str, max: usize, multiline: bool) -> Result<Option<String>, ApiError> {
+    let text = raw.replace("\r\n", "\n");
+    let clean: String = text.chars().filter(|c| !c.is_control() || (multiline && *c == '\n')).collect();
+    let clean = clean.trim();
+    if clean.chars().count() > max {
+        return Err(ApiError::validation(name, "too_long", "Field is too long"));
+    }
+    Ok((!clean.is_empty()).then(|| clean.to_string()))
 }
 
 /// Nur der letzte Pfadteil, ohne Steuerzeichen, höchstens 255 Zeichen; dient nur der Anzeige (RFC-0011).
@@ -36,12 +83,34 @@ fn display_name(raw: Option<&str>) -> String {
     if clean.is_empty() { "upload".into() } else { clean.to_string() }
 }
 
+/// Liest den Teil `file` und die optionalen Textteile `source_sport`, `title` und `description` (Strava-Export,
+/// Issue #98), jeden höchstens einmal und in beliebiger Reihenfolge.
 async fn receive(mp: &mut Multipart, target: &std::path::Path, max: u64) -> Result<Received, ApiError> {
-    let bad = || ApiError::validation("file", "invalid_multipart", "Expected multipart/form-data with one part 'file'");
-    let mut received: Option<Received> = None;
+    let bad = bad_multipart;
+    let mut received: Option<(String, u64, String)> = None;
+    let mut overrides = Overrides::default();
+    let mut seen: Vec<String> = vec![];
     while let Some(mut field) = mp.next_field().await.map_err(|_| bad())? {
-        if field.name() != Some("file") || received.is_some() {
+        let name = field.name().unwrap_or("").to_string();
+        if seen.contains(&name) {
             return Err(bad());
+        }
+        seen.push(name.clone());
+        match name.as_str() {
+            "file" => {}
+            "source_sport" => {
+                overrides.source_sport = Some(check_source_sport(&read_text(&mut field, &name).await?)?);
+                continue;
+            }
+            "title" => {
+                overrides.title = clean_text(&read_text(&mut field, &name).await?, &name, TITLE_MAX_CHARS, false)?;
+                continue;
+            }
+            "description" => {
+                overrides.description = clean_text(&read_text(&mut field, &name).await?, &name, DESCRIPTION_MAX_CHARS, true)?;
+                continue;
+            }
+            _ => return Err(bad()),
         }
         let filename = display_name(field.file_name());
         let mut file = tokio::fs::File::create(target).await.map_err(anyhow::Error::from)?;
@@ -58,9 +127,10 @@ async fn receive(mp: &mut Multipart, target: &std::path::Path, max: u64) -> Resu
         file.flush().await.map_err(anyhow::Error::from)?;
         file.sync_all().await.map_err(anyhow::Error::from)?;
         let sha256 = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
-        received = Some(Received { filename, size, sha256 });
+        received = Some((filename, size, sha256));
     }
-    received.ok_or_else(|| ApiError::validation("file", "required", "File part 'file' is missing"))
+    let (filename, size, sha256) = received.ok_or_else(|| ApiError::validation("file", "required", "File part 'file' is missing"))?;
+    Ok(Received { filename, size, sha256, overrides })
 }
 
 pub async fn upload(State(state): State<AppState>, headers: HeaderMap, multipart: Result<Multipart, MultipartRejection>) -> Response {
@@ -80,7 +150,7 @@ pub async fn upload(State(state): State<AppState>, headers: HeaderMap, multipart
         return ApiError::from(anyhow::Error::from(e)).into_response();
     }
     let timeout = Duration::from_secs(limits.upload_timeout_minutes * 60);
-    let received = match tokio::time::timeout(timeout, receive(&mut mp, &import_job::upload_path(&state.cfg, &id), max)).await {
+    let mut received = match tokio::time::timeout(timeout, receive(&mut mp, &import_job::upload_path(&state.cfg, &id), max)).await {
         Ok(Ok(r)) => r,
         Ok(Err(e)) => {
             import_job::remove_staging(&state.cfg, &id);
@@ -94,7 +164,45 @@ pub async fn upload(State(state): State<AppState>, headers: HeaderMap, multipart
         }
     };
 
-    match import_job::create(&state.cfg, &state.db, &id, &received.filename, received.size as i64, &received.sha256).await {
+    // Einzeln gepackte Dateien (`.fit.gz`, `.gpx.gz`) entpacken; die Grenze gilt für den Inhalt.
+    let (cfg, job_id) = (state.cfg.clone(), id.clone());
+    let unpacked = tokio::task::spawn_blocking(move || import_job::unpack_staged(&cfg, &job_id, max)).await;
+    match unpacked {
+        Ok(Ok(Ok(Some(u)))) => {
+            received.size = u.size;
+            received.sha256 = u.sha256;
+        }
+        Ok(Ok(Ok(None))) => {}
+        Ok(Ok(Err(e))) => {
+            import_job::remove_staging(&state.cfg, &id);
+            tracing::warn!(file = received.filename, reason = %e, "Gepackter Upload abgewiesen");
+            return match e {
+                GunzipError::TooLarge(_) => ApiError::FILE_TOO_LARGE,
+                GunzipError::Invalid(_) => ApiError::INVALID_FILE,
+            }
+            .into_response();
+        }
+        Ok(Err(e)) => {
+            import_job::remove_staging(&state.cfg, &id);
+            return ApiError::from(e).into_response();
+        }
+        Err(e) => {
+            import_job::remove_staging(&state.cfg, &id);
+            return ApiError::from(anyhow::Error::from(e)).into_response();
+        }
+    }
+
+    match import_job::create_with(
+        &state.cfg,
+        &state.db,
+        &id,
+        &received.filename,
+        received.size as i64,
+        &received.sha256,
+        &received.overrides,
+    )
+    .await
+    {
         Ok(job) => (StatusCode::CREATED, Json(json!({ "data": job }))).into_response(),
         Err(CreateError::Rejected(e)) => match e {
             ImportError::UnsupportedFormat => ApiError::UNSUPPORTED_FORMAT,

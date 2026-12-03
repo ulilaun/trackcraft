@@ -98,6 +98,31 @@ pub struct ParsedFile {
     pub checksum_ignored: bool,
 }
 
+/// Einzeln gepackte Datei (gzip, etwa `.fit.gz` aus dem Strava-Export).
+pub fn is_gzip(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0x1f, 0x8b])
+}
+
+/// Fehler beim Entpacken einer gzip-Datei.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum GunzipError {
+    #[error("entpackt größer als {0} Byte")]
+    TooLarge(u64),
+    #[error("gzip beschädigt: {0}")]
+    Invalid(String),
+}
+
+/// Entpackt gzip (auch mehrere Glieder) und bricht ab, sobald mehr als `max` Byte entstehen (Schutz gegen gzip-Bomben).
+pub fn gunzip(reader: impl std::io::Read, max: u64) -> Result<Vec<u8>, GunzipError> {
+    use std::io::Read;
+    let mut out = Vec::new();
+    flate2::read::MultiGzDecoder::new(reader).take(max + 1).read_to_end(&mut out).map_err(|e| GunzipError::Invalid(e.to_string()))?;
+    if out.len() as u64 > max {
+        return Err(GunzipError::TooLarge(max));
+    }
+    Ok(out)
+}
+
 /// Erkennt das Format am Inhalt, nicht am Dateinamen.
 pub fn detect(bytes: &[u8]) -> Result<Format, ImportError> {
     if bytes.len() >= 12 && (bytes[0] == 12 || bytes[0] == 14) && &bytes[8..12] == b".FIT" {
