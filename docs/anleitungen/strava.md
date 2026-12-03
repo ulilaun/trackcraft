@@ -11,10 +11,11 @@ du in TrackCraft. Eine Verbindung zu Strava richtet TrackCraft nicht ein, es gib
 | Aus Strava | In TrackCraft |
 | :--- | :--- |
 | Aktivitäten mit Aufzeichnung (FIT, GPX) | ja, mit Strecke, Zeiten, Höhe, Herzfrequenz, Leistung und Trittfrequenz, soweit die Datei sie enthält |
-| Aktivitäten als TCX | nein, TCX liest TrackCraft nicht. Ausweg: die Aktivität in Strava einzeln als GPX exportieren (siehe unten) |
+| Aktivitäten als TCX | nein, TCX liest TrackCraft nicht; der Import überspringt sie. Ausweg: die Aktivität in Strava einzeln als GPX exportieren (siehe unten) |
 | Manuell eingetragene Aktivitäten ohne Aufzeichnung | nein, TrackCraft braucht zu jeder Aktivität eine Datei |
-| Titel | bei GPX ja; FIT-Dateien haben kein Titelfeld, TrackCraft vergibt dann einen eigenen Titel wie `Rennrad 02.07.2023 10:02` |
-| Beschreibung, Ausrüstung, Fotos, Kudos, Kommentare | nein (die Werte stehen im Export in `activities.csv`, TrackCraft liest sie nicht) |
+| Sportart | ja, aus `activities.csv`, wenn die Datei keine Sportart nennt oder du sie in Strava geändert hast; sonst gilt die genauere Angabe der Datei (etwa Rennrad statt Radfahren) |
+| Titel und Beschreibung | ja, aus `activities.csv` |
+| Ausrüstung, Fotos, Kudos, Kommentare | nein |
 | Strava-Segmente und Bestzeiten | nein. In TrackCraft legst du eigene Segmente an, sie gelten rückwirkend für alle Aktivitäten |
 
 ## 1. Export bei Strava anfordern
@@ -30,47 +31,20 @@ Der Export geht nur auf der Strava-Website, nicht in der App.
 
 ## 2. Was im Export steckt
 
-Nach dem Entpacken des ZIP (unter Windows: Rechtsklick → **Alle extrahieren**) findest du unter anderem:
+Entpacken musst du das ZIP nicht, TrackCraft liest es direkt. Zum Nachsehen (unter Windows: Rechtsklick → **Alle
+extrahieren**) findest du darin unter anderem:
 
 - `activities/`: je Aktivität eine Datei, benannt nach der Strava-ID, z. B. `16726696527.fit.gz`. Die meisten sind
   `.fit.gz`, dazu kommen `.gpx.gz` und `.tcx.gz`. Die Endung `.gz` heißt: einzeln gepackt.
 - `activities.csv`: eine Zeile je Aktivität mit Name, Datum (in UTC), Sportart, Beschreibung, Ausrüstung und Kennzahlen.
   Die Spalte `Filename` nennt die Datei in `activities/`. Zeilen ohne Datei sind manuell eingetragene Aktivitäten.
-- Viele weitere Dateien (Profil, Anmeldungen, Kontakte, Nachrichten, Fotos). Für TrackCraft brauchst du nur den
-  Ordner `activities/`.
+- Viele weitere Dateien (Profil, Anmeldungen, Kontakte, Nachrichten, Fotos). TrackCraft liest nur `activities.csv` und
+  den Ordner `activities/`, alles andere bleibt auf deinem Rechner: Der Browser lädt nur die Aktivitätsdateien hoch.
 
 Der Export enthält persönliche Daten, auch deinen Wohnort in jeder Strecke. Bewahre ihn sicher auf und lösche ihn,
 wenn der Import erledigt ist.
 
-## 3. Dateien entpacken
-
-TrackCraft nimmt keine gepackten Dateien an. Entpacke deshalb alle `.gz`-Dateien in `activities/`.
-
-**Windows** (PowerShell im entpackten Exportordner öffnen, also dort, wo `activities.csv` liegt):
-
-```powershell
-Get-ChildItem .\activities -Filter *.gz | ForEach-Object {
-    $ziel = Join-Path $_.DirectoryName $_.BaseName
-    $ein  = $_.OpenRead()
-    $gz   = New-Object System.IO.Compression.GZipStream($ein, [System.IO.Compression.CompressionMode]::Decompress)
-    $aus  = [System.IO.File]::Create($ziel)
-    $gz.CopyTo($aus)
-    $aus.Close(); $gz.Close(); $ein.Close()
-}
-```
-
-Alternativ entpackt [7-Zip](https://www.7-zip.org/) alle markierten `.gz`-Dateien auf einmal (Rechtsklick → 7-Zip → **Hier entpacken**).
-
-**Linux und macOS** (Terminal im Exportordner):
-
-```sh
-gunzip activities/*.gz
-```
-
-Danach liegen in `activities/` Dateien mit den Endungen `.fit`, `.gpx` und `.tcx`. Für den Import brauchst du die
-`.fit`- und `.gpx`-Dateien.
-
-## 4. Reihenfolge mit Garmin Connect
+## 3. Reihenfolge mit Garmin Connect
 
 Nutzt du auch den Abruf aus Garmin Connect (Einstellungen → Garmin Connect), kommt es auf die Reihenfolge an:
 
@@ -78,33 +52,38 @@ Nutzt du auch den Abruf aus Garmin Connect (Einstellungen → Garmin Connect), k
   verknüpft sie ohne Rückfrage.
 - **Garmin ist schon abgerufen:** Dann sind die meisten Strava-Dateien Duplikate. Der Import fragt bei jedem vermuteten
   Duplikat einzeln nach. Wähle dort **Nicht importieren**, die vorhandene Aktivität bleibt dann unverändert. Bei vielen
-  Aktivitäten lohnt es sich, aus `activities/` nur die Dateien zu importieren, die in Garmin Connect fehlen, etwa die
-  aus Zeiten vor deinem Garmin-Gerät.
+  Aktivitäten lohnt es sich, nur die Dateien zu importieren, die in Garmin Connect fehlen, etwa die aus Zeiten vor
+  deinem Garmin-Gerät: ZIP entpacken und `activities.csv` zusammen mit den gewünschten Dateien aus `activities/`
+  auswählen (siehe unten).
 
-## 5. In TrackCraft importieren
+## 4. In TrackCraft importieren
 
 1. In TrackCraft die Seite **Import** öffnen.
-2. Die `.fit`- und `.gpx`-Dateien aus `activities/` in das Feld ziehen oder über **Dateien auswählen** markieren. Du
-   kannst viele Dateien auf einmal wählen; je Datei sind bis 50 MB erlaubt (Vorgabe), Strava-Dateien sind meist
-   deutlich kleiner.
-3. TrackCraft lädt die Dateien nacheinander hoch. Dateien ohne Konflikt werden sofort gespeichert. Vermutete Duplikate
-   und Dateien ohne Zeitangabe warten auf deine Entscheidung.
-4. Die Seite während des Hochladens offen lassen. Bei mehreren tausend Dateien dauert das eine Weile; du kannst die
-   Dateien auch in Portionen von einigen hundert importieren. Offene Entscheidungen verfallen nach 24 Stunden, die
-   betroffenen Dateien importierst du dann einfach noch einmal.
+2. Das ZIP von Strava unverändert in das Feld ziehen oder über **Dateien auswählen** wählen. TrackCraft erkennt den
+   Export an `activities.csv` und nennt vorab, wie viele Aktivitäten importiert und wie viele übersprungen werden
+   (TCX-Dateien und Aktivitäten ohne Datei).
+3. TrackCraft lädt die Aktivitäten nacheinander hoch, jede einzeln mit Sportart, Titel und Beschreibung aus
+   `activities.csv`. Je Aktivität sind bis 50 MB erlaubt (Vorgabe), Strava-Dateien sind meist deutlich kleiner; das
+   ganze ZIP darf größer sein. Aktivitäten ohne Konflikt werden sofort gespeichert. Vermutete Duplikate und Dateien
+   ohne Zeitangabe warten auf deine Entscheidung.
+4. Die Seite während des Hochladens offen lassen. Bei mehreren tausend Aktivitäten dauert das einige Minuten. Offene
+   Entscheidungen verfallen nach 24 Stunden; importierst du das ZIP danach noch einmal, gelten schon gespeicherte
+   Aktivitäten als „bereits importiert“.
 
-Abgewiesene Dateien stehen mit Grund in der Liste, zum Beispiel `.tcx`-Dateien („Weder FIT noch GPX“) oder beschädigte Dateien.
+**Nur einen Teil importieren:** Das ZIP entpacken und `activities.csv` zusammen mit den gewünschten Dateien aus
+`activities/` auswählen. Die gepackten `.fit.gz`- und `.gpx.gz`-Dateien nimmt TrackCraft direkt an, du musst sie
+nicht entpacken. Ohne `activities.csv` fehlen Sportart, Titel und Beschreibung aus Strava.
 
-## 6. Nacharbeiten
+Abgewiesene Dateien stehen mit Grund in der Liste, zum Beispiel beschädigte Dateien.
 
-- **Sportart:** Strava liefert seine Dateien oft ohne Untertyp. Ein Mountainbike-Ausritt kommt dann als „Radfahren“ an,
-  Aktivitäten mit allgemeinem Sporttyp als „Unbekannt“. Ändern kannst du das auf der Detailseite der Aktivität
-  über **Bearbeiten**.
-  Unter Einstellungen → Sportarten legst du fest, welcher Sporttyp aus der Datei zu welcher Sportklasse gehört; das
-  gilt für alle späteren Importe. Hast du in Strava die Sportart nachträglich geändert, etwa einen Lauf, den das Gerät
-  als Radfahrt aufgezeichnet hat, steht das nicht in der Datei. Die Sportart laut Strava findest du in
-  `activities.csv` (Spalte `Activity Type`).
-- **Titel:** Ändern auf der Detailseite über **Bearbeiten**. Den Strava-Namen findest du in `activities.csv` (Spalte `Activity Name`).
+## 5. Nacharbeiten
+
+- **Sportart:** Die Strava-Typen erscheinen unter Einstellungen → Sportarten als eigene Einträge, etwa `strava:ride`
+  oder `strava:nordic_ski`. Dort legst du fest, zu welcher Sportklasse und welchem Untertyp sie gehören; das gilt für
+  spätere Importe. Einzelne Aktivitäten änderst du auf ihrer Detailseite über **Bearbeiten**. Strava kennt manche
+  Untertypen nicht: Eine Skating-Runde ist in Strava „Nordic Ski“ und kommt als Nordic an, wenn die Datei selbst
+  nichts Genaueres sagt.
+- **Titel und Beschreibung:** Ändern auf der Detailseite über **Bearbeiten**.
 - **TCX-Aktivitäten:** In Strava die Aktivität öffnen, im Menü **…** (Mehr) **GPX exportieren** wählen und die GPX-Datei
   importieren.
 - **Einzelne Aktivitäten** ohne Gesamtexport: im selben Menü **Original exportieren** liefert die hochgeladene Datei,

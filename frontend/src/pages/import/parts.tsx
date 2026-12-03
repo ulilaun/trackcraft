@@ -47,7 +47,7 @@ export function DropZone({ maxMb, onFiles, compact = false }: { maxMb: number; o
         ref={picker}
         type="file"
         multiple
-        accept=".fit,.FIT,.gpx,.GPX"
+        accept=".fit,.FIT,.gpx,.GPX,.gz,.GZ,.zip,.ZIP,.csv,.CSV"
         className="hidden"
         data-testid="file-input"
         onChange={(e) => {

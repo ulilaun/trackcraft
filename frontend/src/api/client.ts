@@ -80,9 +80,14 @@ export function apiDelete(path: string, fetcher: Fetch = fetch): Promise<void> {
 
 /**
  * Datei-Upload als `multipart/form-data` mit Fortschritt (fetch kennt keinen Upload-Fortschritt).
- * `onProgress` erhält 0 bis 1.
+ * `onProgress` erhält 0 bis 1; `fields` sind zusätzliche Textteile (Strava-Export: `source_sport`, `title`, `description`).
  */
-export function apiUpload<T>(path: string, file: File, onProgress: (fraction: number) => void): Promise<T> {
+export function apiUpload<T>(
+  path: string,
+  file: File,
+  onProgress: (fraction: number) => void,
+  fields: Record<string, string> = {},
+): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${API_BASE}${path}`);
@@ -102,6 +107,7 @@ export function apiUpload<T>(path: string, file: File, onProgress: (fraction: nu
       else reject(toApiError(xhr.status, xhr.statusText, json));
     };
     const form = new FormData();
+    for (const [k, v] of Object.entries(fields)) form.append(k, v);
     form.append("file", file, file.name);
     xhr.send(form);
   });
