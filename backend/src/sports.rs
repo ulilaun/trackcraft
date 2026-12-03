@@ -86,6 +86,25 @@ const DEFAULT_MAPPINGS: &[(&str, &str, Option<&str>)] = &[
     ("lap_swimming", "swimming", Some("indoor")),
     ("open_water_swimming", "swimming", None),
     ("strength_training", "studio", Some("strength")),
+    // Strava-Typen aus `activities.csv` des Massenexports (Issue #98), normalisiert wie GPX-Typen. Sie ersetzen die
+    // Sportart der Datei nur, wenn die Datei keine Klasse oder eine andere ergibt (`import_job::strava_wins`).
+    ("strava:ride", "cycling", None),
+    ("strava:gravel_ride", "cycling", None),
+    ("strava:mountain_bike_ride", "cycling", Some("mtb")),
+    ("strava:virtual_ride", "cycling", Some("indoor")),
+    ("strava:e_bike_ride", "ebike", None),
+    ("strava:e_mountain_bike_ride", "ebike", None),
+    ("strava:run", "running", None),
+    ("strava:trail_run", "running", Some("trail")),
+    ("strava:virtual_run", "running", None),
+    ("strava:walk", "running", Some("walking")),
+    ("strava:hike", "running", Some("walking")),
+    ("strava:nordic_ski", "skiing", Some("nordic")),
+    ("strava:alpine_ski", "skiing", None),
+    ("strava:backcountry_ski", "skiing", None),
+    ("strava:swim", "swimming", None),
+    ("strava:workout", "studio", None),
+    ("strava:weight_training", "studio", Some("strength")),
 ];
 
 /// Skating-Zuordnungen, die bis Schema 8 auf `nordic` zeigten. Der Start stellt sie einmalig um,

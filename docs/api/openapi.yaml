@@ -128,7 +128,15 @@ paths:
               type: object
               required: [file]
               properties:
-                file: {type: string, format: binary, description: 'FIT- oder GPX-Datei, höchstens `import_limits.max_file_size_mb`'}
+                file: {type: string, format: binary, description: 'FIT- oder GPX-Datei, auch einzeln gzip-gepackt (`.fit.gz`, `.gpx.gz`); höchstens `import_limits.max_file_size_mb`, bei gzip für den entpackten Inhalt. Als Original gilt die entpackte Datei.'}
+                source_sport:
+                  type: string
+                  maxLength: 64
+                  pattern: '^strava:'
+                  description: 'Strava-Typ aus `activities.csv` des Strava-Exports, z. B. `strava:Nordic Ski`; wird normalisiert (`strava:nordic_ski`). Ersetzt die Sportart der Datei nur, wenn sie keine oder eine andere Sportklasse ergibt (RFC-0008 Abschnitt 8.3). Nur bei Dateien mit einer Session.'
+                  example: 'strava:Nordic Ski'
+                title: {type: string, maxLength: 255, description: 'Titel aus dem Strava-Export; ersetzt Titel aus der Datei und Ersatztitel. Leer heißt keine Angabe.'}
+                description: {type: string, maxLength: 10000, description: 'Beschreibung aus dem Strava-Export, wird beim Speichern gesetzt. Leer heißt keine Angabe.'}
       responses:
         '201': {description: 'Importvorgang angelegt', content: {application/json: {schema: {$ref: '#/components/schemas/ImportJobResponse'}}}}
         '400': {$ref: '#/components/responses/BadRequest'}

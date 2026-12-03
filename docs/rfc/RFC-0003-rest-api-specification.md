@@ -4,7 +4,7 @@ Status: Neufassung, Piggy 011 (Entwurf zur Freigabe). Der exakte Vertrag (Pfade,
 
 ## 1. Grundsätze
 
-- REST unter `/api/v1`, JSON für strukturierte Daten. Binär nur beim Datei-Upload (`multipart/form-data`, ein Datei-Part `file`).
+- REST unter `/api/v1`, JSON für strukturierte Daten. Binär nur beim Datei-Upload (`multipart/form-data`, ein Datei-Part `file`, optional die Textteile `source_sport`, `title` und `description` aus dem Strava-Export, RFC-0008 Abschnitt 8.3).
 - Kein App-Login, keine Session, keine Rollen (ADR-0012). Es gibt daher kein 401. 403 steht nur für die Prüfung von Host und Herkunft (RFC-0011).
 - Export nur nach RFC-0019: `GET /export` (Gesamt-ZIP), `GET /activities/{id}/original`, `GET /activities/{id}/gpx`. Kein Download von Sicherungen. Trackdaten für Karte und Diagramm sind reguläre Leseoperationen.
 - Der Benutzer ist fest. Aktivitäten und Segmente tragen ihn implizit, der Client wählt keinen Benutzer. Das Profil kommt nur aus der TOML und wird über `GET /config` gelesen, es gibt keine Schreib-API dafür.

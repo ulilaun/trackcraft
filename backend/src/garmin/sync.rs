@@ -250,7 +250,8 @@ pub async fn import(cfg: &Arc<Validated>, db: &Db, garmin_id: i64, fit: Vec<u8>,
         return Err(e.into());
     }
     let filename = format!("garmin-{garmin_id}.fit");
-    let view = match import_job::create_with(cfg, db, &id, &filename, size, &sha, type_key).await {
+    let overrides = import_job::Overrides { source_sport: type_key.map(str::to_string), ..Default::default() };
+    let view = match import_job::create_with(cfg, db, &id, &filename, size, &sha, &overrides).await {
         Ok(v) => v,
         Err(CreateError::Rejected(e)) => return Ok(rejected(e.code(), e.to_string())),
         Err(CreateError::Internal(e)) => return Err(e),

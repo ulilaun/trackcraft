@@ -281,7 +281,8 @@ CREATE TABLE data_state (
 
 - `garmin_settings`: genau eine Zeile mit Schlüssel (Geheimnis, nie ausgegeben), `enabled`, `start_date`, `interval_minutes`, `backfill_done` und Laufstatus (letzter Start, letztes Ende, letzter Erfolg, letzter Fehler).
 - `garmin_activities`: Garmin-ID als Primärschlüssel, Start, Garmin-Typ, Status (`imported`, `linked`, `locked`, `rejected`, `failed`), Verweis auf die Aktivität (`ON DELETE SET NULL`), Grund, Versuche.
-- `import_jobs.source_sport_override`: Garmin-Typ, der beim Prüfen und Bestätigen den `source_sport` der Datei ersetzt.
+- `import_jobs.source_sport_override`: Garmin-Typ, der beim Prüfen und Bestätigen den `source_sport` der Datei ersetzt; seit Schemaversion 26 auch der Strava-Typ `strava:<typ>` aus dem Upload, der nur bei Bedarf ersetzt (RFC-0008 Abschnitt 8.3).
+- `import_jobs.title_override`, `import_jobs.description_override` (Schemaversion 26): Titel und Beschreibung aus dem Upload (Strava-Export), nur für Dateien mit genau einer Session.
 
 ## 3. Zuordnung zu den Fachregeln
 
