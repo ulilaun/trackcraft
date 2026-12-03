@@ -250,9 +250,9 @@ describe("Importdialog", () => {
     fireEvent.change(screen.getByTestId("file-input"), { target: { files: [new File([exportZip], "export_1.zip")] } });
     await screen.findByText("Zu den Aktivitäten");
     expect(sent).toEqual([{ name: "a.gpx", fields: { source_sport: "strava:Ride", title: "Morgenrunde", description: "Mit Wind" } }]);
-    expect(screen.getByTestId("strava-summary")).toHaveTextContent("1 Aktivitäten werden importiert");
-    expect(screen.getByTestId("strava-summary")).toHaveTextContent("1 TCX-Dateien");
-    expect(screen.getByTestId("strava-summary")).toHaveTextContent("1 Aktivitäten ohne Datei");
+    expect(screen.getByTestId("strava-summary")).toHaveTextContent(
+      "Zu importieren: 1 · nicht übernommen: TCX-Dateien (liest TrackCraft nicht) 1, Aktivitäten ohne Datei 1",
+    );
     expect(confirmed).toEqual([{ id: "a", body: { state_token: "st_a", sessions: [{ session_index: 0, action: "import" }] } }]);
   });
 });

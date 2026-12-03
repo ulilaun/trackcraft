@@ -161,7 +161,7 @@
   "import.title": "Import",
   "import.drop.title": "FIT- oder GPX-Dateien oder den Strava-Export hierher ziehen",
   "import.drop.hint": "oder mehrere auswählen · bis {max} MB je Datei · auch .gz und das ZIP des Strava-Exports",
-  "import.strava.summary": "Strava-Export erkannt: {files} Aktivitäten werden importiert, Sportart, Titel und Beschreibung kommen aus activities.csv. Nicht übernommen: {tcx} TCX-Dateien (liest TrackCraft nicht) und {manual} Aktivitäten ohne Datei.",
+  "import.strava.summary": "Strava-Export erkannt. Sportart, Titel und Beschreibung kommen aus activities.csv. Zu importieren: {files} · nicht übernommen: TCX-Dateien (liest TrackCraft nicht) {tcx}, Aktivitäten ohne Datei {manual}",
   "import.drop.pick": "Dateien auswählen",
   "import.upload.title": "Hochladen und prüfen",
   "import.upload.hint": "Dateien werden nacheinander hochgeladen. Dateien ohne Konflikt werden sofort gespeichert, nur Duplikate und fehlende Zeitangaben warten auf deine Entscheidung.",
