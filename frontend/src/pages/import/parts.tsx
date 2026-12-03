@@ -1,5 +1,5 @@
 // Darstellung des Importdialogs (RFC-0006 „Importdialog“); Zustand und Abläufe stehen in ImportPage.
-import { useRef, useState, type ReactNode } from "react";
+import { memo, useRef, useState, type ReactNode } from "react";
 import { CircleAlert, Clock, Copy, Upload } from "lucide-react";
 import type { CarryOver } from "../../api/client";
 import { Card, KpiCard } from "../../components/Card";
@@ -47,7 +47,7 @@ export function DropZone({ maxMb, onFiles, compact = false }: { maxMb: number; o
         ref={picker}
         type="file"
         multiple
-        accept=".fit,.FIT,.gpx,.GPX"
+        accept=".fit,.FIT,.gpx,.GPX,.gz,.GZ,.zip,.ZIP,.csv,.CSV"
         className="hidden"
         data-testid="file-input"
         onChange={(e) => {
@@ -60,6 +60,25 @@ export function DropZone({ maxMb, onFiles, compact = false }: { maxMb: number; o
   );
 }
 
+/** Eine Zeile der Upload-Liste; neu gezeichnet nur, wenn sich ihr Eintrag ändert (Strava-Export: tausende Zeilen). */
+const UploadRow = memo(function UploadRow({ e }: { e: FileEntry }) {
+  return (
+    <li className="flex flex-wrap items-center gap-3 py-2 text-sm">
+      <span className="min-w-0 flex-1 truncate">{e.name}</span>
+      <span className="num text-muted">{megabytes(e.size)} MB</span>
+      <div className="h-1.5 w-44 overflow-hidden rounded-full bg-card-2">
+        <div
+          className={`h-full ${e.status === "rejected" ? "bg-danger" : "bg-accent"}`}
+          style={{ width: `${Math.round(e.progress * 100)}%` }}
+        />
+      </div>
+      <span className={`w-24 text-right ${e.status === "rejected" ? "text-danger" : "text-muted"}`}>
+        {t(`import.upload.${e.status}` as TextKey)}
+      </span>
+    </li>
+  );
+});
+
 export function UploadList({ entries }: { entries: FileEntry[] }) {
   const done = entries.filter((e) => e.status !== "waiting" && e.status !== "uploading").length;
   return (
@@ -67,19 +86,7 @@ export function UploadList({ entries }: { entries: FileEntry[] }) {
       <p className="mb-2 text-sm text-muted">{t("import.upload.hint")}</p>
       <ul className="divide-y divide-line">
         {entries.map((e) => (
-          <li key={e.key} className="flex flex-wrap items-center gap-3 py-2 text-sm">
-            <span className="min-w-0 flex-1 truncate">{e.name}</span>
-            <span className="num text-muted">{megabytes(e.size)} MB</span>
-            <div className="h-1.5 w-44 overflow-hidden rounded-full bg-card-2">
-              <div
-                className={`h-full ${e.status === "rejected" ? "bg-danger" : "bg-accent"}`}
-                style={{ width: `${Math.round(e.progress * 100)}%` }}
-              />
-            </div>
-            <span className={`w-24 text-right ${e.status === "rejected" ? "text-danger" : "text-muted"}`}>
-              {t(`import.upload.${e.status}` as TextKey)}
-            </span>
-          </li>
+          <UploadRow key={e.key} e={e} />
         ))}
       </ul>
     </Card>

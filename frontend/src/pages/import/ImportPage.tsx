@@ -50,6 +50,7 @@ import {
   TimeCard,
   UploadList,
 } from "./parts";
+import { expandFiles, type StravaSummary, type UploadItem } from "./strava";
 
 type Phase = "empty" | "upload" | "review" | "saving" | "done";
 
@@ -126,6 +127,7 @@ export function ImportPage() {
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [outcome, setOutcome] = useState<Outcome>(NO_OUTCOME);
   const [notices, setNotices] = useState<string[]>([]);
+  const [strava, setStrava] = useState<StravaSummary | null>(null);
 
   const rows = useMemo(() => rowsOf(entries), [entries]);
   // Jede Zeile hat eine Wahl; fehlende mit Vorgabe ergänzen, ohne den Zustand zu ändern.
@@ -148,10 +150,14 @@ export function ImportPage() {
     setChoices({});
     setOutcome(NO_OUTCOME);
     setNotices([]);
+    setStrava(null);
   }
 
   async function uploadAll(files: File[]) {
-    const items = files.map((file) => ({
+    // Strava-Export (ZIP oder entpackt mit activities.csv) in einzelne Aktivitäten zerlegen (RFC-0008 Abschnitt 8.3).
+    const expanded = await expandFiles(files);
+    setStrava(expanded.strava);
+    const items = expanded.items.map((file: UploadItem) => ({
       file,
       entry: { key: `f${++counter}`, name: file.name, size: file.size, status: "waiting", progress: 0 } as FileEntry,
     }));
@@ -179,7 +185,8 @@ export function ImportPage() {
       update(key, { status: "uploading" });
       let job: ImportJob;
       try {
-        job = (await apiUpload<ImportJobResponse>("/activities/import", file, (p) => update(key, { progress: p }))).data;
+        const content = await file.load();
+        job = (await apiUpload<ImportJobResponse>("/activities/import", content, (p) => update(key, { progress: p }), file.fields)).data;
       } catch (e) {
         update(key, { status: "rejected", progress: 1, error: describe(e) });
         continue;
@@ -278,11 +285,19 @@ export function ImportPage() {
   }
 
   const title = <h1 className="text-2xl font-semibold">{t("import.title")}</h1>;
-  const noticeList = notices.map((n) => (
-    <p key={n} className="rounded-card border border-gold bg-card p-3 text-sm">
-      {n}
+  const stravaNotice = strava && (
+    <p className="rounded-card border border-line bg-card p-3 text-sm" data-testid="strava-summary">
+      {t("import.strava.summary", { files: strava.files, tcx: strava.tcx, manual: strava.withoutFile })}
     </p>
-  ));
+  );
+  const noticeList = [
+    stravaNotice,
+    ...notices.map((n) => (
+      <p key={n} className="rounded-card border border-gold bg-card p-3 text-sm">
+        {n}
+      </p>
+    )),
+  ];
 
   if (phase === "empty") {
     return (
@@ -297,6 +312,7 @@ export function ImportPage() {
     return (
       <div className="grid grid-cols-1 gap-4">
         {title}
+        {stravaNotice}
         <UploadList entries={entries} />
       </div>
     );

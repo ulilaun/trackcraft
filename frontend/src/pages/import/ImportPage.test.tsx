@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import type { ImportJob, ImportSession } from "../../api/client";
 import { ImportPage } from "./ImportPage";
+import { zip } from "./zip.test-helper";
 
 function session(over: Partial<ImportSession> = {}): ImportSession {
   return {
@@ -85,6 +86,7 @@ class FakeXhr {
   setRequestHeader() {}
   send(form: FormData) {
     const file = form.get("file") as File;
+    sent.push({ name: file.name, fields: Object.fromEntries([...form.entries()].filter(([k]) => k !== "file")) });
     const r = uploads[file.name] ?? { status: 415, body: { error: { code: "unsupported_format", message: "x" } } };
     setTimeout(() => {
       this.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 1 });
@@ -96,6 +98,7 @@ class FakeXhr {
 }
 
 const confirmed: { id: string; body: unknown }[] = [];
+const sent: { name: string; fields: Record<string, FormDataEntryValue> }[] = [];
 const deleted: string[] = [];
 
 function json(status: number, body: unknown) {
@@ -104,6 +107,7 @@ function json(status: number, body: unknown) {
 
 beforeEach(() => {
   confirmed.length = 0;
+  sent.length = 0;
   deleted.length = 0;
   vi.stubGlobal("XMLHttpRequest", FakeXhr);
   vi.stubGlobal(
@@ -232,5 +236,23 @@ describe("Importdialog", () => {
     await screen.findByText("Zu den Aktivitäten");
     await waitFor(() => expect(deleted).toEqual(["b"]));
     expect(confirmed.map((c) => c.id)).toEqual(["a"]);
+  });
+
+  it("zerlegt den Strava-Export und gibt Sportart, Titel und Beschreibung mit", async () => {
+    const csv = [
+      "Activity ID,Activity Name,Activity Type,Activity Description,Filename",
+      "1,Morgenrunde,Ride,Mit Wind,activities/a.gpx",
+      "2,Kraft,Workout,,",
+      "3,Alt,Run,,activities/3.tcx.gz",
+    ].join("\n");
+    const exportZip = zip({ "activities.csv": csv, "activities/a.gpx": "<gpx/>", "activities/3.tcx.gz": "t", "media/x.jpg": "j" });
+    renderPage();
+    fireEvent.change(screen.getByTestId("file-input"), { target: { files: [new File([exportZip], "export_1.zip")] } });
+    await screen.findByText("Zu den Aktivitäten");
+    expect(sent).toEqual([{ name: "a.gpx", fields: { source_sport: "strava:Ride", title: "Morgenrunde", description: "Mit Wind" } }]);
+    expect(screen.getByTestId("strava-summary")).toHaveTextContent(
+      "Zu importieren: 1 · nicht übernommen: TCX-Dateien (liest TrackCraft nicht) 1, Aktivitäten ohne Datei 1",
+    );
+    expect(confirmed).toEqual([{ id: "a", body: { state_token: "st_a", sessions: [{ session_index: 0, action: "import" }] } }]);
   });
 });
