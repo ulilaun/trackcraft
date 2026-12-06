@@ -327,6 +327,49 @@ export interface ActivityDetail extends Activity {
   training_load?: ActivityLoad | null;
 }
 
+/** Vorschlag für den Vergleich (#107): gemeinsame Strecke oder ähnlich lang. */
+export interface CompareCandidate {
+  reason: "same_route" | "similar";
+  route: { id: string; name: string } | null;
+  activity: Activity;
+}
+
+export interface CompareCandidateListResponse {
+  data: CompareCandidate[];
+}
+
+export interface CompareEffort {
+  effort_id: string;
+  start_time: string;
+  duration_ms: number;
+}
+
+export interface CompareSplit {
+  from_m: number;
+  to_m: number;
+  a_ms: number;
+  b_ms: number;
+}
+
+/** Streckenvergleich (#107): gemeinsame Strecken und für die gewählte Vorsprung/Rückstand und Zwischenzeiten. */
+export interface ActivityCompare {
+  routes: { id: string; name: string; length_m: number }[];
+  route: {
+    id: string;
+    name: string;
+    length_m: number;
+    a: CompareEffort;
+    b: CompareEffort;
+    /** Zeit von B minus Zeit von A an derselben Stelle (ms); positiv: A liegt vorn. */
+    delta: { distance_m: number[]; delta_ms: number[] };
+    splits: CompareSplit[];
+  } | null;
+}
+
+export interface ActivityCompareResponse {
+  data: ActivityCompare;
+}
+
 export interface ActivitySummary {
   count: number;
   distance_m: number;

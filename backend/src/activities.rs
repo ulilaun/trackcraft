@@ -56,7 +56,7 @@ fn avg_speed(distance: Option<f64>, total_ms: i64) -> Option<f64> {
     }
 }
 
-fn activity_json(r: &SqliteRow) -> Value {
+pub(crate) fn activity_json(r: &SqliteRow) -> Value {
     let distance: Option<f64> = r.get("distance_m");
     let total: i64 = r.get("total_time_ms");
     let file_gain: Option<f64> = r.get("elevation_gain_file_m");

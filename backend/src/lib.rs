@@ -7,6 +7,7 @@ pub mod backup;
 pub mod calculation;
 pub mod cert;
 pub mod commands;
+pub mod compare;
 pub mod config;
 pub mod db;
 pub mod dem;

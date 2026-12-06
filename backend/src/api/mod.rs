@@ -84,6 +84,8 @@ pub fn router(state: AppState) -> Router {
         .route("/activities/{id}/deletion-preview", get(activities::deletion_preview))
         .route("/activities/{id}/track", get(activities::track))
         .route("/activities/{id}/efforts", get(activities::efforts))
+        .route("/activities/{id}/compare-candidates", get(activities::compare_candidates))
+        .route("/activities/{id}/compare/{other}", get(activities::compare))
         .route("/activities/{id}/original", get(export::original))
         .route("/activities/{id}/gpx", get(export::gpx))
         .route("/activities/{id}/location-suggestion", get(places::suggestion))

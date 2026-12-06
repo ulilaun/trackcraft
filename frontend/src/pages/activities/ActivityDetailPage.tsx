@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { subSportLabel } from "../../utils/sports";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ChevronLeft, ChevronRight, Pencil, Scissors, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, ChevronLeft, ChevronRight, Pencil, Scissors, Trash2 } from "lucide-react";
 import {
   ApiError,
   apiGet,
@@ -22,6 +22,7 @@ import { t, type TextKey } from "../../i18n";
 import { dateOnly, dateTime, duration, km, localDate, num, speed } from "../../utils/format";
 import { ActivityChart } from "./ActivityChart";
 import { ActivityMap } from "./ActivityMap";
+import { CompareDialog } from "./CompareDialog";
 import { CreateSegmentDialog } from "./CreateSegmentDialog";
 import { DeleteDialog } from "./DeleteDialog";
 import { DownloadMenu } from "../../components/DownloadMenu";
@@ -85,7 +86,7 @@ export function ActivityDetailPage() {
   const config = useConfig();
   const cfg = config.data?.data;
   const [hover, setHover] = useState<number | null>(null);
-  const [dialog, setDialog] = useState<"edit" | "elevation" | "trim" | "delete" | "segment" | "route" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "elevation" | "trim" | "delete" | "segment" | "route" | "compare" | null>(null);
   const [hoverEffort, setHoverEffort] = useState<Effort | null>(null);
   const flash = useFlash();
 
@@ -197,6 +198,11 @@ export function ActivityDetailPage() {
             <button type="button" className={textButton} onClick={() => setDialog("edit")}>
               <Pencil size={14} />
               {t("detail.edit")}
+            </button>
+            {/* Zwei Aktivitäten vergleichen (#107) */}
+            <button type="button" className={textButton} onClick={() => setDialog("compare")}>
+              <ArrowLeftRight size={14} />
+              {t("detail.compare")}
             </button>
             <DownloadMenu
               label={t("detail.download")}
@@ -321,6 +327,7 @@ export function ActivityDetailPage() {
           onClose={() => setDialog(null)}
         />
       )}
+      {dialog === "compare" && <CompareDialog activity={a} timeZone={cfg?.timezone} onClose={() => setDialog(null)} />}
       {dialog === "delete" && (
         <DeleteDialog activity={a} timeZone={cfg?.timezone} onClose={() => setDialog(null)} onDeleted={afterDelete} />
       )}

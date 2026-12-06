@@ -43,6 +43,7 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 - Liste mit Filtern (Sportklasse, Zeitraum, Saison, Strecke) und Summenzeile, nach jeder Spalte sortierbar (auch Titel, Geschwindigkeit und Puls).
 - Detailseite mit Kennzahlen, Karte (OpenStreetMap) und Höhen-, Puls- und Geschwindigkeitsprofil, beide mit gemeinsamer Markierung; Karten am PC und Tablet auch im Vollbild.
 - Titel, Sportart, Ort, Beschreibung und Zeit bearbeiten; ein leerer Ort wird aus deinen anderen Aktivitäten oder per OpenStreetMap vorgeschlagen. Löschen mit Vorschau, was dabei wegfällt.
+- Zwei Aktivitäten vergleichen: Kennzahlen nebeneinander mit Unterschied in Worten, Zeit in Pulszonen; auf gemeinsamer Strecke Vorsprung/Rückstand über die Distanz, Zwischenzeiten je km und gemeinsame Segmente, beide Tracks auf einer Karte.
 - Track zuschneiden: Start oder Ende abschneiden (Aufzeichnung im Auto vergessen) oder einen Abschnitt als Lücke ausschneiden; nur Punkte wegnehmen, sichtbar markiert, jederzeit zurücknehmbar.
 - Sportklassen Radfahren, E-Bike, Laufen, Skifahren, Schwimmen und Studio, Untertypen (z. B. Rennrad, MTB, Trail) in der Oberfläche pflegbar.
 

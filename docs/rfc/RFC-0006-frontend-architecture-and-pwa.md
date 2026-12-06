@@ -218,6 +218,7 @@ Titel, Beschreibung, Ort und Untertyp werden nicht im Importdialog bearbeitet, s
 | Dashboard | Feed der letzten Aktivitäten, laufende Woche, laufender Monat, Zugang zum Import | RFC-0018 |
 | Aktivitäten, Liste | Kompakte Tabelle mit Filter-Pills nach Sportklasse und Untertyp | Abschnitt 2 |
 | Aktivitäten, Detail | Karte, Höhenprofil, KPI-Leiste, Segmentversuche, Bearbeiten, Löschen, Segment erstellen | RFC-0017, RFC-0016 |
+| Aktivitäten, Vergleich | `/aktivitaeten/{a}/vergleich/{b}`: Kennzahlen A, B und Unterschied in Worten, Zeit in Pulszonen, bei gemeinsamer Strecke Vorsprung/Rückstand über die Distanz und Zwischenzeiten je km, gemeinsame Segmente, Karte mit beiden Tracks (#107) | Abschnitt 4 unten |
 | Import | Dialog mit Upload (auch mehrere Dateien), Speichern ohne Rückfrage bei Dateien ohne Konflikt, Duplikatvergleich, Eingabe von Start und Gesamtzeit | RFC-0008 |
 | Segmente, Strecken | Je eine Liste mit Suche und Filter, Segmentseite mit Karte, Höhenprofil, Bestzeiten-Entwicklung und allen Versuchen, Erstellen aus einer Aktivität | RFC-0016, RFC-0009, Abschnitt 2 |
 | Statistik | Gesamtübersicht (Anzahl, Distanz, Aufstieg, Zeit, Segmentzahl, PR-Verbesserungen), Jahresübersicht nach ISO-Woche, Monat und Jahr je Sportklasse, Aktivitätsrekorde | RFC-0009 |
@@ -227,6 +228,13 @@ Titel, Beschreibung, Ort und Untertyp werden nicht im Importdialog bearbeitet, s
 | Konto (Benutzersymbol) | Spitzname (Pflicht), Vorname, Nachname, Geburtstag mit Alter, Farbe des Symbols; eigenes Bild später | RFC-0001 „Benutzerprofil“ |
 
 Alle Seiten sind gestaltet (Abschnitt 2).
+
+**Zwei Aktivitäten vergleichen** (#107, Uli 02.12. und 06.12.2026): Einstieg nur über „Vergleichen mit …“ im Aktivitätsdetail. Die Auswahl zeigt zuerst Aktivitäten mit einem gültigen Versuch auf einer gemeinsamen gespeicherten Strecke (Art „Strecke“), dann ähnlich lange derselben Sportklasse (80 bis 125 % der Distanz); mit Suchtext die Treffer der Aktivitätsliste. Die Vergleichsseite zeigt A (blau) und B (orange) mit „Tauschen“ und „Andere wählen“.
+- **Kennzahlen**: Dauer, Distanz, Ø Geschwindigkeit bzw. Ø Tempo (Laufen), Ø Herzfrequenz, Aufstieg, Belastung; Spalte „B gegenüber A“ in Worten („2:00 kürzer“, „1,4 km/h schneller“). Grün/rot nur, wo besser klar ist: Tempo immer, Dauer nur auf gemeinsamer Strecke; Distanz, Puls, Aufstieg und Belastung neutral. Keine Bewegungszeit, keine maximale Herzfrequenz, kein Watt (Uli 06.12.2026).
+- **Zeit in Pulszonen**: je Zone A, B und Unterschied, nur wenn beide Zonen haben.
+- **Gemeinsame Strecke**: Haben beide einen gültigen Versuch auf derselben Strecke, gilt je der schnellste; bei mehreren Strecken eine Auswahl (längste zuerst). Vorsprung/Rückstand über die Distanz als Fläche um die Nulllinie (oben A vorn, unten B vorn); die GPS-Distanz beider Versuche ist dafür auf die Streckenlänge gestreckt. Zwischenzeiten je km, der letzte Abschnitt bis zum Ziel, ab elf Zeilen eingeklappt.
+- **Gemeinsame Segmente**: Segmente und Strecken mit gültigem Versuch beider, je der schnellste, Unterschied grün/rot.
+- Bearbeitete Tracks (✂, #106) und korrigierte Höhe (Bergsymbol, #105) sind im Kopf markiert; die Werte gelten nach der Bearbeitung.
 
 **Einstellungen** (Uli 16.11.2026): Master-Detail mit der Abschnittsliste links (ca. 28 % Breite) und dem gewählten Abschnitt rechts, Abschnitt in der URL (`/einstellungen/synchronisierung`, `/sportarten`, `/darstellung`); ohne Auswahl zeigt der große Bildschirm den ersten Abschnitt, unter `lg` erst nur die Liste und ein Abschnitt dann allein mit „← Alle Einstellungen“. Abschnitte: **Synchronisierung** (Garmin Connect), **Sportarten**, **Darstellung** (Hell, Dunkel, Wie System als drei Karten, Wahl je Browser).
 
