@@ -37,6 +37,7 @@ import {
   attemptSortFirstDesc,
   type AttemptSort,
 } from "./segmentModel";
+import { EditedMark } from "../../components/EditedMark";
 
 /** Woher die Segmentseite geöffnet wurde (RFC-0006 „Navigation“); `activityId` hebt deren Versuch hervor. */
 export interface SegmentOrigin {
@@ -498,7 +499,10 @@ export function SegmentDetailPage() {
                               {manualButton(e)}
                             </div>
                           </td>
-                          <td className={`${td} num text-right align-top`}>{segmentTime(e.duration_ms)}</td>
+                          <td className={`${td} num text-right align-top`}>
+                            <EditedMark show={e.activity_edited} className="mr-1" />
+                            {segmentTime(e.duration_ms)}
+                          </td>
                           <td className={`${td} text-right align-top`}>
                             <Link
                               to={`/aktivitaeten/${e.activity_id}`}
@@ -599,6 +603,7 @@ export function SegmentDetailPage() {
                             <Hand size={12} aria-label={t("segment.review.reason.manual")} />
                           </span>
                         )}
+                        <EditedMark show={e.activity_edited} className="mr-1" />
                         {segmentTime(e.duration_ms)}
                       </td>
                       <td className={`${td} num text-right`}>{avgOf(e.duration_ms)}</td>

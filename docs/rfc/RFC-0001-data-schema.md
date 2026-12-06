@@ -290,6 +290,10 @@ CREATE TABLE data_state (
 - `elevation_corrections`: höchstens eine Zeile je Aktivität (`ON DELETE CASCADE`) mit `method` (`dem` ersetzt, `offset` verschiebt), `model` (`copernicus_glo30`), `smoothing_m`, `offset_m` und Zeitpunkt. Ein Ersetzen der Aktivität beim Import löscht sie mit den alten Abschnitten.
 - `elevation_settings`: genau eine Zeile, `download_enabled` (Vorgabe an), ob fehlende Kacheln des Höhenmodells geladen werden dürfen.
 
+### Track zuschneiden (Schemaversion 28)
+
+- `track_edits`: höchstens eine Zeile je Aktivität (`ON DELETE CASCADE`, RFC-0017 „Track zuschneiden“). `cuts` ist eine JSON-Liste `[[section_index, start_index, end_index], …]` entfernter Punkte (einschließlich, Indizes in `track_sections`), sortiert und ohne Überlappung; dazu `removed_point_count`, `section_count` (Abschnitte danach, eine Lücke teilt einen Abschnitt) und die Werte der Aktivität vor dem ersten Schnitt (`original_start_time_*`, `original_total_time_*`, `original_distance_*`, `original_avg_heart_rate_bpm`, `original_heart_rate_origin`) für „Original wiederherstellen“. `track_sections` bleibt unverändert; wer Punkte liest, wendet die Schnitte an (`calculation::sections`), nur der Schnitt-Dialog liest sie ohne. Ein Ersetzen der Aktivität beim Import löscht die Zeile.
+
 ## 3. Zuordnung zu den Fachregeln
 
 | Regel | Umsetzung |

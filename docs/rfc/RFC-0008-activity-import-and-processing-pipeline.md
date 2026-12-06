@@ -148,6 +148,8 @@ Die Meldung (`lock_reason`, RFC-0003) nennt Beginn und Ende des ersten erkannten
 | Aufstieg | Dateiwert (größer 0), sonst Hysterese über die Höhen der gespeicherten Messpunkte. Nach „Höhe korrigieren“ mit Methode `dem` (RFC-0017) nur noch die Hysterese über die korrigierten Höhen; der Dateiwert bleibt als Gerätewert sichtbar. Methode `offset` ändert den Aufstieg nicht | Hysteresewert gehört zur Berechnungsversion (RFC-0007), fehlende Höhe ist unbekannt, nicht 0 |
 | Durchschnitt | Distanz geteilt durch Gesamtzeit | bei Gesamtzeit 0 oder fehlender Distanz kein Wert, Herkunft wird angezeigt |
 | Durchschnittliche Herzfrequenz | Dateiwert (FIT-Session, größer 0), sonst Mittelwert der Herzfrequenzwerte der Messpunkte, falls vorhanden | sonst unbekannt, nur Anzeigewert ohne HF-Analyse, Herkunft in `heart_rate_origin` |
+
+Nach „Track zuschneiden“ (RFC-0017) gelten für Start, Gesamtzeit, Distanz, Aufstieg und Herzfrequenz die dort beschriebenen Regeln über die verbliebenen Punkte.
 | Titel | GPX: `<name>` des ersten `<trk>`, sonst `<metadata><name>`, getrimmt und nicht leer; FIT hat kein Titelfeld | sonst Ersatztitel aus Bezeichnung und lokalem Start `TT.MM.JJJJ HH:MM` in der Konfigurationszone, z. B. `Rennrad 02.07.2023 10:02`. Bezeichnung ist der Untertyp, sonst die Sportklasse (`Radfahren`, `E-Bike`, `Laufen`), bei `unknown` `Aktivität`. Im Importdialog ist der Titel je Session editierbar (RFC-0003 `SessionDecision.title`), beim Ersetzen gilt die Übernahme aus `carry_over` vorrangig |
 | Ort | wird beim Import nicht gesetzt | freies Feld, nur manuell editierbar |
 

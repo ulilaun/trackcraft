@@ -36,4 +36,5 @@ pub mod sports;
 pub mod startup;
 pub mod stats;
 pub mod tls;
+pub mod track_edit;
 pub mod version;

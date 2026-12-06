@@ -24,15 +24,18 @@ use crate::sports;
 pub const SPORT_CLASSES: &[&str] = &["cycling", "ebike", "running", "skiing", "swimming", "studio", "unknown"];
 
 /// Spalten einer Aktivität samt abgeleiteter Werte; `elevation` ist Dateiwert, sonst Hysterese des veröffentlichten Stands.
-/// Ersetzt eine Höhenkorrektur die Höhe (#105, `dem`), gilt nur die Hysterese über die korrigierten Punkte.
+/// Ersetzt eine Höhenkorrektur die Höhe (#105, `dem`) oder ist der Track beschnitten (#106), gilt nur die Hysterese.
 pub(crate) const BASE: &str = "SELECT a.id, a.title, a.description, a.location, a.sport_class, a.source_sport, a.sub_sport, \
     a.start_time_ms, a.start_time_original_ms, a.start_time_origin, a.total_time_ms, a.total_time_original_ms, a.total_time_origin, \
     a.distance_m, a.distance_origin, a.elevation_gain_file_m, c.hysteresis_gain_m, \
-    CASE WHEN ec.method = 'dem' THEN c.hysteresis_gain_m ELSE coalesce(a.elevation_gain_file_m, c.hysteresis_gain_m) END AS elevation, \
+    CASE WHEN ec.method = 'dem' OR te.activity_id IS NOT NULL THEN c.hysteresis_gain_m \
+    ELSE coalesce(a.elevation_gain_file_m, c.hysteresis_gain_m) END AS elevation, \
+    te.cuts AS te_cuts, te.removed_point_count AS te_removed, te.created_at_ms AS te_created_at_ms, te.updated_at_ms AS te_updated_at_ms, \
     ec.method AS ec_method, ec.model AS ec_model, ec.offset_m AS ec_offset_m, ec.created_at_ms AS ec_created_at_ms, \
     a.avg_heart_rate_bpm, a.heart_rate_origin, a.filtered_outliers_count, a.max_speed_threshold_kmh, \
-    (SELECT count(*) FROM track_sections t WHERE t.activity_id = a.id) AS section_count, \
-    (SELECT coalesce(sum(t.point_count), 0) FROM track_sections t WHERE t.activity_id = a.id) AS point_count, \
+    coalesce(te.section_count, (SELECT count(*) FROM track_sections t WHERE t.activity_id = a.id)) AS section_count, \
+    (SELECT coalesce(sum(t.point_count), 0) FROM track_sections t WHERE t.activity_id = a.id) - coalesce(te.removed_point_count, 0) \
+    AS point_count, \
     coalesce(a.has_position, 0) AS has_position, a.session_index, a.processing_status, a.created_at_ms, a.updated_at_ms, a.revision, \
     (SELECT count(*) FROM segment_efforts e WHERE e.activity_id = a.id AND e.status = 'valid' \
      AND e.calculation_version_id = (SELECT id FROM calculation_versions WHERE status = 'published') \
@@ -43,7 +46,8 @@ pub(crate) const BASE: &str = "SELECT a.id, a.title, a.description, a.location, 
     FROM activities a LEFT JOIN activity_calculations c ON c.activity_id = a.id \
     AND c.calculation_version_id = (SELECT id FROM calculation_versions WHERE status = 'published') \
     LEFT JOIN activity_loads l ON l.activity_id = a.id \
-    LEFT JOIN elevation_corrections ec ON ec.activity_id = a.id";
+    LEFT JOIN elevation_corrections ec ON ec.activity_id = a.id \
+    LEFT JOIN track_edits te ON te.activity_id = a.id";
 
 fn avg_speed(distance: Option<f64>, total_ms: i64) -> Option<f64> {
     match distance {
@@ -58,8 +62,10 @@ fn activity_json(r: &SqliteRow) -> Value {
     let file_gain: Option<f64> = r.get("elevation_gain_file_m");
     let hyst: Option<f64> = r.get("hysteresis_gain_m");
     let correction: Option<String> = r.get("ec_method");
+    let cuts: Option<String> = r.get("te_cuts");
     let (gain, gain_origin) = match (file_gain, hyst) {
         (_, h) if correction.as_deref() == Some("dem") => (h, h.map(|_| "dem")),
+        (_, h) if cuts.is_some() => (h, h.map(|_| "hysteresis")),
         (Some(g), _) => (Some(g), Some("file")),
         (None, Some(h)) => (Some(h), Some("hysteresis")),
         _ => (None, None),
@@ -85,6 +91,8 @@ fn activity_json(r: &SqliteRow) -> Value {
         // Höhenkorrektur (#105); der Aufstieg aus der Datei steht daneben
         "elevation_gain_device_m": file_gain,
         "elevation_correction": crate::elevation::correction_json(correction, r.get("ec_model"), r.get("ec_offset_m"), r.get("ec_created_at_ms")),
+        // Track bearbeitet (#106)
+        "track_edit": crate::track_edit::edit_json(cuts, r.get("te_removed"), r.get("te_created_at_ms"), r.get("te_updated_at_ms")),
         "avg_speed_kmh": avg_speed(distance, total),
         "avg_heart_rate_bpm": r.get::<Option<i64>, _>("avg_heart_rate_bpm"),
         "heart_rate_origin": r.get::<Option<String>, _>("heart_rate_origin"),
@@ -498,7 +506,7 @@ pub async fn update(cfg: &Validated, db: &Db, id: &str, u: &ActivityUpdate) -> R
     Ok((view, notices))
 }
 
-async fn queue_evaluation(conn: &mut SqliteConnection, activity_id: &str, now: i64) -> sqlx::Result<()> {
+pub(crate) async fn queue_evaluation(conn: &mut SqliteConnection, activity_id: &str, now: i64) -> sqlx::Result<()> {
     let queued: i64 =
         sqlx::query_scalar("SELECT count(*) FROM jobs WHERE activity_id = ? AND kind = 'activity_evaluation' AND status = 'queued'")
             .bind(activity_id)
@@ -647,13 +655,14 @@ fn section_json(index: usize, points: &[Point], max: Option<usize>) -> Value {
     })
 }
 
-pub async fn track(db: &Db, id: &str, section: Option<usize>, max_points: Option<usize>) -> anyhow::Result<Option<Value>> {
+/// Messpunkte, wie sie gelten; mit `original` ohne die Schnitte (#106), Indizes dann wie in `track_sections`.
+pub async fn track(db: &Db, id: &str, section: Option<usize>, max_points: Option<usize>, original: bool) -> anyhow::Result<Option<Value>> {
     let mut conn = db.reader.acquire().await?;
     let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM activities WHERE id = ?").bind(id).fetch_optional(&mut *conn).await?;
     if exists.is_none() {
         return Ok(None);
     }
-    let sections = calculation::sections(&mut conn, id).await?;
+    let sections = if original { calculation::stored_sections(&mut conn, id).await? } else { calculation::sections(&mut conn, id).await? };
     let out: Vec<Value> = sections
         .iter()
         .enumerate()

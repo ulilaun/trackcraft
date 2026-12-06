@@ -62,8 +62,15 @@ pub async fn meta(db: &Db) -> anyhow::Result<Value> {
     })
 }
 
-/// Liest alle Abschnitte einer Aktivität, mit korrigierter Höhe, falls vorhanden (#105).
+/// Abschnitte einer Aktivität, wie sie gelten: mit korrigierter Höhe (#105) und ohne herausgeschnittene Punkte (#106).
 pub async fn sections(conn: &mut SqliteConnection, activity_id: &str) -> anyhow::Result<Vec<Vec<Point>>> {
+    let stored = stored_sections(&mut *conn, activity_id).await?;
+    let cuts = crate::track_edit::cuts(conn, activity_id).await?;
+    Ok(crate::track_edit::apply_plain(stored, &cuts))
+}
+
+/// Gespeicherte Abschnitte mit korrigierter Höhe (#105), ohne die Schnitte (#106); Indizes wie in `track_sections`.
+pub async fn stored_sections(conn: &mut SqliteConnection, activity_id: &str) -> anyhow::Result<Vec<Vec<Point>>> {
     let rows = sqlx::query(
         "SELECT point_count, coalesce(corrected_data, data) AS data FROM track_sections WHERE activity_id = ? ORDER BY section_index",
     )

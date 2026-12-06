@@ -42,6 +42,7 @@ All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/dem
 - List with filters (sport, period, season, route) and totals, sortable by every column (including title, speed and heart rate).
 - Detail page with key figures, OpenStreetMap map and elevation, heart rate and speed profiles with a shared cursor; maps can go full screen on desktop and tablet.
 - Edit title, sport, place, description and time; an empty place is suggested from your other activities or OpenStreetMap.
+- Trim the track: cut off the start or end (forgot to stop recording in the car) or cut out a stretch as a gap; only removes points, visibly marked, can always be undone.
 - Sports: cycling, e-bike, running, skiing, swimming and gym, with sub-types (road, MTB, trail …) managed in the UI.
 
 **Segments and routes**

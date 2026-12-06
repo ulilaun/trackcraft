@@ -6,6 +6,7 @@ import { CategoryIcon } from "../../components/CategoryIcon";
 import { t, type TextKey } from "../../i18n";
 import { num, segmentTime, speed } from "../../utils/format";
 import { segmentPath } from "../segments/segmentModel";
+import { EditedMark } from "../../components/EditedMark";
 
 /** Zeichen für die persönliche Bestzeit; Silber und Bronze gibt es nicht (Uli 12.11.2026). */
 export function Medal({ rank }: { rank: number | null }) {
@@ -60,7 +61,10 @@ function RouteTile({ e }: { e: Effort }) {
         <span className="block truncate font-medium">{e.segment_name}</span>
         <span className="block text-xs text-muted">{details.join(" · ")}</span>
       </span>
-      <span className="num">{segmentTime(e.duration_ms)}</span>
+      <span className="num">
+        <EditedMark show={e.activity_edited} className="mr-1" />
+        {segmentTime(e.duration_ms)}
+      </span>
     </Link>
   );
 }
@@ -112,7 +116,10 @@ export function TopResults({
                       <span className="block truncate font-medium">{e.segment_name}</span>
                       <span className="block text-xs text-muted">{resultText(e)}</span>
                     </span>
-                    <span className="num">{segmentTime(e.duration_ms)}</span>
+                    <span className="num">
+                      <EditedMark show={e.activity_edited} className="mr-1" />
+                      {segmentTime(e.duration_ms)}
+                    </span>
                   </Link>
                 </li>
               ))}
@@ -188,7 +195,10 @@ export function EffortTable({ efforts, running, calculating, onHover }: { effort
                       </Link>
                       <SegmentInfo e={e} />
                     </td>
-                    <td className={`${td} num text-right`}>{segmentTime(e.duration_ms)}</td>
+                    <td className={`${td} num text-right`}>
+                      <EditedMark show={e.activity_edited} className="mr-1" />
+                      {segmentTime(e.duration_ms)}
+                    </td>
                     <td className={`${td} num text-right`}>{avg ? `${avg.value} ${avg.unit}` : "–"}</td>
                     <td className={`${td} num text-right`}>
                       {e.avg_heart_rate_bpm ?? "–"} / {e.max_heart_rate_bpm ?? "–"}

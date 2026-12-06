@@ -54,7 +54,7 @@ Die Einträge verwenden dieselben Darstellungen wie die API (OpenAPI), damit es 
 | `format`, `format_version` | `"trackcraft-export"`, `1` |
 | `created_at`, `app_version`, `schema_version`, `timezone` | Zeitpunkt (UTC), Programmversion, Datenbankschema, konfigurierte Zeitzone |
 | `profile` | wie `GET /profile` |
-| `activities` | wie `GET /activities` (alle, nach Startzeit), dazu `original` (`path`, `format`, `sha256`, `size_bytes`) und `gpx` (Pfad oder `null`) |
+| `activities` | wie `GET /activities` (alle, nach Startzeit, mit `track_edit`), dazu `original` (`path`, `format`, `sha256`, `size_bytes`) und `gpx` (Pfad oder `null`; ohne herausgeschnittene Punkte, das Original bleibt vollständig) |
 | `segments` | wie `GET /segments` (Segmente und Strecken), dazu `reference` mit der vollständigen Referenzgeometrie (`lat`, `lon`, `ele_m`, `dist_m`) |
 | `segment_efforts` | alle Versuche des veröffentlichten Berechnungsstands (Segment, Aktivität, Position, Status, Zeiten, HF); Ränge und Bestzeiten sind daraus abgeleitet |
 | `seasons` | wie `GET /seasons` |

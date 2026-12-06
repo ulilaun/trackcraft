@@ -1110,6 +1110,8 @@ async fn write_activities(
                     "DELETE FROM track_sections WHERE activity_id = ?",
                     // Höhenkorrektur gehört zu den alten Punkten (#105)
                     "DELETE FROM elevation_corrections WHERE activity_id = ?",
+                    // Schnitte gehören zu den alten Punkten (#106)
+                    "DELETE FROM track_edits WHERE activity_id = ?",
                 ] {
                     sqlx::query(sql).bind(target).execute(&mut *tx).await?;
                 }

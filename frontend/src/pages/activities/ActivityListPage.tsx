@@ -38,6 +38,7 @@ import {
 } from "./listModel";
 import { SportFilterPill } from "../../components/SportFilterPill";
 import { csvFileName, fetchAll, saveFile, toCsv } from "./csvExport";
+import { EditedMark } from "../../components/EditedMark";
 
 /** Zeitraum unter der Kennzahl „Aktivitäten“. */
 function periodText(z: ListPeriod, season: { start_date: string; end_date: string } | null): string {
@@ -355,6 +356,7 @@ export function ActivityListPage() {
                         >
                           {a.title}
                         </Link>
+                        <EditedMark show={!!a.track_edit} className="ml-1" />
                       </span>
                     </td>
                     <td className="num px-3 py-2.5 text-right">{dateTime(a.start_time, tz)}</td>

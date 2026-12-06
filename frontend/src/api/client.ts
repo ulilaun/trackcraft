@@ -306,6 +306,8 @@ export interface Activity {
   /** Aufstieg laut Datei, auch wenn eine Höhenkorrektur gilt */
   elevation_gain_device_m: number | null;
   elevation_correction: ElevationCorrection | null;
+  /** Track bearbeitet (#106), null ohne */
+  track_edit: TrackEdit | null;
   avg_speed_kmh: number | null;
   avg_heart_rate_bpm: number | null;
   filtered_outliers_count: number;
@@ -375,6 +377,22 @@ export interface LocationSuggestionResponse {
 /** GET/PATCH /places/settings (#22) */
 export interface PlaceSettingsResponse {
   data: { osm_enabled: boolean };
+}
+
+// Track bearbeiten (#106)
+
+/** Entfernte Punkte `start_index` bis `end_index` (einschließlich) eines gespeicherten Abschnitts. */
+export interface TrackCut {
+  section_index: number;
+  start_index: number;
+  end_index: number;
+}
+
+export interface TrackEdit {
+  cuts: TrackCut[];
+  removed_point_count: number;
+  created_at: string;
+  updated_at: string;
 }
 
 // Höhe korrigieren (#105)
@@ -478,6 +496,8 @@ export interface Effort {
   deviation_m: number | null;
   /** Mehrdeutiger Versuch, von Hand gewertet (#97) */
   manually_ranked: boolean;
+  /** Track der Aktivität bearbeitet (#106): zählt, wird aber markiert */
+  activity_edited: boolean;
   avg_heart_rate_bpm: number | null;
   max_heart_rate_bpm: number | null;
   /** Belastung (TRIMP) nur über die Zeit des Versuchs; null, solange noch nicht berechnet */

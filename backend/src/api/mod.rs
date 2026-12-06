@@ -17,6 +17,7 @@ pub mod segments;
 pub mod sports;
 pub mod stats;
 pub mod system;
+pub mod track_edit;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -88,6 +89,7 @@ pub fn router(state: AppState) -> Router {
         .route("/activities/{id}/location-suggestion", get(places::suggestion))
         .route("/activities/{id}/elevation-correction", put(elevation::apply).delete(elevation::remove))
         .route("/activities/{id}/elevation-correction/preview", post(elevation::preview))
+        .route("/activities/{id}/track-edit", put(track_edit::apply).delete(track_edit::remove))
         .route("/elevation/settings", get(elevation::get_settings).patch(elevation::update_settings))
         .route("/activities/{id}/plan", get(plan::for_activity))
         .route("/plan", get(plan::list))
