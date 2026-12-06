@@ -7,7 +7,7 @@ import { useFlash } from "../../components/Flash";
 import { Problem, problemText } from "../../components/Problem";
 import { t } from "../../i18n";
 import { duration } from "../../utils/format";
-import { makeAxis, selectionPoints, selectionStats, total, type Range, type SelPoint } from "./createModel";
+import { makeAxis, selectionPoints, selectionStats, total, type Range, type SelPoint, type XMode } from "./createModel";
 import { SelectionBar, distanceText } from "./SelectionBar";
 import { SelectionMap } from "./SelectionMap";
 import { preventContextMenu } from "./pointerDrag";
@@ -36,6 +36,8 @@ export function TrimDialog({ activity: a, tileUrl, attribution, onClose }: Props
   const [cuts, setCuts] = useState<TrackCut[]>(() => normalizeCuts(a.track_edit?.cuts ?? []));
   const [mode, setMode] = useState<CutMode>("trim");
   const [section, setSection] = useState(0);
+  // Zuschneiden geht meist um Zeitabschnitte (Pause, Stopp vergessen): Zeit ist die Vorgabe (Uli, 06.12.2026, #119)
+  const [xMode, setXMode] = useState<XMode>("time");
   const points = useMemo(() => (sections[section] ? selectionPoints(sections[section]) : []), [sections, section]);
 
   const queryClient = useQueryClient();
@@ -81,6 +83,8 @@ export function TrimDialog({ activity: a, tileUrl, attribution, onClose }: Props
         tileUrl={tileUrl}
         attribution={attribution}
         disabled={busy}
+        xMode={xMode}
+        onXMode={setXMode}
         onAdd={(more) => setCuts(normalizeCuts([...cuts, ...more]))}
       />
     );
@@ -210,6 +214,8 @@ function Editor({
   tileUrl,
   attribution,
   disabled,
+  xMode,
+  onXMode,
   onAdd,
 }: {
   mode: CutMode;
@@ -221,16 +227,22 @@ function Editor({
   tileUrl: string;
   attribution: string;
   disabled: boolean;
+  xMode: XMode;
+  onXMode: (m: XMode) => void;
   onAdd: (cuts: TrackCut[]) => void;
 }) {
   const [range, setRange] = useState<Range>(() => initialSelection(mode, points));
   const [hover, setHover] = useState<number | null>(null);
+  const [zoom, setZoom] = useState<Range | null>(null);
   const axis = useMemo(() => makeAxis("segment", total(points), 0, 0), [points]);
   const removed = useMemo(() => removedRanges(cuts, section, points), [cuts, section, points]);
   const more = cutsForSelection(mode, section, points, range, sec.point_count);
   const nothingLeft = more.length > 0 && removesEverything([...cuts, ...more], pointCounts);
   const stats = selectionStats(points, range);
   const totalM = total(points);
+  const totalS = points[points.length - 1]?.t ?? null;
+  // Distanz und, wenn vorhanden, Zeit (#119): „Bleibt: 48,3 km (1:42:10)“
+  const both = (m: number, sec: number | null) => (sec == null ? distanceText(m) : `${distanceText(m)} (${duration(sec * 1000)})`);
   return (
     <>
       <div className="tc-no-callout grid min-w-0 content-start gap-3" onContextMenuCapture={preventContextMenu} data-testid="selection-controls">
@@ -244,14 +256,31 @@ function Editor({
           attribution={attribution}
           removed={removed}
           tone={mode === "cut" ? "remove" : "keep"}
+          onFit={(what) => setZoom(what === "sel" ? range : null)}
+          grow={zoom != null}
         />
-        <SelectionBar points={points} axis={axis} kind="segment" range={range} onChange={setRange} onHover={setHover} removed={removed} tone={mode === "cut" ? "remove" : "keep"} />
+        <SelectionBar
+          points={points}
+          axis={axis}
+          kind="segment"
+          range={range}
+          onChange={setRange}
+          onHover={setHover}
+          removed={removed}
+          tone={mode === "cut" ? "remove" : "keep"}
+          xMode={xMode}
+          onXMode={onXMode}
+          zoom={zoom}
+        />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 flex-1 text-sm text-muted" data-testid="trim-selection">
           {mode === "trim"
-            ? t("trim.selection.trim", { kept: distanceText(stats.lengthM), removed: distanceText(Math.max(0, totalM - stats.lengthM)) })
-            : t("trim.selection.cut", { removed: distanceText(stats.lengthM), time: stats.durationS == null ? "–" : duration(stats.durationS * 1000) })}
+            ? t("trim.selection.trim", {
+                kept: both(stats.lengthM, stats.durationS),
+                removed: both(Math.max(0, totalM - stats.lengthM), totalS == null || stats.durationS == null ? null : Math.max(0, totalS - stats.durationS)),
+              })
+            : t("trim.selection.cut", { removed: both(stats.lengthM, stats.durationS) })}
           {nothingLeft && <span className="text-danger"> {t("trim.nothingLeft")}</span>}
         </span>
         <button type="button" className={secondaryButton} disabled={disabled || more.length === 0 || nothingLeft} onClick={() => onAdd(more)}>

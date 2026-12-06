@@ -33,6 +33,7 @@ import {
   type CreateForm,
   type Range,
   type SelPoint,
+  type XMode,
 } from "./createModel";
 import { DetailProfile, SelectionBar, distanceText } from "./SelectionBar";
 import { fetchAll, segmentPath } from "../segments/segmentModel";
@@ -183,6 +184,9 @@ function Editor({
   const route = kind === "route";
   const [range, setRangeRaw] = useState<Range>(() => initialRange(kind, points, routeEdgeM, minLengthM));
   const [hover, setHover] = useState<number | null>(null);
+  // Segmente: X-Achse umschaltbar, km als Vorgabe; Strecken bleiben bei km mit gekürzter Mitte (Uli, 06.12.2026, #119)
+  const [xMode, setXMode] = useState<XMode>("distance");
+  const [zoom, setZoom] = useState<Range | null>(null);
   const setRange = (r: Range) => setRangeRaw(clamp(kind, points, r, routeEdgeM, minLengthM));
   const axis = useMemo(() => makeAxis(kind, total(points), routeEdgeM, minLengthM), [kind, points, routeEdgeM, minLengthM]);
   const stats = selectionStats(points, range);
@@ -293,9 +297,29 @@ function Editor({
           {sectionChoice}
           {/* Karte und Profil: kein Kontextmenü bei langem Druck auf Regler, Marker, Zoomknöpfe, Kacheln */}
           <div className="tc-no-callout grid min-w-0 content-start gap-3" onContextMenuCapture={preventContextMenu} data-testid="selection-controls">
-            <SelectionMap kind={kind} points={points} range={range} onChange={setRange} hoverIndex={hover} tileUrl={tileUrl} attribution={attribution} />
-            <SelectionBar points={points} axis={axis} kind={kind} range={range} onChange={setRange} onHover={setHover} />
-            {showDetail && <DetailProfile points={points} range={range} onChange={setRange} onHover={setHover} />}
+            <SelectionMap
+              kind={kind}
+              points={points}
+              range={range}
+              onChange={setRange}
+              hoverIndex={hover}
+              tileUrl={tileUrl}
+              attribution={attribution}
+              onFit={route ? undefined : (what) => setZoom(what === "sel" ? range : null)}
+              grow={zoom != null}
+            />
+            <SelectionBar
+              points={points}
+              axis={axis}
+              kind={kind}
+              range={range}
+              onChange={setRange}
+              onHover={setHover}
+              xMode={route ? "distance" : xMode}
+              onXMode={route ? undefined : setXMode}
+              zoom={route ? null : zoom}
+            />
+            {showDetail && !zoom && <DetailProfile points={points} range={range} onChange={setRange} onHover={setHover} xMode={xMode} />}
           </div>
         </div>
         <div className="grid content-start gap-3">

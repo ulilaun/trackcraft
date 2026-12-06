@@ -20,6 +20,10 @@ interface Props {
   removed?: Range[];
   /** `remove`: die Auswahl wird entfernt (rot), sonst bleibt sie (#106). */
   tone?: "keep" | "remove";
+  /** Zoomknöpfe unter der Karte; das Profil zoomt mit (#119). */
+  onFit?: (what: "sel" | "all") => void;
+  /** Nach „Auf Auswahl zoomen“: Ausschnitt wächst mit, wenn die Auswahl ihn verlässt, wie das Profil (#119). */
+  grow?: boolean;
 }
 
 /** Farbe für Entferntes (#106), wie `--color-danger`. */
@@ -39,7 +43,7 @@ const icon = (cls: string) => L.divIcon({ className: `tc-mk ${cls}`, iconSize: [
  * Karte des Erstellen-Dialogs (RFC-0016): ganze Aufzeichnung abgeblendet, Auswahl hervorgehoben, Start und Ziel
  * als ziehbare Marker, die auf der Linie einrasten.
  */
-export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUrl, attribution, removed, tone = "keep" }: Props) {
+export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUrl, attribution, removed, tone = "keep", onFit, grow = false }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const layers = useRef<{
@@ -170,6 +174,16 @@ export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUr
 
   useEffect(() => {
     const l = layers.current;
+    if (!l || !grow) return;
+    const sel = L.latLngBounds(zoomTargets(kind, points, range).map((p) => L.latLng(p.lat, p.lon)));
+    const view = l.map.getBounds();
+    // Etwas Rand: erst erweitern, wenn die Auswahl in den äußeren 5 % liegt; verkleinert wird nie
+    if (!sel.isValid() || view.pad(-0.05).contains(sel)) return;
+    l.map.fitBounds(L.latLngBounds([view.getSouthWest(), view.getNorthEast()]).extend(sel), { padding: [24, 24], animate: false });
+  }, [grow, kind, range, points]);
+
+  useEffect(() => {
+    const l = layers.current;
     if (!l) return;
     const p = hoverIndex == null ? undefined : points[hoverIndex];
     if (p) {
@@ -179,6 +193,7 @@ export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUr
   }, [hoverIndex, points]);
 
   const fit = (what: "sel" | "all") => {
+    onFit?.(what);
     const l = layers.current;
     if (!l) return;
     if (what === "all") {

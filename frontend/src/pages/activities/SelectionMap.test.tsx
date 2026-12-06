@@ -49,4 +49,25 @@ describe("SelectionMap", () => {
     expect(opts).toMatchObject({ maxZoom: 17 });
     fit.mockRestore();
   });
+
+  // #119: Im Zoom wächst die Karte mit, wenn die Auswahl den Ausschnitt verlässt; sonst bleibt sie stehen.
+  it("erweitert den Ausschnitt nur im Zoom und nur, wenn die Auswahl hinausragt", () => {
+    const view = L.latLngBounds([L.latLng(48.0015, 8.0015), L.latLng(48.0105, 8.0105)]);
+    const getBounds = vi.spyOn(L.Map.prototype, "getBounds").mockReturnValue(view);
+    const fit = vi.spyOn(L.Map.prototype, "fitBounds");
+    const props = { kind: "segment" as const, points, onChange: () => {}, hoverIndex: null, tileUrl: "", attribution: "" };
+    const { rerender } = render(<SelectionMap {...props} range={[2, 10]} grow={false} />);
+    fit.mockClear();
+    rerender(<SelectionMap {...props} range={[2, 18]} grow={false} />);
+    expect(fit).not.toHaveBeenCalled();
+    rerender(<SelectionMap {...props} range={[2, 9]} grow />);
+    expect(fit).not.toHaveBeenCalled();
+    rerender(<SelectionMap {...props} range={[2, 18]} grow />);
+    expect(fit).toHaveBeenCalledTimes(1);
+    const bounds = fit.mock.calls[0]![0] as L.LatLngBounds;
+    expect(bounds.contains(view)).toBe(true);
+    expect(bounds.contains(L.latLng(points[18]!.lat, points[18]!.lon))).toBe(true);
+    fit.mockRestore();
+    getBounds.mockRestore();
+  });
 });

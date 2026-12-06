@@ -87,6 +87,9 @@ export interface Axis {
   broken: boolean;
   edge: number;
   totalM: number;
+  /** Sichtbarer Bereich der Achse (Zoom, #119); ohne Zoom 0 … totalM. */
+  from: number;
+  to: number;
   /** Distanz → Anteil der Breite (0…1). */
   fx(m: number): number;
   /** Anteil der Breite → Distanz; in der Lücke zum näheren Rand. */
@@ -99,12 +102,14 @@ export function makeAxis(kind: SegmentKind, totalM: number, edgeM: number, minLe
   // Kürzen lohnt nur, wenn die Mitte länger ist als ein Rand; sonst bleibt die Achse linear.
   const broken = kind === "route" && edge > 0 && totalM - 2 * edge > edge;
   const T = Math.max(totalM, 1e-9);
-  if (!broken) return { broken, edge, totalM, fx: (m) => m / T, fm: (f) => f * T };
+  if (!broken) return { broken, edge, totalM, from: 0, to: totalM, fx: (m) => m / T, fm: (f) => f * T };
   const right = 1 - GAP_A - GAP_W;
   return {
     broken,
     edge,
     totalM,
+    from: 0,
+    to: totalM,
     fx: (m) => {
       if (m <= edge) return (m / edge) * GAP_A;
       if (m >= T - edge) return GAP_A + GAP_W + ((m - (T - edge)) / edge) * right;
@@ -119,6 +124,55 @@ export function makeAxis(kind: SegmentKind, totalM: number, edgeM: number, minLe
 }
 
 export type Range = [number, number];
+
+/** X-Achse von Profil und Schiene (#119): Distanz oder Zeit seit dem ersten Punkt. */
+export type XMode = "distance" | "time";
+
+/** Zeitachse geht nur, wenn die Aufzeichnung Zeitstempel hat und Zeit vergeht. */
+export function hasTime(pts: SelPoint[]): boolean {
+  let first: number | null = null;
+  for (const p of pts) {
+    if (p.t == null) continue;
+    if (first == null) first = p.t;
+    else if (p.t > first) return true;
+  }
+  return false;
+}
+
+/**
+ * Punkte mit der gewählten Größe in `d`, damit Achse, `idxAt` und `shiftBand` unverändert rechnen: bei Zeit die
+ * Sekunden, Punkte ohne Zeit übernehmen die vorige (am Anfang die erste), so bleibt die Folge aufsteigend.
+ */
+export function axisPoints(pts: SelPoint[], mode: XMode): SelPoint[] {
+  if (mode === "distance") return pts;
+  let last = pts.find((p) => p.t != null)?.t ?? 0;
+  return pts.map((p) => {
+    if (p.t != null && p.t >= last) last = p.t;
+    return { ...p, d: last };
+  });
+}
+
+/**
+ * Ausschnitt der Schiene nach „Auf Auswahl zoomen“ (#119): die Auswahl plus je ein Viertel Rand, mindestens 1 % der
+ * Gesamtlänge, in Achseneinheiten ab dem ersten Punkt. Wandert die Auswahl später hinaus, wächst der Ausschnitt mit.
+ */
+export function zoomWindow(pts: SelPoint[], zoom: Range, [s, e]: Range): { from: number; to: number } {
+  const d0 = pts[0]?.d ?? 0;
+  const T = total(pts);
+  const pos = (i: number) => (pts[i]?.d ?? d0) - d0;
+  const a = Math.min(pos(zoom[0]), pos(s));
+  const b = Math.max(pos(zoom[1]), pos(e));
+  const margin = Math.max((b - a) / 4, T / 100);
+  const from = Math.max(0, a - margin);
+  const to = Math.min(T, b + margin);
+  return to > from ? { from, to } : { from: 0, to: Math.max(T, 1e-9) };
+}
+
+/** Lineare Achse über einen Ausschnitt; Werte außerhalb liegen unter 0 bzw. über 1. */
+export function windowAxis(totalM: number, from: number, to: number): Axis {
+  const span = Math.max(to - from, 1e-9);
+  return { broken: false, edge: 0, totalM, from, to, fx: (m) => (m - from) / span, fm: (f) => from + f * span };
+}
 
 /** Startauswahl: Segment Mitte, Strecke je 500 m vom Rand. */
 export function initialRange(kind: SegmentKind, pts: SelPoint[], edgeM: number, minLen: number): Range {

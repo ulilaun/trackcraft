@@ -5,7 +5,19 @@ import type { Activity } from "../../api/client";
 import { TrimDialog } from "./TrimDialog";
 import { activity, json } from "./testData";
 
-vi.mock("./SelectionMap", () => ({ SelectionMap: () => <div>Karte</div> }));
+vi.mock("./SelectionMap", () => ({
+  SelectionMap: ({ onFit }: { onFit?: (what: "sel" | "all") => void }) => (
+    <div>
+      Karte
+      <button type="button" onClick={() => onFit?.("sel")}>
+        Auf Auswahl zoomen
+      </button>
+      <button type="button" onClick={() => onFit?.("all")}>
+        Ganze Aufzeichnung
+      </button>
+    </div>
+  ),
+}));
 
 const calls: { method: string; url: string; body?: unknown }[] = [];
 const N = 10;
@@ -114,5 +126,39 @@ describe("Track zuschneiden", () => {
     setup();
     await screen.findByRole("slider", { name: "Start" });
     expect(screen.queryByRole("button", { name: "Original wiederherstellen" })).not.toBeInTheDocument();
+  });
+
+  it("zeigt die Zeit als X-Achse, schaltet auf km um und zoomt das Profil auf die Auswahl (#119)", async () => {
+    setup();
+    const dialog = screen.getByRole("dialog", { name: "Track zuschneiden" });
+    await within(dialog).findByRole("slider", { name: "Start" });
+    const time = within(dialog).getByRole("button", { name: "Zeit" });
+    const km = within(dialog).getByRole("button", { name: "km" });
+    expect(time).toHaveAttribute("aria-pressed", "true");
+    // Ganze Aufzeichnung 90 s: Achse in Minuten und Sekunden
+    expect(within(dialog).getByText("1:30")).toBeInTheDocument();
+    expect(within(dialog).getByTestId("trim-selection")).toHaveTextContent("Bleibt: 999 m (1:30)");
+    fireEvent.click(km);
+    expect(km).toHaveAttribute("aria-pressed", "true");
+    expect(within(dialog).queryByText("1:30")).not.toBeInTheDocument();
+    expect(within(dialog).getByText("1,00 km")).toBeInTheDocument();
+    // Zoom: Auswahl verkleinern, dann auf Auswahl zoomen
+    fireEvent.click(time);
+    fireEvent.keyDown(within(dialog).getByRole("slider", { name: "Start" }), { key: "ArrowRight" });
+    for (let i = 0; i < 5; i++) fireEvent.keyDown(within(dialog).getByRole("slider", { name: "Ziel" }), { key: "ArrowLeft" });
+    // Auswahl 0:10 – 0:40, je ein Viertel Rand
+    fireEvent.click(within(dialog).getByRole("button", { name: "Auf Auswahl zoomen" }));
+    expect(within(dialog).getByTestId("bar-window")).toHaveTextContent("0:03 – 0:48");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ganze Aufzeichnung" }));
+    expect(within(dialog).queryByTestId("bar-window")).not.toBeInTheDocument();
+  });
+
+  it("bleibt in der Abschnitt-Art bei der gewählten X-Achse", async () => {
+    setup();
+    const dialog = screen.getByRole("dialog", { name: "Track zuschneiden" });
+    await within(dialog).findByRole("slider", { name: "Start" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "km" }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Abschnitt ausschneiden/ }));
+    expect(within(dialog).getByRole("button", { name: "km" })).toHaveAttribute("aria-pressed", "true");
   });
 });
