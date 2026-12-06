@@ -12,6 +12,9 @@ vi.mock("./SelectionMap", () => ({
       <button type="button" onClick={() => onFit?.("sel")}>
         Auf Auswahl zoomen
       </button>
+      <button type="button" onClick={() => onFit?.("all")}>
+        Ganze Aufzeichnung
+      </button>
     </div>
   ),
 }));

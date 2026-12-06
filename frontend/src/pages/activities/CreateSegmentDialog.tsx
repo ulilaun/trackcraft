@@ -317,7 +317,6 @@ function Editor({
               xMode={route ? "distance" : xMode}
               onXMode={route ? undefined : setXMode}
               zoom={route ? null : zoom}
-              onZoomReset={() => setZoom(null)}
             />
             {showDetail && !zoom && <DetailProfile points={points} range={range} onChange={setRange} onHover={setHover} xMode={xMode} />}
           </div>

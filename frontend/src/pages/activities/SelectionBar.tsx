@@ -37,9 +37,8 @@ interface Props {
   xMode?: XMode;
   /** Ohne Rückruf kein Umschalter (z. B. Strecke mit gekürzter Mitte). */
   onXMode?: (m: XMode) => void;
-  /** „Auf Auswahl zoomen“ (#119): Auswahl beim Druck auf den Knopf; null = ganze Aufzeichnung. */
+  /** „Auf Auswahl zoomen“ (#119): Auswahl beim Druck auf den Knopf; null = ganze Aufzeichnung (Knopf unter der Karte). */
   zoom?: Range | null;
-  onZoomReset?: () => void;
 }
 
 const W = 1000;
@@ -133,7 +132,7 @@ function pointText(p: SelPoint | undefined, d0: number): string {
  * Höhenprofil mit Auswahl und zwei gekoppelten Reglern (RFC-0016). Die Strecke zeigt eine gebrochene Achse:
  * erster und letzter Kilometer breit, die Mitte als schmale Lücke.
  */
-export function SelectionBar({ points, axis: distanceAxis, kind, range, onChange, onHover, removed, tone = "keep", xMode, onXMode, zoom, onZoomReset }: Props) {
+export function SelectionBar({ points, axis: distanceAxis, kind, range, onChange, onHover, removed, tone = "keep", xMode, onXMode, zoom }: Props) {
   const [s, e] = range;
   const timeOk = useMemo(() => hasTime(points), [points]);
   const mode: XMode = xMode === "time" && timeOk ? "time" : "distance";
@@ -260,14 +259,9 @@ export function SelectionBar({ points, axis: distanceAxis, kind, range, onChange
             </div>
           )}
           {zoomed && (
-            <>
-              <span className="num text-muted" data-testid="bar-window">
-                {axisText(mode, axis.from)} – {axisText(mode, axis.to)}
-              </span>
-              <button type="button" className="ml-auto min-h-8 rounded-md border border-line bg-card px-2.5 hover:border-accent" onClick={onZoomReset}>
-                {t("create.zoomAll")}
-              </button>
-            </>
+            <span className="num text-muted" data-testid="bar-window">
+              {axisText(mode, axis.from)} – {axisText(mode, axis.to)}
+            </span>
           )}
         </div>
       )}

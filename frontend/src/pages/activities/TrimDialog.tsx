@@ -270,7 +270,6 @@ function Editor({
           xMode={xMode}
           onXMode={onXMode}
           zoom={zoom}
-          onZoomReset={() => setZoom(null)}
         />
       </div>
       <div className="flex flex-wrap items-center gap-2">
