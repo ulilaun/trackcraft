@@ -154,7 +154,8 @@ die Schlüsseldatei `secrets.key` mitnehmen (siehe Betriebsanleitung), sonst mus
 
 **Was verlässt mein Netz?**
 Nur die Abrufe von Kartenkacheln (Browser → OpenStreetMap oder dein Anbieter), der abschaltbare Ortsvorschlag
-(Server → Nominatim, gerundete Startkoordinate) und, falls eingerichtet, der Abruf bei Garmin Connect. Keine
+(Server → Nominatim, gerundete Startkoordinate), beim Höhe-Korrigieren das abschaltbare Laden einer Höhenmodell-Kachel
+(Server → Copernicus, nur das Gebiet, kein Track) und, falls eingerichtet, der Abruf bei Garmin Connect. Keine
 Telemetrie, keine Konten, keine Cloud.
 
 **Läuft es auf einem Raspberry Pi oder NAS?**
@@ -191,4 +192,4 @@ Die Spezifikation ist verbindlich (Spec first): Änderungen am Verhalten stehen 
 
 ## Lizenz
 
-TrackCraft steht unter der [GNU Affero General Public License v3.0 oder später](LICENSE). Kartendaten © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende (ODbL). Lizenzen der Abhängigkeiten liegen jedem Paket als `THIRD-PARTY-LICENSES.txt` bei.
+TrackCraft steht unter der [GNU Affero General Public License v3.0 oder später](LICENSE). Kartendaten © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende (ODbL). Höhenmodell Copernicus GLO-30: © DLR e.V. 2010–2014 und © Airbus Defence and Space GmbH 2014–2018, bereitgestellt im Rahmen von COPERNICUS durch die Europäische Union und die ESA. Lizenzen der Abhängigkeiten liegen jedem Paket als `THIRD-PARTY-LICENSES.txt` bei.

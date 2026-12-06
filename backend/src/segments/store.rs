@@ -168,11 +168,14 @@ async fn section_points(db: &Db, activity_id: &str, section_index: i64) -> Resul
     if exists.is_none() {
         return Err(CreateError::ActivityNotFound);
     }
-    let Some(row) = sqlx::query("SELECT point_count, data FROM track_sections WHERE activity_id = ? AND section_index = ?")
-        .bind(activity_id)
-        .bind(section_index)
-        .fetch_optional(&mut *r)
-        .await?
+    // Mit korrigierter Höhe (#105): Aufstieg und Profil der Strecke folgen der Aktivität
+    let Some(row) = sqlx::query(
+        "SELECT point_count, coalesce(corrected_data, data) AS data FROM track_sections WHERE activity_id = ? AND section_index = ?",
+    )
+    .bind(activity_id)
+    .bind(section_index)
+    .fetch_optional(&mut *r)
+    .await?
     else {
         return Err(invalid("section_index", "not_found", "Section does not exist"));
     };

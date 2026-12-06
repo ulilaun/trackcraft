@@ -77,11 +77,13 @@ Spalte „Wirkung“: **Neuberechnung** löst eine versionierte Neuberechnung au
 | `[garmin] request_delay_ms` | optional, Vorgabe `1000`, höchstens `60000` (Pause vor jedem Download) | Betrieb | nein |
 | `[secrets] key_file` | optional, absoluter Pfad, Vorgabe `secrets.key` im Ordner der Konfigurationsdatei. Schlüssel für gespeicherte Geheimnisse (RFC-0011, #10); fehlt die Datei, legt das Setup bzw. der Start sie an. Im Container `/data/secrets.key`, weil `/config` schreibgeschützt eingehängt ist | Neustart | nein |
 | `[places] nominatim_url` | optional, Vorgabe `https://nominatim.openstreetmap.org` (nur `https://`, `http://` nur für 127.0.0.1/localhost in Tests); Rückwärtssuche des Ortsvorschlags (RFC-0017), etwa für eine eigene Nominatim-Instanz | Betrieb | nein |
+| `[elevation_model] url` | optional, Vorgabe `https://copernicus-dem-30m.s3.amazonaws.com` (nur `https://`, `http://` nur für 127.0.0.1/localhost in Tests); Basis der Kacheln des Höhenmodells Copernicus GLO-30 (`<url>/<Name>/<Name>.tif`) für „Höhe korrigieren“ (RFC-0017), etwa für einen Spiegel | Betrieb | nein |
+| `[elevation_model] smoothing_m` | optional, Vorgabe `300.0`, `0` bis `1000`; Fensterbreite des gleitenden Mittels der Modellhöhe entlang der Strecke (gegen Wald und Gebäude im Oberflächenmodell). Gilt für neue Korrekturen, gespeicherte bleiben | Betrieb | nein |
 | `[demo] enabled` | optional, Vorgabe `false`. `true`: Hinweisband „Demo mit erfundenen Daten“; beim Start werden alle Daten um ganze Tage verschoben, sodass die letzte Aktivität gestern war. Nur mit einer Demo-Datenbank (`trackcraft demo mark`, Migration 20), sonst bricht der Start ab. `trackcraft demo start` schreibt eine eigene Konfiguration mit `true` | Neustart | nein |
 
 Feste Werte in V1 (nicht konfigurierbar): genau eine Vollsicherung. Die Zahl aufbewahrter Sicherungsstände (Vorgabe fünf) wird auf der Seite Daten eingestellt, nicht in der TOML.
 
-Schlüssel, Anfangsdatum und Intervall des Garmin-Abrufs stehen nicht in der TOML, sondern in der Datenbank und werden in der Oberfläche gepflegt (RFC-0008 Abschnitt 10). Ebenso, ob der Ortsvorschlag OpenStreetMap fragen darf (Einstellungen → Orte).
+Schlüssel, Anfangsdatum und Intervall des Garmin-Abrufs stehen nicht in der TOML, sondern in der Datenbank und werden in der Oberfläche gepflegt (RFC-0008 Abschnitt 10). Ebenso, ob der Ortsvorschlag OpenStreetMap fragen darf und ob Kacheln des Höhenmodells geladen werden dürfen (Einstellungen → Orte und Höhe).
 
 ## 3. Prüfungen beim Start
 

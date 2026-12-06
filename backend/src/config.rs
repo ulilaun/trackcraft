@@ -44,6 +44,8 @@ pub struct Config {
     #[serde(default)]
     pub places: PlacesSection,
     #[serde(default)]
+    pub elevation_model: ElevationModelSection,
+    #[serde(default)]
     pub demo: DemoSection,
 }
 
@@ -197,6 +199,32 @@ impl Default for PlacesSection {
 
 fn default_nominatim() -> String {
     "https://nominatim.openstreetmap.org".into()
+}
+
+/// Höhenmodell Copernicus GLO-30 für „Höhe korrigieren“ (#105). Ob Kacheln geladen werden, pflegt die Oberfläche.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ElevationModelSection {
+    /// Basis, unter der die Kacheln liegen (`<url>/<Name>/<Name>.tif`); nur für einen Spiegel oder Tests ändern.
+    #[serde(default = "default_dem_url")]
+    pub url: String,
+    /// Glättung der Modellhöhe entlang der Strecke in Metern (Fensterbreite), gegen Wald und Gebäude.
+    #[serde(default = "default_dem_smoothing")]
+    pub smoothing_m: f64,
+}
+
+impl Default for ElevationModelSection {
+    fn default() -> Self {
+        Self { url: default_dem_url(), smoothing_m: default_dem_smoothing() }
+    }
+}
+
+fn default_dem_url() -> String {
+    "https://copernicus-dem-30m.s3.amazonaws.com".into()
+}
+
+fn default_dem_smoothing() -> f64 {
+    300.0
 }
 
 fn default_garmin_api() -> String {
@@ -633,6 +661,11 @@ impl Validated {
     pub fn database_file(&self) -> PathBuf {
         self.raw.paths.database_dir.join("trackcraft.db")
     }
+
+    /// Kacheln des Höhenmodells (#105); man kann sie auch selbst hineinlegen.
+    pub fn dem_dir(&self) -> PathBuf {
+        self.raw.paths.database_dir.join("dem")
+    }
 }
 
 /// Standardpfad der Konfiguration je Plattform (RFC-0005).
@@ -701,6 +734,13 @@ fn validate(path: &Path, raw: Config) -> Result<Validated, ConfigError> {
     let n = raw.places.nominatim_url.trim_end_matches('/');
     if !(n.starts_with("https://") || n.starts_with("http://127.0.0.1") || n.starts_with("http://localhost")) || n.len() < 12 {
         p.push(format!("[places] nominatim_url: '{}' braucht https:// (http nur für 127.0.0.1/localhost)", raw.places.nominatim_url));
+    }
+    let e = raw.elevation_model.url.trim_end_matches('/');
+    if !(e.starts_with("https://") || e.starts_with("http://127.0.0.1") || e.starts_with("http://localhost")) || e.len() < 12 {
+        p.push(format!("[elevation_model] url: '{}' braucht https:// (http nur für 127.0.0.1/localhost)", raw.elevation_model.url));
+    }
+    if !(0.0..=1000.0).contains(&raw.elevation_model.smoothing_m) {
+        p.push("[elevation_model] smoothing_m: 0 bis 1000".into());
     }
     if raw.garmin.request_delay_ms > 60_000 {
         p.push("[garmin] request_delay_ms: höchstens 60000".into());

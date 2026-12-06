@@ -284,6 +284,12 @@ CREATE TABLE data_state (
 - `import_jobs.source_sport_override`: Garmin-Typ, der beim Prüfen und Bestätigen den `source_sport` der Datei ersetzt; seit Schemaversion 26 auch der Strava-Typ `strava:<typ>` aus dem Upload, der nur bei Bedarf ersetzt (RFC-0008 Abschnitt 8.3).
 - `import_jobs.title_override`, `import_jobs.description_override` (Schemaversion 26): Titel und Beschreibung aus dem Upload (Strava-Export), nur für Dateien mit genau einer Session.
 
+### Höhe korrigieren (Schemaversion 27)
+
+- `track_sections.corrected_data`: korrigierte Punkte des Abschnitts im Format RFC-0022 mit gleicher Punktzahl; nur die Höhe weicht von `data` ab. `data` bleibt unverändert. Wer Punkte für Anzeige, Hysterese, Export oder eine neue Strecke liest, nimmt `coalesce(corrected_data, data)`; das Matching braucht nur Positionen und liest `data`.
+- `elevation_corrections`: höchstens eine Zeile je Aktivität (`ON DELETE CASCADE`) mit `method` (`dem` ersetzt, `offset` verschiebt), `model` (`copernicus_glo30`), `smoothing_m`, `offset_m` und Zeitpunkt. Ein Ersetzen der Aktivität beim Import löscht sie mit den alten Abschnitten.
+- `elevation_settings`: genau eine Zeile, `download_enabled` (Vorgabe an), ob fehlende Kacheln des Höhenmodells geladen werden dürfen.
+
 ## 3. Zuordnung zu den Fachregeln
 
 | Regel | Umsetzung |

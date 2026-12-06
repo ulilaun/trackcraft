@@ -27,6 +27,7 @@ import { DeleteDialog } from "./DeleteDialog";
 import { DownloadMenu } from "../../components/DownloadMenu";
 import { API_BASE } from "../../api/client";
 import { EditDialog } from "./EditDialog";
+import { ElevationDialog } from "./ElevationDialog";
 import { LoadCard } from "./LoadCard";
 import { PlannedUnitCard } from "./PlannedUnitCard";
 import { EffortTable, isRoute, TopResults } from "./SegmentEfforts";
@@ -65,6 +66,15 @@ function originText(origin: string | null, key: "elevation" | "distance" | "time
   return text === k ? undefined : text;
 }
 
+/** Herkunft des Aufstiegs; nach einer Höhenkorrektur (#105) mit Gerätewert. */
+function elevationText(a: Activity): string | undefined {
+  const c = a.elevation_correction;
+  if (c?.method === "dem")
+    return t("detail.origin.elevation.dem", { device: a.elevation_gain_device_m == null ? "–" : `${num(a.elevation_gain_device_m)} m` });
+  if (c?.method === "offset") return t("detail.origin.elevation.offset");
+  return originText(a.elevation_origin, "elevation");
+}
+
 /** Aktivitätsdetail nach RFC-0006 „Aktivitätsdetail“ mit Segmentversuchen, Top-Ergebnissen und Segment erstellen (RFC-0016). */
 export function ActivityDetailPage() {
   const { id = "" } = useParams();
@@ -74,7 +84,7 @@ export function ActivityDetailPage() {
   const config = useConfig();
   const cfg = config.data?.data;
   const [hover, setHover] = useState<number | null>(null);
-  const [dialog, setDialog] = useState<"edit" | "delete" | "segment" | "route" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "elevation" | "delete" | "segment" | "route" | null>(null);
   const [hoverEffort, setHoverEffort] = useState<Effort | null>(null);
   const flash = useFlash();
 
@@ -202,7 +212,7 @@ export function ActivityDetailPage() {
             label={t("detail.kpi.gain")}
             value={a.elevation_gain_m == null ? "–" : num(a.elevation_gain_m)}
             unit="m"
-            sub={originText(a.elevation_origin, "elevation")}
+            sub={elevationText(a)}
           />
           <KpiCard label={t("detail.kpi.hr")} value={a.avg_heart_rate_bpm ?? "–"} unit="bpm" />
           <KpiCard
@@ -273,8 +283,15 @@ export function ActivityDetailPage() {
       </Card>
 
       {dialog === "edit" && (
-        <EditDialog activity={a} timeZone={cfg?.timezone} catalog={cfg?.sub_sport_catalog} onClose={() => setDialog(null)} />
+        <EditDialog
+          activity={a}
+          timeZone={cfg?.timezone}
+          catalog={cfg?.sub_sport_catalog}
+          onClose={() => setDialog(null)}
+          onElevation={() => setDialog("elevation")}
+        />
       )}
+      {dialog === "elevation" && <ElevationDialog activity={a} onClose={() => setDialog(null)} />}
       {(dialog === "segment" || dialog === "route") && cfg && (
         <CreateSegmentDialog
           activity={a}
