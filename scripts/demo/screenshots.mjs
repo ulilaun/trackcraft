@@ -21,6 +21,9 @@ const activities = await api("/activities?limit=100");
 const segments = await api("/segments");
 const calobra = segments.find((s) => s.name === "Sa Calobra");
 const ride = activities.find((a) => a.id === calobra.summary.best.activity_id);
+// Vergleich (#118): die Bestzeit-Fahrt gegen die ähnlichste andere Fahrt
+const [rival] = await api(`/activities/${ride.id}/compare-candidates`);
+if (!rival) throw new Error("keine ähnliche Fahrt für den Vergleich");
 
 const desktop = { width: 1440, height: 960 };
 const tablet = { width: 1024, height: 1366 };
@@ -31,6 +34,7 @@ const shots = [
   { name: "segment", url: `/segmente/${calobra.id}`, viewport: desktop },
   // Prüfmodus (#90): die Fahrt mit Abstecher aus make_demo.py gegen die Referenz
   { name: "pruefen", url: `/segmente/${calobra.id}?pruefen=1`, viewport: desktop },
+  { name: "vergleich", url: `/aktivitaeten/${ride.id}/vergleich/${rival.activity.id}`, viewport: { width: 1440, height: 1310 } },
   { name: "statistik", url: "/statistik", viewport: desktop },
   { name: "form", url: "/form", viewport: desktop },
   { name: "plan", url: "/plan", viewport: desktop },

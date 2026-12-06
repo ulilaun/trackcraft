@@ -8,12 +8,12 @@
 
 **Your training data on your own machine.** TrackCraft is a self-hosted training platform for FIT and GPX files: import activities, view them on a map, draw your own segments and routes, track personal bests across years and seasons, follow training load and form, and plan your training up to your next goal. No cloud, no account, inside your home network.
 
-Status: version 1.2. **The user interface is available in English and German** (Settings → Appearance, with date and number format chosen separately); the guides for Windows, Linux and Docker are in English and German, the specification in `docs` is German. TrackCraft is built for **one person** in their home network and deliberately has **no login** (see [Security](#security-home-network-only)).
+Status: version 1.3. **The user interface is available in English and German** (Settings → Appearance, with date and number format chosen separately); the guides for Windows, Linux and Docker are in English and German, the specification in `docs` is German. TrackCraft is built for **one person** in their home network and deliberately has **no login** (see [Security](#security-home-network-only)).
 
 **Try it without installing:** the [demo](#try-it) with made-up rides on Mallorca starts with a double-click on Windows or with a single `docker compose` command.
 
-<p align="center"><img src="docs/screenshots/segment-erstellen.gif" width="720" alt="Animation: a climb is marked on the map and elevation profile of a ride and saved as a segment. TrackCraft matches it against all activities and shows the history of best times."></p>
-<p align="center"><sub>Mark a segment, save it, done: TrackCraft instantly finds it in every past ride (shown with the German UI).</sub></p>
+<p align="center"><img src="docs/screenshots/segment-erstellen.gif" width="720" alt="Animation: while creating a segment on a ride, the suggested climbs and descents are paged through, the climb to Lluc is picked and saved as a segment. TrackCraft matches it against all activities and shows the history of best times."></p>
+<p align="center"><sub>Pick a suggested climb (or mark your own), save it, done: TrackCraft instantly finds the segment in every past ride (shown with the German UI).</sub></p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/aktivitaet-dunkel.png">
@@ -36,6 +36,7 @@ All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/dem
 - FIT and GPX files by drag and drop, many at once; files without conflicts are saved without asking.
 - Detects duplicates, fixes wrong device clocks and remembers rejected files.
 - Filters GPS outliers, smooths elevation and detects rides in a car or train.
+- **Moving from Strava:** upload the Strava data export as one ZIP (compressed `.gz` files too); sport, title and description come along ([guide](docs/anleitungen/strava.en.md)).
 - **Garmin Connect:** uses the personal Garmin API to fetch your whole history from a start date, then new activities periodically.
 
 **Activities**
@@ -43,11 +44,15 @@ All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/dem
 - Detail page with key figures, OpenStreetMap map and elevation, heart rate and speed profiles with a shared cursor; maps can go full screen on desktop and tablet.
 - Edit title, sport, place, description and time; an empty place is suggested from your other activities or OpenStreetMap.
 - Compare two similar activities: tiles with the difference, both tracks on one map with the shared segments beside it, a chart of both activities over distance in sync with the map.
-- Trim the track: cut off the start or end (forgot to stop recording in the car) or cut out a stretch as a gap; only removes points, visibly marked, can always be undone.
+- Trim the track: cut off the start or end (forgot to stop recording in the car) or cut out a stretch as a gap; only removes points, visibly marked, can always be undone. The profile shows time or distance and zooms to the selection.
+- **Correct elevation:** on request, replace missing or inaccurate GPS elevation with the Copernicus GLO-30 elevation model, or keep a barometer's profile and only align its offset at the start, with a preview; the original file stays unchanged and the correction can be undone.
 - Sports: cycling, e-bike, running, skiing, swimming and gym, with sub-types (road, MTB, trail …) managed in the UI.
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/vergleich-dunkel.png"><img src="docs/screenshots/vergleich-hell.png" width="720" alt="Comparing two rides: tiles with the difference, both tracks on one map, shared segments beside it and a chart over distance"></picture></p>
 
 **Segments and routes**
 - Mark a section directly on an activity's map and save it as a segment or a whole route, also by touch on a tablet.
+- **Suggestions:** when you create a segment, TrackCraft suggests the climbs of the activity (from 1 km, 50 m of climbing and 3 % grade), and for cycling, e-bike and skiing the descents too; page through them with ◀ ▶, existing segments are skipped.
 - TrackCraft finds every segment in all past and future activities, even with GPS drift and gaps.
 - Leaderboards overall, per year and per season, with a season-best badge, a history chart and training load per attempt.
 - Segment list sortable by every column (category, grade, number of attempts, best time, last attempt …).
@@ -99,6 +104,8 @@ Packages are available under [Releases](../../releases), each with `SHA256SUMS.t
 On Windows and Linux the setup asks for the machine's name in your home network (e.g. `trackcraft.home.arpa`), creates certificates and configuration and starts the service. An update is the same setup from the newer package; the database is migrated automatically.
 
 **Map tiles:** by default the browser loads tiles from the OpenStreetMap Foundation (`tile.openstreetmap.org`), which is meant for occasional private use under their [tile usage policy](https://operations.osmfoundation.org/policies/tiles/). Heavy users configure their own tile provider in `[maps]`.
+
+**Elevation model:** only when you choose "Correct elevation" on an activity does the server download the tiles of the Copernicus GLO-30 elevation model it needs (one tile per degree of latitude and longitude, a few tens of MB), once, into `database/dem` in the data folder; backups leave them out, they are downloaded again when needed. The download can be switched off under Settings → Places and elevation (then only tiles you put there yourself are used); `[elevation_model] url` points to your own mirror. The place suggestion (Nominatim) is switched off in the same place.
 
 ## FAQ
 

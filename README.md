@@ -8,12 +8,12 @@
 
 **Deine Trainingsdaten auf deinem eigenen Rechner.** TrackCraft ist eine selbst gehostete Trainingsplattform für FIT- und GPX-Dateien: Aktivitäten importieren, auf der Karte ansehen, eigene Segmente und Strecken anlegen, Bestzeiten über Jahre und Saisons verfolgen, Belastung und Form beobachten und das Training bis zum nächsten Ziel planen. Ohne Cloud, ohne Konto, im eigenen Heimnetz.
 
-Stand: Version 1.2. Die Oberfläche gibt es auf Deutsch und Englisch (Einstellungen → Darstellung, Datum und Zahlen getrennt wählbar), die Betriebsanleitungen auf Deutsch und Englisch, die Spezifikation auf Deutsch. TrackCraft ist für **eine Person** im eigenen Heimnetz gedacht und hat bewusst **kein Login** (siehe [Sicherheit](#sicherheit-nur-fürs-heimnetz)).
+Stand: Version 1.3. Die Oberfläche gibt es auf Deutsch und Englisch (Einstellungen → Darstellung, Datum und Zahlen getrennt wählbar), die Betriebsanleitungen auf Deutsch und Englisch, die Spezifikation auf Deutsch. TrackCraft ist für **eine Person** im eigenen Heimnetz gedacht und hat bewusst **kein Login** (siehe [Sicherheit](#sicherheit-nur-fürs-heimnetz)).
 
 **Ausprobieren ohne Installation:** Die [Demo](#ausprobieren) mit erfundenen Mallorca-Daten läuft unter Windows per Doppelklick oder mit einem `docker compose`-Befehl.
 
-<p align="center"><img src="docs/screenshots/segment-erstellen.gif" width="720" alt="Animation: Auf einer Fahrt wird ein Anstieg auf Karte und Höhenprofil markiert und als Segment angelegt. TrackCraft wertet alle Aktivitäten aus und zeigt die Bestzeiten-Entwicklung."></p>
-<p align="center"><sub>Segment markieren, anlegen, fertig: TrackCraft findet es sofort in allen bisherigen Fahrten.</sub></p>
+<p align="center"><img src="docs/screenshots/segment-erstellen.gif" width="720" alt="Animation: Beim Segment-Erstellen auf einer Fahrt blättert man durch die vorgeschlagenen Anstiege und Abfahrten, wählt den Anstieg nach Lluc und legt ihn als Segment an. TrackCraft wertet alle Aktivitäten aus und zeigt die Bestzeiten-Entwicklung."></p>
+<p align="center"><sub>Vorgeschlagenen Anstieg wählen (oder selbst markieren), anlegen, fertig: TrackCraft findet das Segment sofort in allen bisherigen Fahrten.</sub></p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/aktivitaet-dunkel.png">
@@ -37,6 +37,7 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 - Erkennt Duplikate, korrigiert falsche Gerätezeiten und merkt sich abgelehnte Dateien.
 - Filtert GPS-Ausreißer, glättet die Höhe und erkennt Fahrten im Auto oder Zug.
 - Liest auch FIT-Dateien mit falscher Prüfsumme, solange sie lesbar sind.
+- **Umzug von Strava:** den Datenexport von Strava als ganzes ZIP hochladen (auch gepackte `.gz`-Dateien); Sportart, Titel und Beschreibung kommen mit ([Anleitung](docs/anleitungen/strava.md)).
 - **Garmin Connect:** holt mit der persönlichen Garmin-API alle Aktivitäten ab einem Startdatum und danach regelmäßig die neuen (mit Fortschrittsanzeige).
 
 **Aktivitäten**
@@ -44,11 +45,15 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 - Detailseite mit Kennzahlen, Karte (OpenStreetMap) und Höhen-, Puls- und Geschwindigkeitsprofil, beide mit gemeinsamer Markierung; Karten am PC und Tablet auch im Vollbild.
 - Titel, Sportart, Ort, Beschreibung und Zeit bearbeiten; ein leerer Ort wird aus deinen anderen Aktivitäten oder per OpenStreetMap vorgeschlagen. Löschen mit Vorschau, was dabei wegfällt.
 - Zwei ähnliche Aktivitäten vergleichen: Kacheln mit dem Unterschied, beide Tracks auf einer Karte mit den gemeinsamen Segmenten daneben, Diagramm beider Aktivitäten über der Distanz synchron zur Karte.
-- Track zuschneiden: Start oder Ende abschneiden (Aufzeichnung im Auto vergessen) oder einen Abschnitt als Lücke ausschneiden; nur Punkte wegnehmen, sichtbar markiert, jederzeit zurücknehmbar.
+- Track zuschneiden: Start oder Ende abschneiden (Aufzeichnung im Auto vergessen) oder einen Abschnitt als Lücke ausschneiden; nur Punkte wegnehmen, sichtbar markiert, jederzeit zurücknehmbar. Das Profil zeigt dabei wahlweise Zeit oder Distanz und zoomt auf die Auswahl.
+- **Höhe korrigieren:** fehlende oder ungenaue GPS-Höhen auf Wunsch durch das Höhenmodell Copernicus GLO-30 ersetzen oder beim Barometer den Verlauf behalten und nur den Versatz am Start angleichen, mit Vorschau; die Originaldatei bleibt unverändert, die Korrektur lässt sich zurücknehmen.
 - Sportklassen Radfahren, E-Bike, Laufen, Skifahren, Schwimmen und Studio, Untertypen (z. B. Rennrad, MTB, Trail) in der Oberfläche pflegbar.
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/vergleich-dunkel.png"><img src="docs/screenshots/vergleich-hell.png" width="720" alt="Vergleich zweier Fahrten: Kacheln mit dem Unterschied, beide Tracks auf einer Karte, gemeinsame Segmente daneben und Diagramm über der Distanz"></picture></p>
 
 **Segmente und Strecken**
 - Abschnitt direkt auf der Karte einer Aktivität markieren und als Segment oder ganze Strecke speichern, auch auf dem Tablet per Touch.
+- **Vorschläge:** Beim Anlegen eines Segments schlägt TrackCraft die Anstiege der Aktivität vor (ab 1 km, 50 Höhenmetern und 3 % Steigung), bei Rad, E-Bike und Ski auch die Abfahrten; mit ◀ ▶ blättern, schon vorhandene Segmente werden übersprungen.
 - TrackCraft findet jedes Segment in allen bisherigen und künftigen Aktivitäten wieder, auch bei GPS-Versatz und Lücken.
 - Bestenlisten gesamt, je Jahr und je Saison, mit Plakette für die Saisonbestzeit, Verlaufsdiagramm und Belastung je Versuch.
 - Segmentliste nach jeder Spalte sortierbar (Kategorie, Steigung, Anzahl Versuche, Bestzeit, letzter Versuch …).
@@ -82,7 +87,7 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 - Einstellungen → **System** zeigt Version, Plattform, Speicherplatz und Warnungen (z. B. fehlgeschlagene Sicherung, wenig Platz, ablaufendes Zertifikat).
 - **Export:** alle Daten als ZIP (Originale, GPX je Aktivität, Fachdaten als JSON), je Aktivität Original oder GPX, die gefilterte Aktivitätenliste als CSV.
 
-**Noch nicht enthalten:** Später denkbar und als [Issues](../../issues) beschrieben: Ausrüstung und Wartung, Leistungsdaten (Watt), Laufprognosen, Gesundheitsdaten, mehrere Benutzer mit Anmeldung, zuschaltbare Erweiterungen (Auswertungen), weitere Importquellen, weitere Sprachen, MCP-Server.
+**Noch nicht enthalten:** Später denkbar und als [Issues](../../issues) beschrieben: Ausrüstung und Wartung, Leistungsdaten (Watt), Laufprognosen, Gesundheitsdaten, mehrere Benutzer mit Anmeldung, zuschaltbare Erweiterungen (Auswertungen), weitere Importquellen, Routenplanung mit Übertragung aufs Gerät, eine Kartenübersicht aller Aktivitäten als Heatmap, imperiale Einheiten, Pulszonen in den Diagrammen, weitere Sprachen, MCP-Server.
 
 ## Sicherheit: nur fürs Heimnetz
 
@@ -126,7 +131,9 @@ tile_url    = "https://tiles.example.org/{z}/{x}/{y}.png"
 attribution = "© OpenStreetMap-Mitwirkende, Kacheln: Beispielanbieter"
 ```
 
-**Ortsvorschlag:** Findet TrackCraft keinen bekannten Ort in der Nähe des Starts, fragt der Server den Dienst Nominatim von OpenStreetMap (`nominatim.openstreetmap.org`) mit der auf gut 10 m gerundeten Startkoordinate. Das lässt sich unter Einstellungen → Orte abschalten; mit `[places] nominatim_url` geht auch eine eigene Nominatim-Instanz.
+**Ortsvorschlag:** Findet TrackCraft keinen bekannten Ort in der Nähe des Starts, fragt der Server den Dienst Nominatim von OpenStreetMap (`nominatim.openstreetmap.org`) mit der auf gut 10 m gerundeten Startkoordinate. Das lässt sich unter Einstellungen → Orte und Höhe abschalten; mit `[places] nominatim_url` geht auch eine eigene Nominatim-Instanz.
+
+**Höhenmodell:** Nur wenn du bei einer Aktivität „Höhe korrigieren“ wählst, lädt der Server die nötigen Kacheln des Höhenmodells Copernicus GLO-30 (je Grad Länge und Breite eine Kachel, einige zehn MB) einmal herunter und legt sie im Datenordner unter `database/dem` ab; die Sicherung lässt sie aus, sie werden bei Bedarf neu geladen. Der Download lässt sich unter Einstellungen → Orte und Höhe abschalten (dann nur mit selbst abgelegten Kacheln); mit `[elevation_model] url` geht auch ein eigener Spiegel.
 
 ## Häufige Fragen
 

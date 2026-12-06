@@ -1,4 +1,4 @@
-// Animiertes GIF für das README: Segment auf der Karte einer Aktivität markieren, anlegen, Bestenliste ansehen.
+// Animiertes GIF für das README: Vorschläge durchblättern, Segment anlegen, Bestenliste ansehen.
 // Braucht eine frische Demo-Instanz (z. B. `trackcraft demo start --reset --no-browser`), weil das Segment angelegt wird.
 // Aufruf (im Ordner scripts/demo):  npm ci && npm run segment-gif -- [https://localhost:8443]
 // Umgebung: PW_CHANNEL=chrome nutzt einen installierten Browser; GIF_FROM/GIF_TO = Anteil der Fahrt (Vorgabe 0.2/0.4),
@@ -95,33 +95,56 @@ const dialog = page.getByRole("dialog");
 await dialog.waitFor();
 await pause(1800); // Karte und Profil laden
 
-// Start- und Zielregler auf der Profilschiene ziehen
-const startSlider = dialog.getByRole("slider", { name: "Start" });
-const rail = await startSlider.locator("..").boundingBox();
-const startHandle = await center(startSlider);
-const endHandle = await center(dialog.getByRole("slider", { name: "Ziel" }));
-const x0 = rail.x;
-const w = rail.width;
-async function drag(from, toX) {
-  await glide({ x: from.x - 60, y: from.y - 40 }, from, 8);
-  await page.mouse.down();
-  await glide(from, { x: toX, y: from.y }, 26);
-  await page.mouse.up();
-  await pause(500);
-}
-// Die Regler dürfen sich nicht kreuzen: liegt das Ziel vor dem bisherigen Start, zuerst den Start ziehen
-if (x0 + w * TO < startHandle.x) {
-  await drag(startHandle, x0 + w * FROM);
-  await drag(endHandle, x0 + w * TO);
+// Vorschläge (#114): durch die vorgeschlagenen Anstiege und Abfahrten blättern und beim ersten bleiben, dem Anstieg
+// nach Lluc. Ohne Vorschläge Start und Ziel mit den Reglern setzen (GIF_FROM/GIF_TO).
+const next = dialog.getByRole("button", { name: /Nächster Vorschlag/ });
+const prev = dialog.getByRole("button", { name: /Vorheriger Vorschlag/ });
+let lastAt = { x: VIEWPORT.width / 2, y: VIEWPORT.height / 2 };
+if (await next.count()) {
+  await pause(1200);
+  const nextAt = await center(next);
+  const prevAt = await center(prev);
+  await glide(lastAt, nextAt, 14);
+  for (let i = 0; i < 2 && (await next.isEnabled()); i++) {
+    await next.click();
+    await pause(1300);
+  }
+  await glide(nextAt, prevAt, 8);
+  while (await prev.isEnabled()) {
+    await prev.click();
+    await pause(900);
+  }
+  lastAt = prevAt;
 } else {
-  await drag(endHandle, x0 + w * TO);
-  await drag(startHandle, x0 + w * FROM);
+  const startSlider = dialog.getByRole("slider", { name: "Start" });
+  const rail = await startSlider.locator("..").boundingBox();
+  const startHandle = await center(startSlider);
+  const endHandle = await center(dialog.getByRole("slider", { name: "Ziel" }));
+  const x0 = rail.x;
+  const w = rail.width;
+  async function drag(from, toX) {
+    await glide({ x: from.x - 60, y: from.y - 40 }, from, 8);
+    await page.mouse.down();
+    await glide(from, { x: toX, y: from.y }, 26);
+    await page.mouse.up();
+    await pause(500);
+  }
+  // Die Regler dürfen sich nicht kreuzen: liegt das Ziel vor dem bisherigen Start, zuerst den Start ziehen
+  if (x0 + w * TO < startHandle.x) {
+    await drag(startHandle, x0 + w * FROM);
+    await drag(endHandle, x0 + w * TO);
+  } else {
+    await drag(endHandle, x0 + w * TO);
+    await drag(startHandle, x0 + w * FROM);
+  }
+  await pause(900);
+  lastAt = endHandle;
 }
 await pause(900);
 
 // Name eintragen und anlegen
 const name = dialog.getByPlaceholder("z. B. Anstieg Wald");
-await glide(endHandle, await center(name), 14);
+await glide(lastAt, await center(name), 14);
 await name.click();
 await name.pressSequentially(NAME, { delay: 60 });
 await pause(600);
