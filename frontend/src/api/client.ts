@@ -301,7 +301,11 @@ export interface Activity {
   distance_m: number | null;
   distance_origin: string | null;
   elevation_gain_m: number | null;
-  elevation_origin: "file" | "hysteresis" | null;
+  /** `dem`: Höhe aus dem Höhenmodell (#105) */
+  elevation_origin: "file" | "hysteresis" | "dem" | null;
+  /** Aufstieg laut Datei, auch wenn eine Höhenkorrektur gilt */
+  elevation_gain_device_m: number | null;
+  elevation_correction: ElevationCorrection | null;
   avg_speed_kmh: number | null;
   avg_heart_rate_bpm: number | null;
   filtered_outliers_count: number;
@@ -371,6 +375,36 @@ export interface LocationSuggestionResponse {
 /** GET/PATCH /places/settings (#22) */
 export interface PlaceSettingsResponse {
   data: { osm_enabled: boolean };
+}
+
+// Höhe korrigieren (#105)
+
+export type ElevationMethod = "dem" | "offset";
+
+export interface ElevationCorrection {
+  method: ElevationMethod;
+  model: string;
+  /** Nur bei `offset`: Verschiebung der Aufzeichnung in Metern */
+  offset_m: number | null;
+  created_at: string;
+}
+
+export interface ElevationPreview {
+  recorded_elevation: boolean;
+  recorded_gain_m: number | null;
+  device_gain_m: number | null;
+  coverage: number;
+  model: string;
+  smoothing_m: number;
+  options: { method: ElevationMethod; elevation_gain_m: number | null; offset_m: number | null }[];
+}
+
+export interface ElevationPreviewResponse {
+  data: ElevationPreview;
+}
+
+export interface ElevationSettingsResponse {
+  data: { download_enabled: boolean };
 }
 
 /** GET/POST /segments/{id}/name-transfer: Name und Ort einer Strecke auf ihre Aktivitäten (#23). */

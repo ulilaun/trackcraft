@@ -3,6 +3,7 @@ import { Link, Navigate, useParams } from "react-router-dom";
 import { Activity, ArrowLeft, CalendarRange, ChevronRight, MapPin, Palette, RefreshCw, Server, type LucideIcon } from "lucide-react";
 import { t, type TextKey } from "../../i18n";
 import { AppearanceSettings } from "./AppearanceSettings";
+import { ElevationSettings } from "./ElevationSettings";
 import { GarminSettings } from "./GarminSettings";
 import { PlaceSettings } from "./PlaceSettings";
 import { PlanTemplateSettings } from "./PlanTemplateSettings";
@@ -16,7 +17,13 @@ const SECTIONS: Section[] = [
   { slug: "synchronisierung", title: "settings.sync", hint: "settings.syncHint", icon: RefreshCw, render: () => <GarminSettings /> },
   { slug: "sportarten", title: "settings.sports", hint: "settings.sportsHint", icon: Activity, render: () => <SportsSettings /> },
   { slug: "plan-vorlagen", title: "settings.planTemplates", hint: "settings.planTemplatesHint", icon: CalendarRange, render: () => <PlanTemplateSettings /> },
-  { slug: "orte", title: "settings.places", hint: "settings.placesHint", icon: MapPin, render: () => <PlaceSettings /> },
+  { slug: "orte", title: "settings.places", hint: "settings.placesHint", icon: MapPin, render: () => (
+      <div className="grid gap-4">
+        <PlaceSettings />
+        <ElevationSettings />
+      </div>
+    ),
+  },
   { slug: "darstellung", title: "settings.appearance", hint: "settings.appearanceHint", icon: Palette, render: () => <AppearanceSettings /> },
   { slug: "system", title: "settings.system", hint: "settings.systemHint", icon: Server, render: () => <SystemPage /> },
 ];

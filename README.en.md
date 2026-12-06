@@ -113,7 +113,7 @@ Via Garmin Connect (personal API key, fetches your whole history) or as FIT and 
 Everything lives in one data folder: a SQLite database and your unchanged original files. TrackCraft backs up both daily to a backup target of your choice (USB drive, second disk or network share), only when something changed, and keeps the last five backups (time and number adjustable); additionally before every schema migration. Restore and the export of all data as ZIP are on the Data page. When moving to another machine, take the key file `secrets.key` along (see the guide), otherwise the Garmin key has to be entered again.
 
 **What leaves my network?**
-Only map tile requests (browser → OpenStreetMap or your provider), the optional place suggestion (server → Nominatim, rounded start coordinate, can be switched off) and, if configured, the Garmin Connect download. No telemetry, no accounts, no cloud.
+Only map tile requests (browser → OpenStreetMap or your provider), the optional place suggestion (server → Nominatim, rounded start coordinate, can be switched off), downloading an elevation model tile when you correct elevation (server → Copernicus, only the area, never the track, can be switched off) and, if configured, the Garmin Connect download. No telemetry, no accounts, no cloud.
 
 **Does it run on a Raspberry Pi or NAS?**
 Yes, with a 64-bit OS (Raspberry Pi 4/5, arm64 NAS): there is a Linux package for arm64 (aarch64) and the Docker images are built for amd64 and arm64. It has not yet been walked through on real Pi hardware; feedback is welcome. Keep the data on an SSD rather than the SD card. A small Proxmox container with Debian is plenty as well.
@@ -128,4 +128,4 @@ Rust backend (Axum, SQLx/SQLite, rustls) and React frontend (React 19, TypeScrip
 
 ## License
 
-TrackCraft is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL).
+TrackCraft is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL). Copernicus GLO-30 elevation model: © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.

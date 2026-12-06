@@ -300,6 +300,85 @@ paths:
       responses:
         '200': {description: 'Geändert', content: {application/json: {schema: {$ref: '#/components/schemas/PlaceSettingsResponse'}}}}
         '400': {$ref: '#/components/responses/BadRequest'}
+  /activities/{id}/elevation-correction/preview:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    post:
+      tags: [Activities]
+      operationId: previewElevationCorrection
+      summary: Höhe korrigieren – Vorschau je Methode
+      description: |
+        #105. Rechnet aus den gespeicherten Messpunkten (nie aus einer früheren Korrektur) und dem Höhenmodell Copernicus GLO-30,
+        was jede passende Methode ergäbe, und speichert nichts an der Aktivität. Fehlende Kacheln werden geladen, wenn
+        `/elevation/settings` das erlaubt (gut 40 MB je Kachel, kann dauern); sonst `409 elevation_tiles_missing` mit `details.tiles`.
+        `409 activity_without_position`, `409 elevation_model_not_covering` mit `details.coverage` (unter 90 % der Punkte mit Modellhöhe),
+        `502 elevation_model_unavailable`, wenn das Laden scheitert.
+      responses:
+        '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/ElevationPreviewResponse'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '502': {$ref: '#/components/responses/BadGateway'}
+  /activities/{id}/elevation-correction:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    put:
+      tags: [Activities]
+      operationId: applyElevationCorrection
+      summary: Höhe korrigieren
+      description: |
+        #105. `dem`: Höhe aus dem Modell ersetzt die Aufzeichnung, der Aufstieg ist dann die Hysterese darüber (der Dateiwert gilt nicht mehr).
+        `offset`: Verlauf bleibt, nur um den Versatz am Start verschoben; der Aufstieg bleibt. Ersetzt eine frühere Korrektur.
+        Originaldatei und Messpunkte bleiben unverändert. Fehler wie bei der Vorschau. Sicherungsrelevant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [method]
+              properties:
+                method: {type: string, enum: [dem, offset]}
+      responses:
+        '200': {description: 'Korrigiert', content: {application/json: {schema: {$ref: '#/components/schemas/ActivityResponse'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '502': {$ref: '#/components/responses/BadGateway'}
+    delete:
+      tags: [Activities]
+      operationId: removeElevationCorrection
+      summary: Original wiederherstellen
+      description: 'Verwirft die Höhenkorrektur; ohne Korrektur unverändert. Sicherungsrelevant.'
+      responses:
+        '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/ActivityResponse'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /elevation/settings:
+    get:
+      tags: [Activities]
+      operationId: getElevationSettings
+      summary: Ob Kacheln des Höhenmodells geladen werden dürfen
+      description: 'Adresse in `[elevation_model] url` (Konfiguration). Ohne Erlaubnis gelten nur Kacheln, die im Ordner `dem` des Datenbankordners liegen.'
+      responses:
+        '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/ElevationSettingsResponse'}}}}
+    patch:
+      tags: [Activities]
+      operationId: updateElevationSettings
+      summary: Einstellung ändern
+      description: 'Sicherungsrelevant.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [download_enabled]
+              properties:
+                download_enabled: {type: boolean}
+      responses:
+        '200': {description: 'Geändert', content: {application/json: {schema: {$ref: '#/components/schemas/ElevationSettingsResponse'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
   /activities/{id}/plan:
     parameters:
       - {$ref: '#/components/parameters/Id'}
@@ -1277,7 +1356,12 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/ErrorResponse'}
     Conflict:
-      description: Zustandskonflikt (zum Beispiel `season_overlap` mit `details.season`, `season_name_taken`, `hr_zone_set_date_taken`, `sub_sport_name_taken`, `sub_sport_in_use` mit `details.activity_count` und `details.mapping_count`, `route_already_matched`, `import_state_changed`, `import_not_confirmable`, `operation_running`, `restore_preview_stale`, `acknowledgement_required` (400), `job_not_retryable`, `garmin_not_configured`, `garmin_sync_running`, `activity_without_position`).
+      description: Zustandskonflikt (zum Beispiel `season_overlap` mit `details.season`, `season_name_taken`, `hr_zone_set_date_taken`, `sub_sport_name_taken`, `sub_sport_in_use` mit `details.activity_count` und `details.mapping_count`, `route_already_matched`, `import_state_changed`, `import_not_confirmable`, `operation_running`, `restore_preview_stale`, `acknowledgement_required` (400), `job_not_retryable`, `garmin_not_configured`, `garmin_sync_running`, `activity_without_position`, `elevation_tiles_missing` mit `details.tiles`, `elevation_model_not_covering` mit `details.coverage`).
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    BadGateway:
+      description: Ein externer Dienst war nicht erreichbar oder lieferte Unbrauchbares (`elevation_model_unavailable`).
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -1379,7 +1463,7 @@ components:
         published_at: {oneOf: [{$ref: '#/components/schemas/Timestamp'}, {type: 'null'}]}
     Activity:
       type: object
-      required: [id, title, description, location, sport_class, source_sport, sub_sport, start_time, start_time_origin, start_time_original, total_time_ms, total_time_origin, total_time_original_ms, distance_m, distance_origin, elevation_gain_m, elevation_origin, avg_speed_kmh, avg_heart_rate_bpm, heart_rate_origin, filtered_outliers_count, max_speed_threshold_kmh, section_count, point_count, has_position, session_index, processing_status, segment_success_count, load, load_method, created_at, updated_at, revision]
+      required: [id, title, description, location, sport_class, source_sport, sub_sport, start_time, start_time_origin, start_time_original, total_time_ms, total_time_origin, total_time_original_ms, distance_m, distance_origin, elevation_gain_m, elevation_origin, elevation_gain_device_m, elevation_correction, avg_speed_kmh, avg_heart_rate_bpm, heart_rate_origin, filtered_outliers_count, max_speed_threshold_kmh, section_count, point_count, has_position, session_index, processing_status, segment_success_count, load, load_method, created_at, updated_at, revision]
       properties:
         id: {$ref: '#/components/schemas/Uuid'}
         title: {type: string, minLength: 1}
@@ -1396,8 +1480,21 @@ components:
         total_time_original_ms: {type: [integer, 'null'], minimum: 0}
         distance_m: {type: [number, 'null'], minimum: 0}
         distance_origin: {type: [string, 'null'], enum: [file, gps_points, null]}
-        elevation_gain_m: {type: [number, 'null'], minimum: 0, description: 'Dateiwert, sonst Hysteresewert des veröffentlichten Stands'}
-        elevation_origin: {type: [string, 'null'], enum: [file, hysteresis, null]}
+        elevation_gain_m: {type: [number, 'null'], minimum: 0, description: 'Dateiwert, sonst Hysteresewert des veröffentlichten Stands; nach Höhenkorrektur `dem` die Hysterese über die korrigierte Höhe'}
+        elevation_origin: {type: [string, 'null'], enum: [file, hysteresis, dem, null], description: '`dem`: Höhe aus dem Höhenmodell (#105)'}
+        elevation_gain_device_m: {type: [number, 'null'], minimum: 0, description: 'Aufstieg laut Datei (Gerätewert), auch wenn eine Korrektur gilt'}
+        elevation_correction:
+          description: 'Höhenkorrektur (#105), null ohne'
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [method, model, offset_m, created_at]
+              additionalProperties: false
+              properties:
+                method: {type: string, enum: [dem, offset]}
+                model: {type: string, examples: [copernicus_glo30]}
+                offset_m: {type: [number, 'null'], description: 'Nur bei `offset`: Verschiebung der Aufzeichnung in Metern'}
+                created_at: {$ref: '#/components/schemas/Timestamp'}
         avg_speed_kmh: {type: [number, 'null'], minimum: 0, description: 'Distanz durch Gesamtzeit, null bei fehlender Distanz oder Gesamtzeit 0'}
         avg_heart_rate_bpm: {type: [integer, 'null'], minimum: 1, maximum: 300}
         heart_rate_origin: {type: [string, 'null'], enum: [file, points, null]}
@@ -1448,6 +1545,8 @@ components:
             distance_origin: file
             elevation_gain_m: 2572
             elevation_origin: file
+            elevation_gain_device_m: 2572
+            elevation_correction: null
             avg_speed_kmh: 20.3
             avg_heart_rate_bpm: 124
             heart_rate_origin: file
@@ -1540,6 +1639,40 @@ components:
           required: [osm_enabled]
           properties:
             osm_enabled: {type: boolean}
+    ElevationSettingsResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [download_enabled]
+          properties:
+            download_enabled: {type: boolean}
+    ElevationPreviewResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [recorded_elevation, recorded_gain_m, device_gain_m, coverage, model, smoothing_m, options]
+          properties:
+            recorded_elevation: {type: boolean, description: 'Ob die Messpunkte eine Höhe haben (dann warnt die Oberfläche vor dem Überschreiben)'}
+            recorded_gain_m: {type: [number, 'null'], minimum: 0, description: 'Aufstieg ohne Korrektur (Datei, sonst Hysterese)'}
+            device_gain_m: {type: [number, 'null'], minimum: 0}
+            coverage: {type: number, minimum: 0, maximum: 1, description: 'Anteil der Punkte mit Position, für die das Modell eine Höhe hat'}
+            model: {type: string}
+            smoothing_m: {type: number, minimum: 0}
+            options:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [method, elevation_gain_m, offset_m]
+                properties:
+                  method: {type: string, enum: [dem, offset]}
+                  elevation_gain_m: {type: [number, 'null'], minimum: 0}
+                  offset_m: {type: [number, 'null']}
     NameTransferResponse:
       type: object
       required: [data]

@@ -24,10 +24,12 @@ use crate::sports;
 pub const SPORT_CLASSES: &[&str] = &["cycling", "ebike", "running", "skiing", "swimming", "studio", "unknown"];
 
 /// Spalten einer Aktivität samt abgeleiteter Werte; `elevation` ist Dateiwert, sonst Hysterese des veröffentlichten Stands.
+/// Ersetzt eine Höhenkorrektur die Höhe (#105, `dem`), gilt nur die Hysterese über die korrigierten Punkte.
 pub(crate) const BASE: &str = "SELECT a.id, a.title, a.description, a.location, a.sport_class, a.source_sport, a.sub_sport, \
     a.start_time_ms, a.start_time_original_ms, a.start_time_origin, a.total_time_ms, a.total_time_original_ms, a.total_time_origin, \
     a.distance_m, a.distance_origin, a.elevation_gain_file_m, c.hysteresis_gain_m, \
-    coalesce(a.elevation_gain_file_m, c.hysteresis_gain_m) AS elevation, \
+    CASE WHEN ec.method = 'dem' THEN c.hysteresis_gain_m ELSE coalesce(a.elevation_gain_file_m, c.hysteresis_gain_m) END AS elevation, \
+    ec.method AS ec_method, ec.model AS ec_model, ec.offset_m AS ec_offset_m, ec.created_at_ms AS ec_created_at_ms, \
     a.avg_heart_rate_bpm, a.heart_rate_origin, a.filtered_outliers_count, a.max_speed_threshold_kmh, \
     (SELECT count(*) FROM track_sections t WHERE t.activity_id = a.id) AS section_count, \
     (SELECT coalesce(sum(t.point_count), 0) FROM track_sections t WHERE t.activity_id = a.id) AS point_count, \
@@ -40,7 +42,8 @@ pub(crate) const BASE: &str = "SELECT a.id, a.title, a.description, a.location, 
     AS segment_success_count, l.trimp AS load_trimp, l.method AS load_method \
     FROM activities a LEFT JOIN activity_calculations c ON c.activity_id = a.id \
     AND c.calculation_version_id = (SELECT id FROM calculation_versions WHERE status = 'published') \
-    LEFT JOIN activity_loads l ON l.activity_id = a.id";
+    LEFT JOIN activity_loads l ON l.activity_id = a.id \
+    LEFT JOIN elevation_corrections ec ON ec.activity_id = a.id";
 
 fn avg_speed(distance: Option<f64>, total_ms: i64) -> Option<f64> {
     match distance {
@@ -54,7 +57,9 @@ fn activity_json(r: &SqliteRow) -> Value {
     let total: i64 = r.get("total_time_ms");
     let file_gain: Option<f64> = r.get("elevation_gain_file_m");
     let hyst: Option<f64> = r.get("hysteresis_gain_m");
+    let correction: Option<String> = r.get("ec_method");
     let (gain, gain_origin) = match (file_gain, hyst) {
+        (_, h) if correction.as_deref() == Some("dem") => (h, h.map(|_| "dem")),
         (Some(g), _) => (Some(g), Some("file")),
         (None, Some(h)) => (Some(h), Some("hysteresis")),
         _ => (None, None),
@@ -77,6 +82,9 @@ fn activity_json(r: &SqliteRow) -> Value {
         "distance_origin": r.get::<Option<String>, _>("distance_origin"),
         "elevation_gain_m": gain,
         "elevation_origin": gain_origin,
+        // Höhenkorrektur (#105); der Aufstieg aus der Datei steht daneben
+        "elevation_gain_device_m": file_gain,
+        "elevation_correction": crate::elevation::correction_json(correction, r.get("ec_model"), r.get("ec_offset_m"), r.get("ec_created_at_ms")),
         "avg_speed_kmh": avg_speed(distance, total),
         "avg_heart_rate_bpm": r.get::<Option<i64>, _>("avg_heart_rate_bpm"),
         "heart_rate_origin": r.get::<Option<String>, _>("heart_rate_origin"),

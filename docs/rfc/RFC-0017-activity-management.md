@@ -6,7 +6,7 @@ Status: Konsolidierte Regeln, Piggy 008.
 
 Titel/Datum/bekannte Distanz/Gesamtzeit mit Herkunft/Höhen/Trainingswerte anzeigen. Ohne GPS Geometriehinweis, fehlende Werte unbekannt statt null. Herkunft kennzeichnen, kein Unvollständigkeitshinweis.
 
-Aktivität besitzt eigenen `user_id`-Verweis, automatisch aktueller fester Benutzer beim Import, keine Auswahl. Titel/optionale Beschreibung/optionaler Ort (freies Feld; ist er leer, belegt der Bearbeiten-Dialog einen Vorschlag vor, siehe „Ortsvorschlag“)/Sportklasse editierbar; keine Track-/Distanzbearbeitung. Start und Gesamtzeit beim Import einzugeben, wenn die Datei weder GPS-Punkte noch Zeitangaben enthält, und bei jeder Aktivität jederzeit korrigierbar (etwa falsche Geräteuhr). Messpunkte und Segmentversuche behalten die Gerätezeit, Originalwerte bleiben erhalten, Herkunft „manuell korrigiert“. Untertyp als Freitext bearbeitbar.
+Aktivität besitzt eigenen `user_id`-Verweis, automatisch aktueller fester Benutzer beim Import, keine Auswahl. Titel/optionale Beschreibung/optionaler Ort (freies Feld; ist er leer, belegt der Bearbeiten-Dialog einen Vorschlag vor, siehe „Ortsvorschlag“)/Sportklasse editierbar; keine Track-/Distanzbearbeitung (Höhe korrigieren siehe unten). Start und Gesamtzeit beim Import einzugeben, wenn die Datei weder GPS-Punkte noch Zeitangaben enthält, und bei jeder Aktivität jederzeit korrigierbar (etwa falsche Geräteuhr). Messpunkte und Segmentversuche behalten die Gerätezeit, Originalwerte bleiben erhalten, Herkunft „manuell korrigiert“. Untertyp als Freitext bearbeitbar.
 
 Sport nur eindeutige Quelle, sonst unknown; manuelle Korrektur mit Neuberechnung. Untertyp als Schlüssel aus dem Katalog der Sportklasse (Auswahl, „Neuer Untertyp …“ legt einen Katalogeintrag an); der Import setzt ihn nur über einen exakten Eintrag der Sportart-Zuordnung, sonst leer (RFC-0008). Titel beim Import aus der Datei, sonst Ersatztitel (RFC-0008). Nur Sportklasse trennt Bestenlisten.
 
@@ -29,6 +29,20 @@ Aktivität samt Messpunkten/Zuordnungen/Versuchen entfernen, PRs/Statistik neu b
 Historische Backups bleiben bis Retention, Restore kann Gelöschtes zurückbringen. Vollständiger Reimport nach vollständiger Entfernung; fehlende FIT-Sessions schon bei verbliebenen Geschwistern ergänzbar.
 
 Erstellungs-/Änderungszeit und fachliche Revision führen. Tags/Bulkedit/Massenlöschung und manuelle Erfassung von Aktivitäten ohne Datei spätere Option (V2, RFC-0100)en. Original- und GPX-Download nach RFC-0019, kein Backupdownload, keine Streak.
+
+## Höhe korrigieren
+
+#105, Uli 02.12.2026 und 06.12.2026. Im Bearbeiten-Dialog öffnet bei Aktivitäten mit GPS-Punkten der Knopf **„Höhe korrigieren …“** einen eigenen Dialog. Das Höhenmodell ist **Copernicus GLO-30** (30 m); es läuft nur auf Anforderung, nie beim Import.
+
+1. **Vorschau** (`POST /activities/{id}/elevation-correction/preview`): Grundlage sind immer die gespeicherten Messpunkte, nie eine frühere Korrektur. Die Modellhöhe wird bilinear zwischen den Pixelmitten gelesen und entlang der Strecke über `[elevation_model] smoothing_m` gemittelt (Vorgabe 300 m), weil Copernicus die Oberfläche misst (Wald, Gebäude, Brücken). Gemessen an 687 Aktivitäten mit Barometer-Aufstieg aus Ulis Bestand (06.12.2026, `backend/examples/dem_measure.rs`, Hysterese 3 m): mit 300 m liegt Copernicus im Mittel +0,7 % neben dem Gerätewert (Median +1,3 %, mittlere Abweichung 8,8 %; Rad +1,7 %, Laufen −3,7 %, Ski −4,7 %), mit 100 m +30 %, mit 500 m −12 %. Haben weniger als 90 % der Punkte mit Position eine Modellhöhe, wird nicht korrigiert (`elevation_model_not_covering`).
+2. **Methoden**, jede mit dem Aufstieg, der herauskäme; die Wahl trifft der Benutzer (Uli 06.12.2026), weil Dateien nicht verlässlich sagen, ob ein Barometer misst:
+   - `dem`: Modellhöhe ersetzt die Höhe (keine Höhe aufgezeichnet, oder GPS-Höhe von Handy und Uhr ohne Barometer). Punkte ohne Position verlieren ihre Höhe.
+   - `offset` (nur mit aufgezeichneter Höhe): Barometerverlauf bleibt, verschoben um den Median der Differenz Modell − Aufzeichnung auf den ersten 1000 m (zu wenige Punkte: ganze Strecke). Der Aufstieg ändert sich nicht.
+3. Überschreibt die Korrektur eine aufgezeichnete Höhe, steht vor dem Übernehmen eine **Warnung**.
+4. **Übernehmen** (`PUT …/elevation-correction`) schreibt `track_sections.corrected_data` und `elevation_corrections` (RFC-0001), trägt den Hysteresewert in den veröffentlichten Berechnungsstand ein und erhöht die Revision. Profil, Aufstieg, Statistik, Rekorde, GPX-Export und neue Strecken aus der Aktivität nutzen die korrigierte Höhe; das Matching braucht nur Positionen. Die Detailseite zeigt „Höhe korrigiert“ mit dem Gerätewert daneben.
+5. **„Original wiederherstellen“** (`DELETE …/elevation-correction`) verwirft die Korrektur. Originaldatei und `data` bleiben in jedem Fall unverändert; ein Ersetzen der Aktivität beim Import verwirft die Korrektur ebenfalls.
+
+**Kacheln:** 1° × 1°, gut 40 MB, im Ordner `dem` des Datenbankordners. Fehlen sie, lädt der Server sie von `[elevation_model] url` (Vorgabe öffentlicher AWS-Bucket, kein Schlüssel), wenn unter Einstellungen → Orte und Höhe erlaubt (`elevation_settings.download_enabled`, Vorgabe an) – wie der OpenStreetMap-Abruf des Ortsvorschlags (Uli 06.12.2026). Der Abruf verrät nur ein Gebiet von etwa 70 × 110 km, keinen Punkt des Tracks; Online-Höhendienste, die den Track bekämen, gibt es nicht. Ohne Erlaubnis gelten nur Kacheln, die jemand selbst in den Ordner legt; der Dialog nennt die fehlenden Namen (`elevation_tiles_missing`). Für Meer gibt es keine Kachel, dann bleibt eine Markierung `<Name>.none`. Quellenangabe im Dialog und im README: „© DLR e.V. 2010–2014 und © Airbus Defence and Space GmbH 2014–2018, bereitgestellt im Rahmen von COPERNICUS durch die Europäische Union und die ESA“.
 
 ## Ortsvorschlag
 

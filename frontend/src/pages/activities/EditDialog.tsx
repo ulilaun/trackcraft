@@ -18,7 +18,7 @@ import { problemText } from "../../components/Problem";
 import { IconSelect } from "../../components/IconSelect";
 import { SportIcon, SubSportIcon } from "../../components/SportIcon";
 import { t, type TextKey } from "../../i18n";
-import { dateTime, duration } from "../../utils/format";
+import { dateTime, duration, num } from "../../utils/format";
 import { subSportEntryLabel } from "../../utils/sports";
 import { formProblem, initialForm, NEW_SUB_SPORT, patchOf, SPORT_CLASSES, subSportOptions, withSportClass, type EditForm } from "./editModel";
 
@@ -36,17 +36,32 @@ function Field({ label, children, hint, plain = false }: { label: string; childr
   );
 }
 
-/** Bearbeiten nach RFC-0017: Titel, Beschreibung, Ort, Sportklasse, Untertyp, Korrektur von Start und Gesamtzeit. */
+function elevationState(a: Activity): string {
+  const c = a.elevation_correction;
+  if (c?.method === "dem") return t("edit.elevation.dem");
+  if (c?.method === "offset") {
+    const o = c.offset_m ?? 0;
+    return t("edit.elevation.offset", { offset: `${o > 0 ? "+" : o < 0 ? "−" : "±"}${num(Math.abs(o), Number.isInteger(o) ? 0 : 1)} m` });
+  }
+  return t(a.elevation_origin ? "edit.elevation.recorded" : "edit.elevation.none");
+}
+
+/**
+ * Bearbeiten nach RFC-0017: Titel, Beschreibung, Ort, Sportklasse, Untertyp, Korrektur von Start und Gesamtzeit.
+ * „Höhe korrigieren“ (#105) öffnet einen eigenen Dialog über `onElevation`.
+ */
 export function EditDialog({
   activity: a,
   timeZone,
   catalog,
   onClose,
+  onElevation,
 }: {
   activity: Activity;
   timeZone?: string;
   catalog?: SubSportCatalog;
   onClose: () => void;
+  onElevation?: () => void;
 }) {
   const [stored, setForm] = useState<EditForm>(() => initialForm(a, timeZone));
   let form = stored;
@@ -257,6 +272,17 @@ export function EditDialog({
             </div>
           )}
         </section>
+        {a.has_position && onElevation && (
+          <section className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line px-3 py-2">
+            <span className="grid gap-0.5">
+              <span className="text-sm font-medium">{t("edit.elevation.title")}</span>
+              <span className="text-xs text-muted">{elevationState(a)}</span>
+            </span>
+            <button type="button" className={secondaryButton} disabled={busy} onClick={onElevation}>
+              {t("edit.elevation.button")}
+            </button>
+          </section>
+        )}
         {error && <p className="text-sm text-danger">{error}</p>}
         <button type="submit" hidden />
       </form>

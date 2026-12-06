@@ -62,6 +62,7 @@ Die Einträge verwenden dieselben Darstellungen wie die API (OpenAPI), damit es 
 | `plan` | `units` (alle Einheiten), `goals`, `templates` wie in `GET /plan` bzw. `GET /plan/templates` |
 | `sport_mappings`, `sub_sports` | wie `GET /sport-mappings` bzw. `GET /sub-sports` |
 | `place_settings` | wie `GET /places/settings` |
+| `elevation_settings` | wie `GET /elevation/settings` |
 | `garmin` | Einstellungen des Garmin-Abrufs (`enabled`, `start_date`, `interval_minutes`, `configured`), **ohne Schlüssel** |
 | `backup_settings` | `daily_time`, `keep` |
 | `missing_originals` | Archivpfade, die beim Export fehlten |

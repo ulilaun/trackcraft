@@ -145,7 +145,7 @@ Die Meldung (`lock_reason`, RFC-0003) nennt Beginn und Ende des ersten erkannten
 | Distanz | Dateiwert (vorhanden und größer 0, 0 gilt als fehlend), sonst GPS-Berechnung auf WGS84 ohne Höhe über die gefilterten Punkte je Abschnitt | sonst unbekannt (`NULL`) |
 | Gesamtzeit (inklusive Pausen) | Dateiwert, sonst erster bis letzter GPS-Punkt, sonst manuelle Eingabe | Herkunft wird gespeichert, keine Bewegungszeit |
 | Start | Dateiwert, sonst erster Punkt, sonst manuelle Eingabe | jede Aktivität hat einen Start |
-| Aufstieg | Dateiwert (größer 0), sonst Hysterese über die Höhen der gespeicherten Messpunkte | Hysteresewert gehört zur Berechnungsversion (RFC-0007), fehlende Höhe ist unbekannt, nicht 0 |
+| Aufstieg | Dateiwert (größer 0), sonst Hysterese über die Höhen der gespeicherten Messpunkte. Nach „Höhe korrigieren“ mit Methode `dem` (RFC-0017) nur noch die Hysterese über die korrigierten Höhen; der Dateiwert bleibt als Gerätewert sichtbar. Methode `offset` ändert den Aufstieg nicht | Hysteresewert gehört zur Berechnungsversion (RFC-0007), fehlende Höhe ist unbekannt, nicht 0 |
 | Durchschnitt | Distanz geteilt durch Gesamtzeit | bei Gesamtzeit 0 oder fehlender Distanz kein Wert, Herkunft wird angezeigt |
 | Durchschnittliche Herzfrequenz | Dateiwert (FIT-Session, größer 0), sonst Mittelwert der Herzfrequenzwerte der Messpunkte, falls vorhanden | sonst unbekannt, nur Anzeigewert ohne HF-Analyse, Herkunft in `heart_rate_origin` |
 | Titel | GPX: `<name>` des ersten `<trk>`, sonst `<metadata><name>`, getrimmt und nicht leer; FIT hat kein Titelfeld | sonst Ersatztitel aus Bezeichnung und lokalem Start `TT.MM.JJJJ HH:MM` in der Konfigurationszone, z. B. `Rennrad 02.07.2023 10:02`. Bezeichnung ist der Untertyp, sonst die Sportklasse (`Radfahren`, `E-Bike`, `Laufen`), bei `unknown` `Aktivität`. Im Importdialog ist der Titel je Session editierbar (RFC-0003 `SessionDecision.title`), beim Ersetzen gilt die Übernahme aus `carry_over` vorrangig |
@@ -153,7 +153,7 @@ Die Meldung (`lock_reason`, RFC-0003) nennt Beginn und Ende des ersten erkannten
 
 ### Höhenhysterese
 
-Die Hysterese läuft über die gespeicherten Messpunkte, also nach dem Outlier-Filter (Abschnitt 5), bei Segmenten über die Referenzpunkte. Sie wird je Abschnitt berechnet und über die Abschnitte summiert, ohne Verbindung über Abschnittsgrenzen (Abschnitt 3). Die Schwelle `s` ist `[processing.elevation] hysteresis_m`, Vorgabe 3 m (RFC-0021).
+Die Hysterese läuft über die gespeicherten Messpunkte, also nach dem Outlier-Filter (Abschnitt 5), mit korrigierter Höhe, wo es eine gibt (RFC-0017 „Höhe korrigieren“), bei Segmenten über die Referenzpunkte. Sie wird je Abschnitt berechnet und über die Abschnitte summiert, ohne Verbindung über Abschnittsgrenzen (Abschnitt 3). Die Schwelle `s` ist `[processing.elevation] hysteresis_m`, Vorgabe 3 m (RFC-0021).
 
 Die Referenzhöhe `r` ist zunächst die erste verfügbare Höhe des Abschnitts. Für jede weitere Höhe `h` gilt `d = h − r`:
 

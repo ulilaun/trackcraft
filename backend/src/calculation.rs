@@ -62,12 +62,14 @@ pub async fn meta(db: &Db) -> anyhow::Result<Value> {
     })
 }
 
-/// Liest alle Abschnitte einer Aktivität.
+/// Liest alle Abschnitte einer Aktivität, mit korrigierter Höhe, falls vorhanden (#105).
 pub async fn sections(conn: &mut SqliteConnection, activity_id: &str) -> anyhow::Result<Vec<Vec<Point>>> {
-    let rows = sqlx::query("SELECT point_count, data FROM track_sections WHERE activity_id = ? ORDER BY section_index")
-        .bind(activity_id)
-        .fetch_all(conn)
-        .await?;
+    let rows = sqlx::query(
+        "SELECT point_count, coalesce(corrected_data, data) AS data FROM track_sections WHERE activity_id = ? ORDER BY section_index",
+    )
+    .bind(activity_id)
+    .fetch_all(conn)
+    .await?;
     rows.iter()
         .map(|r| {
             let n: i64 = r.get("point_count");

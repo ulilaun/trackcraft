@@ -2,6 +2,7 @@
 
 pub mod activities;
 pub mod backup;
+pub mod elevation;
 pub mod error;
 pub mod export;
 pub mod garmin;
@@ -85,6 +86,9 @@ pub fn router(state: AppState) -> Router {
         .route("/activities/{id}/original", get(export::original))
         .route("/activities/{id}/gpx", get(export::gpx))
         .route("/activities/{id}/location-suggestion", get(places::suggestion))
+        .route("/activities/{id}/elevation-correction", put(elevation::apply).delete(elevation::remove))
+        .route("/activities/{id}/elevation-correction/preview", post(elevation::preview))
+        .route("/elevation/settings", get(elevation::get_settings).patch(elevation::update_settings))
         .route("/activities/{id}/plan", get(plan::for_activity))
         .route("/plan", get(plan::list))
         .route("/plan/units", post(plan::create))

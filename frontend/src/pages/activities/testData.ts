@@ -20,6 +20,8 @@ export function activity(over: Partial<Activity> = {}): Activity {
     distance_origin: "file",
     elevation_gain_m: 312,
     elevation_origin: "hysteresis",
+    elevation_gain_device_m: null,
+    elevation_correction: null,
     avg_speed_kmh: 25,
     avg_heart_rate_bpm: 128,
     filtered_outliers_count: 0,
