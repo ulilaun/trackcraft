@@ -95,13 +95,50 @@ fn share_near(a: &[(f64, f64)], b: &Grid, tol_m: f64) -> f64 {
 
 /// Überdeckung zweier Linien (Positionen Grad·10^7) in beide Richtungen: (Anteil von `a` nahe `b`, umgekehrt).
 pub fn overlap(a: &[(i32, i32)], b: &[(i32, i32)], tol_m: f64) -> (f64, f64) {
-    let Some(&origin) = a.first() else { return (0.0, 0.0) };
-    let plane = Plane::new(origin);
-    let pa: Vec<_> = a.iter().map(|p| plane.xy(*p)).collect();
-    let pb: Vec<_> = b.iter().map(|p| plane.xy(*p)).collect();
-    let ga = Grid::new(&resample(&pa, DENSE_STEP_M), tol_m);
-    let gb = Grid::new(&resample(&pb, DENSE_STEP_M), tol_m);
-    (share_near(&pa, &gb, tol_m), share_near(&pb, &ga, tol_m))
+    match Reference::new(a, tol_m) {
+        Some(r) => (r.share_near(b), r.share_of(b)),
+        None => (0.0, 0.0),
+    }
+}
+
+/// Eine Linie, gegen die viele andere geprüft werden (#118): Ebene und Gitter werden nur einmal gebaut.
+pub struct Reference {
+    plane: Plane,
+    line: Vec<(f64, f64)>,
+    grid: Grid,
+    tol_m: f64,
+}
+
+impl Reference {
+    /// `None` ohne Punkte.
+    pub fn new(a: &[(i32, i32)], tol_m: f64) -> Option<Self> {
+        let &origin = a.first()?;
+        let plane = Plane::new(origin);
+        let line: Vec<_> = a.iter().map(|p| plane.xy(*p)).collect();
+        let grid = Grid::new(&resample(&line, DENSE_STEP_M), tol_m);
+        Some(Self { plane, line, grid, tol_m })
+    }
+
+    /// Anteil von `b`, der höchstens die Toleranz neben dieser Linie liegt. Billig: baut kein Gitter für `b`.
+    pub fn share_of(&self, b: &[(i32, i32)]) -> f64 {
+        let pb: Vec<_> = b.iter().map(|p| self.plane.xy(*p)).collect();
+        share_near(&pb, &self.grid, self.tol_m)
+    }
+
+    /// Wie `share_of`, aber nur über die gegebenen Punkte, ohne Zwischenproben: schneller Vorfilter für ausgedünnte Linien.
+    pub fn share_of_points(&self, b: &[(i32, i32)]) -> f64 {
+        if b.is_empty() {
+            return 0.0;
+        }
+        b.iter().filter(|p| self.grid.near(self.plane.xy(**p), self.tol_m)).count() as f64 / b.len() as f64
+    }
+
+    /// Anteil dieser Linie, der höchstens die Toleranz neben `b` liegt.
+    pub fn share_near(&self, b: &[(i32, i32)]) -> f64 {
+        let pb: Vec<_> = b.iter().map(|p| self.plane.xy(*p)).collect();
+        let gb = Grid::new(&resample(&pb, DENSE_STEP_M), self.tol_m);
+        share_near(&self.line, &gb, self.tol_m)
+    }
 }
 
 /// Gleiche Runde: beide Richtungen mindestens `SIMILAR_SHARE`.

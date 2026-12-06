@@ -1,0 +1,146 @@
+import { memo, useMemo, useState } from "react";
+import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { t, type TextKey } from "../../i18n";
+import { duration, num } from "../../utils/format";
+import { compareChartData, nearestDatum, type CompareDatum } from "./activityCompareModel";
+import { available, type Channel, type TrackPoint } from "./trackModel";
+import { COLOR_A, COLOR_B } from "./TwoTrackMap";
+
+interface Props {
+  a: TrackPoint[];
+  b: TrackPoint[];
+  running: boolean;
+  /** Punkte unter dem Cursor, Indizes in `a` bzw. `b`; null beim Verlassen. */
+  onHover: (hover: { a: number | null; b: number | null } | null) => void;
+}
+
+const CHANNELS: Channel[] = ["speed", "hr", "ele"];
+
+function channelLabel(c: Channel, running: boolean): string {
+  if (c === "speed") return t(running ? "detail.chart.pace" : "detail.chart.speed");
+  return t(`detail.chart.${c}` as TextKey);
+}
+
+function unit(c: Channel, running: boolean): string {
+  return c === "ele" ? "m" : c === "hr" ? "bpm" : running ? "/km" : "km/h";
+}
+
+/** Achsen- und Tooltipwert; Pace in Minuten je km als `m:ss`. */
+function fmt(c: Channel, running: boolean, v: number): string {
+  if (c === "speed" && running) return duration(v * 60_000);
+  return num(v, c === "speed" ? 1 : 0);
+}
+
+function Dot({ color }: { color: string }) {
+  return <i className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: color }} aria-hidden="true" />;
+}
+
+/** Tooltip: Distanz, A, B und Unterschied B − A. */
+function Tip({ d, c, running }: { d: CompareDatum; c: Channel; running: boolean }) {
+  const u = unit(c, running);
+  const v = (x: number | null) => (x == null ? "–" : `${fmt(c, running, x)} ${u}`);
+  const diff = d.a != null && d.b != null ? d.b - d.a : null;
+  const sign = diff == null ? "" : diff > 0 ? "+" : diff < 0 ? "−" : "±";
+  return (
+    <div className="grid gap-0.5 rounded-[10px] border border-line bg-card px-2.5 py-1.5 text-xs shadow-sm" data-testid="compare-chart-tip">
+      <div className="text-muted">{`${num(d.x, 2)} km`}</div>
+      <div className="num flex items-center gap-1.5">
+        <Dot color={COLOR_A} /> {"A"} {v(d.a)}
+      </div>
+      <div className="num flex items-center gap-1.5">
+        <Dot color={COLOR_B} /> {"B"} {v(d.b)}
+      </div>
+      {diff != null && <div className="num text-muted">{t("compare.chart.diff", { value: `${sign}${fmt(c, running, Math.abs(diff))} ${u}` })}</div>}
+    </div>
+  );
+}
+
+/**
+ * Beide Aktivitäten über der Distanz ab ihrem Start (#118), ein wählbarer Kanal, A blau und B orange. Fährt man darüber,
+ * zeigt die Karte die Punkte von A und B an dieser Stelle.
+ */
+export const CompareChart = memo(function CompareChart({ a, b, running, onHover }: Props) {
+  const options = useMemo(() => CHANNELS.filter((c) => available(a, c) || available(b, c)), [a, b]);
+  const [chosen, setChosen] = useState<Channel>("speed");
+  const c = options.includes(chosen) ? chosen : (options[0] ?? "speed");
+  const data = useMemo(() => compareChartData(a, b, c, running), [a, b, c, running]);
+  const [at, setAt] = useState<CompareDatum | null>(null);
+
+  if (data.length < 2 || options.length === 0) return <p className="text-sm text-muted">{t("detail.chart.empty")}</p>;
+
+  const move = (s: { activeLabel?: string | number | undefined }) => {
+    if (s.activeLabel == null) return;
+    const d = nearestDatum(data, Number(s.activeLabel)) ?? null;
+    setAt(d);
+    onHover(d ? { a: d.ia, b: d.ib } : null);
+  };
+  const leave = () => {
+    setAt(null);
+    onHover(null);
+  };
+  const reversed = c === "speed" && running;
+
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">{t("compare.chart.title")}</h2>
+        <span className="flex items-center gap-1.5 text-xs text-muted">
+          <Dot color={COLOR_A} /> {"A"}
+        </span>
+        <span className="flex items-center gap-1.5 text-xs text-muted">
+          <Dot color={COLOR_B} /> {"B"}
+        </span>
+        <span className="flex-1" />
+        <label className="flex items-center gap-1.5 text-xs text-muted">
+          {t("compare.chart.channel")}
+          <select
+            className="rounded-lg border border-line bg-card-2 px-2 py-1 text-sm text-text"
+            value={c}
+            onChange={(e) => setChosen(e.target.value as Channel)}
+            data-testid="compare-chart-channel"
+          >
+            {options.map((o) => (
+              <option key={o} value={o}>
+                {channelLabel(o, running)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="h-[260px] touch-pan-y select-none" data-testid="compare-chart">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart
+            data={data}
+            margin={{ top: 4, right: 4, bottom: 0, left: 4 }}
+            onMouseMove={move}
+            onMouseLeave={leave}
+            onTouchMove={move}
+            onTouchEnd={leave}
+          >
+            <CartesianGrid stroke="var(--tc-line)" vertical={false} />
+            <XAxis
+              dataKey="x"
+              type="number"
+              domain={["dataMin", "dataMax"]}
+              tickFormatter={(v: number) => `${num(v, 0)} km`}
+              tick={{ fill: "var(--tc-muted)", fontSize: 11 }}
+              stroke="var(--tc-line)"
+            />
+            <YAxis
+              reversed={reversed}
+              domain={["auto", "auto"]}
+              tickFormatter={(v: number) => fmt(c, running, v)}
+              tick={{ fill: "var(--tc-muted)", fontSize: 11 }}
+              stroke="var(--tc-line)"
+              width={48}
+            />
+            <Tooltip isAnimationActive={false} content={() => (at ? <Tip d={at} c={c} running={running} /> : null)} />
+            <Line dataKey="a" name="A" type="monotone" stroke={COLOR_A} strokeWidth={1.6} isAnimationActive={false} dot={false} activeDot={{ r: 3 }} connectNulls={false} />
+            <Line dataKey="b" name="B" type="monotone" stroke={COLOR_B} strokeWidth={1.4} isAnimationActive={false} dot={false} activeDot={{ r: 3 }} connectNulls={false} />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+      <p className="mt-1.5 text-xs text-muted">{t("compare.chart.hint")}</p>
+    </div>
+  );
+});
