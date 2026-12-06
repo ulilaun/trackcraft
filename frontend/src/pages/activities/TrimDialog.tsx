@@ -257,6 +257,7 @@ function Editor({
           removed={removed}
           tone={mode === "cut" ? "remove" : "keep"}
           onFit={(what) => setZoom(what === "sel" ? range : null)}
+          grow={zoom != null}
         />
         <SelectionBar
           points={points}

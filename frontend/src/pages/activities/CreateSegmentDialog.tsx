@@ -306,6 +306,7 @@ function Editor({
               tileUrl={tileUrl}
               attribution={attribution}
               onFit={route ? undefined : (what) => setZoom(what === "sel" ? range : null)}
+              grow={zoom != null}
             />
             <SelectionBar
               points={points}
