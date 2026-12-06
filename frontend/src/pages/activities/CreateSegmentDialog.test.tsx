@@ -173,6 +173,21 @@ describe("Segment erstellen", () => {
 });
 
 describe("Strecke erstellen", () => {
+  it("Segment: X-Achse km als Vorgabe, auf Zeit umschaltbar; Strecke ohne Umschalter (#119)", async () => {
+    setup("segment");
+    const dialog = await ready("Segment erstellen");
+    const km = within(dialog).getByRole("button", { name: "km" });
+    expect(km).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Zeit" }));
+    expect(within(dialog).getByRole("button", { name: "Zeit" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("Strecke: keine Zeitachse (#119)", async () => {
+    setup("route");
+    const dialog = await ready("Strecke erstellen");
+    expect(within(dialog).queryByRole("button", { name: "Zeit" })).not.toBeInTheDocument();
+  });
+
   it("beginnt 500 m vom Rand, begrenzt auf den Rand und übernimmt den Titel", async () => {
     setup("route");
     const dialog = await ready("Strecke erstellen");

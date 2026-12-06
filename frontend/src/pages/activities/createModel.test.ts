@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { TrackSection } from "../../api/client";
 import {
+  axisPoints,
   clamp,
+  hasTime,
+  windowAxis,
+  zoomWindow,
   createProblem,
   detailWindow,
   distanceM,
@@ -219,5 +223,40 @@ describe("zoomTargets (#79)", () => {
   });
   it("Segment: die ganze Auswahl", () => {
     expect(zoomTargets("segment", pts, [1, 3])).toEqual([pts[1], pts[2], pts[3]]);
+  });
+});
+
+describe("X-Achse Zeit und Zoom (#119)", () => {
+  it("erkennt Zeitstempel und füllt Lücken mit der vorigen Zeit", () => {
+    const pts = line(5);
+    expect(hasTime(pts)).toBe(true);
+    expect(hasTime(pts.map((p) => ({ ...p, t: null })))).toBe(false);
+    expect(hasTime(pts.map((p) => ({ ...p, t: 0 })))).toBe(false);
+    const gaps = pts.map((p, i) => ({ ...p, t: i === 0 || i === 3 ? null : p.t }));
+    expect(axisPoints(gaps, "time").map((p) => p.d)).toEqual([10, 10, 20, 20, 40]);
+    expect(axisPoints(pts, "distance")).toBe(pts);
+  });
+
+  it("Pause: Zeitachse zeigt sie breit, Distanzachse kaum", () => {
+    // 10 Punkte, nach Punkt 4 eine Stunde Pause am selben Ort
+    const pts = line(10).map((p, i) => ({ ...p, t: i <= 4 ? i * 10 : 3600 + i * 10 }));
+    const xs = axisPoints(pts, "time");
+    const axis = makeAxis("segment", total(xs), 0, 0);
+    expect(axis.fx(xs[5]!.d - xs[0]!.d) - axis.fx(xs[4]!.d - xs[0]!.d)).toBeGreaterThan(0.9);
+    expect(idxAt(xs, 3600)).toBe(5);
+  });
+
+  it("Ausschnitt: Auswahl plus Rand und wächst mit der Auswahl", () => {
+    const pts = line(101); // 0 … 1000 s
+    const xs = axisPoints(pts, "time");
+    expect(zoomWindow(xs, [40, 60], [40, 60])).toEqual({ from: 350, to: 650 });
+    // Auswahl über den Rand hinaus geschoben → Ausschnitt reicht bis dahin
+    expect(zoomWindow(xs, [40, 60], [40, 90])).toEqual({ from: 275, to: 1000 });
+    // Sehr kurze Auswahl: mindestens 1 % der Gesamtlänge Rand
+    expect(zoomWindow(xs, [50, 51], [50, 51])).toEqual({ from: 490, to: 520 });
+    const ax = windowAxis(1000, 350, 650);
+    expect(ax.fx(500)).toBeCloseTo(0.5);
+    expect(ax.fm(0)).toBe(350);
+    expect(ax.fx(100)).toBeLessThan(0);
   });
 });

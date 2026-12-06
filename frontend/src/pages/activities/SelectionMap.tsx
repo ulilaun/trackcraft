@@ -20,6 +20,8 @@ interface Props {
   removed?: Range[];
   /** `remove`: die Auswahl wird entfernt (rot), sonst bleibt sie (#106). */
   tone?: "keep" | "remove";
+  /** Zoomknöpfe unter der Karte; das Profil zoomt mit (#119). */
+  onFit?: (what: "sel" | "all") => void;
 }
 
 /** Farbe für Entferntes (#106), wie `--color-danger`. */
@@ -39,7 +41,7 @@ const icon = (cls: string) => L.divIcon({ className: `tc-mk ${cls}`, iconSize: [
  * Karte des Erstellen-Dialogs (RFC-0016): ganze Aufzeichnung abgeblendet, Auswahl hervorgehoben, Start und Ziel
  * als ziehbare Marker, die auf der Linie einrasten.
  */
-export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUrl, attribution, removed, tone = "keep" }: Props) {
+export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUrl, attribution, removed, tone = "keep", onFit }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const layers = useRef<{
@@ -179,6 +181,7 @@ export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUr
   }, [hoverIndex, points]);
 
   const fit = (what: "sel" | "all") => {
+    onFit?.(what);
     const l = layers.current;
     if (!l) return;
     if (what === "all") {
