@@ -15,6 +15,7 @@ use super::error::ApiError;
 use super::import::{paging, parse_json};
 use crate::activities::{self, ActivityUpdate, ListQuery, SPORT_CLASSES, Sort, UpdateError};
 use crate::calculation;
+use crate::compare::CompareError;
 
 fn date(params: &HashMap<String, String>, key: &str) -> Result<Option<NaiveDate>, ApiError> {
     match params.get(key) {
@@ -151,4 +152,32 @@ pub async fn dashboard(State(state): State<AppState>) -> Result<Json<Value>, Api
     let today = activities::today(&state.cfg);
     let data = activities::dashboard(&state.cfg, &state.db, today).await?;
     Ok(Json(json!({ "data": data })))
+}
+
+/// Vorschläge für den Vergleich (#107): gleiche Strecke zuerst, dann ähnlich lang.
+pub async fn compare_candidates(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
+    match crate::compare::candidates(&state.db, &id).await? {
+        Some(data) => Ok(Json(json!({ "data": data }))),
+        None => Err(ApiError::ACTIVITY_NOT_FOUND),
+    }
+}
+
+/// Streckenvergleich zweier Aktivitäten (#107).
+pub async fn compare(
+    State(state): State<AppState>,
+    Path((id, other)): Path<(String, String)>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Result<Json<Value>, ApiError> {
+    if let Some(k) = params.keys().find(|k| k.as_str() != "route_id") {
+        return Err(ApiError::validation(k, "unknown_parameter", "Unknown query parameter"));
+    }
+    if id == other {
+        return Err(ApiError::validation("other", "same_activity", "Compare two different activities"));
+    }
+    match crate::compare::compare(&state.db, &id, &other, params.get("route_id").map(String::as_str)).await {
+        Ok(data) => Ok(Json(json!({ "data": data }))),
+        Err(CompareError::NotFound) => Err(ApiError::ACTIVITY_NOT_FOUND),
+        Err(CompareError::RouteNotCommon) => Err(ApiError::validation("route_id", "not_common", "Not a route both activities share")),
+        Err(CompareError::Internal(e)) => Err(e.into()),
+    }
 }

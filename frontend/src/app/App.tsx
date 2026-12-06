@@ -9,6 +9,7 @@ import { useApplyTheme } from "../hooks/useTheme";
 import { BackupPage } from "../pages/backup/BackupPage";
 import { ImportPage } from "../pages/import/ImportPage";
 import { ActivityDetailPage } from "../pages/activities/ActivityDetailPage";
+import { ActivityComparePage } from "../pages/activities/ActivityComparePage";
 import { ActivityListPage } from "../pages/activities/ActivityListPage";
 import { DashboardPage } from "../pages/dashboard/DashboardPage";
 import { SegmentDetailPage } from "../pages/segments/SegmentDetailPage";
@@ -39,6 +40,7 @@ export function App() {
                 <Route path="/" element={<DashboardPage />} />
                 <Route path="/aktivitaeten" element={<ActivityListPage />} />
                 <Route path="/aktivitaeten/:id" element={<ActivityDetailPage />} />
+                <Route path="/aktivitaeten/:id/vergleich/:other" element={<ActivityComparePage />} />
                 <Route path="/segmente" element={<SegmentListPage key="segment" kind="segment" />} />
                 <Route path="/segmente/:id" element={<SegmentDetailPage />} />
                 <Route path="/strecken" element={<SegmentListPage key="route" kind="route" />} />
