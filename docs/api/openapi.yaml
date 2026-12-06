@@ -638,29 +638,14 @@ paths:
     get:
       tags: [Activities]
       operationId: listCompareCandidates
-      summary: Vorschläge für den Vergleich zweier Aktivitäten (#107)
-      description: Zuerst Aktivitäten mit einem gültigen Versuch auf einer gemeinsamen Strecke (neueste zuerst, höchstens 50), dann ähnlich lange derselben Sportklasse (Distanz, ohne Distanz Dauer, zwischen 80 % und 125 %; nächste zuerst, höchstens 20).
+      summary: Vorschläge für den Vergleich zweier Aktivitäten (#107, #118)
+      description: >-
+        Nur ähnliche Aktivitäten: gleiche Sportklasse, und die Linien überdecken sich in beide Richtungen zu mindestens
+        60 % (Punkte höchstens 50 m neben der anderen Linie, wie beim Matching gerechnet). Eine Distanzgrenze gibt es
+        nicht. Sortiert nach Überdeckung (kleinerer Anteil beider Richtungen), dann neueste zuerst; höchstens 50. Leer
+        ohne Positionen.
       responses:
         '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/CompareCandidateListResponse'}}}}
-        '404': {$ref: '#/components/responses/NotFound'}
-  /activities/{id}/compare/{other}:
-    parameters:
-      - {$ref: '#/components/parameters/Id'}
-      - {name: other, in: path, required: true, schema: {$ref: '#/components/schemas/Uuid'}}
-    get:
-      tags: [Activities]
-      operationId: compareActivities
-      summary: Zwei Aktivitäten auf gemeinsamer Strecke vergleichen (#107)
-      description: >-
-        Gemeinsame Strecken (Segmente der Art `route` mit gültigem Versuch beider Aktivitäten, längste zuerst) und für die
-        gewählte Strecke (`route_id`, sonst die längste) der schnellste Versuch jeder Aktivität, Vorsprung/Rückstand über die
-        Distanz und Zwischenzeiten je Kilometer. Die Kennzahlen liefert `GET /activities/{id}`, die gemeinsamen Segmente
-        `GET /activities/{id}/efforts`.
-      parameters:
-        - {name: route_id, in: query, schema: {$ref: '#/components/schemas/Uuid'}}
-      responses:
-        '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/ActivityCompareResponse'}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
         '404': {$ref: '#/components/responses/NotFound'}
   /import/jobs:
     get:
@@ -1607,79 +1592,21 @@ components:
         revision: {type: integer, minimum: 1}
     CompareCandidate:
       type: object
-      required: [reason, route, activity]
+      required: [overlap, activity]
       properties:
-        reason: {type: string, enum: [same_route, similar], description: '`same_route`: gültiger Versuch auf einer gemeinsamen Strecke; `similar`: ähnlich lang, gleiche Sportklasse'}
-        route:
-          description: Eine gemeinsame Strecke bei `same_route`, sonst null
-          oneOf:
-            - type: 'null'
-            - type: object
-              required: [id, name]
-              properties:
-                id: {$ref: '#/components/schemas/Uuid'}
-                name: {type: string}
+        overlap:
+          description: 'Anteil der Linie von A, der neben B liegt (`a`), und umgekehrt (`b`)'
+          type: object
+          required: [a, b]
+          properties:
+            a: {type: number, minimum: 0, maximum: 1}
+            b: {type: number, minimum: 0, maximum: 1}
         activity: {$ref: '#/components/schemas/Activity'}
     CompareCandidateListResponse:
       type: object
       required: [data]
       properties:
         data: {type: array, items: {$ref: '#/components/schemas/CompareCandidate'}}
-    CompareEffort:
-      type: object
-      required: [effort_id, start_time, duration_ms]
-      properties:
-        effort_id: {$ref: '#/components/schemas/Uuid'}
-        start_time: {$ref: '#/components/schemas/Timestamp'}
-        duration_ms: {type: integer, minimum: 1}
-    ActivityCompare:
-      type: object
-      required: [routes, route]
-      properties:
-        routes:
-          type: array
-          items:
-            type: object
-            required: [id, name, length_m]
-            properties:
-              id: {$ref: '#/components/schemas/Uuid'}
-              name: {type: string}
-              length_m: {type: number, minimum: 0}
-        route:
-          description: Gewählte gemeinsame Strecke; null ohne gemeinsame Strecke
-          oneOf:
-            - type: 'null'
-            - type: object
-              required: [id, name, length_m, a, b, delta, splits]
-              properties:
-                id: {$ref: '#/components/schemas/Uuid'}
-                name: {type: string}
-                length_m: {type: number, minimum: 0}
-                a: {$ref: '#/components/schemas/CompareEffort'}
-                b: {$ref: '#/components/schemas/CompareEffort'}
-                delta:
-                  description: 'Zeit von B minus Zeit von A an derselben Stelle (ms; positiv: A liegt vorn). GPS-Distanz beider Versuche auf die Streckenlänge gestreckt; leer ohne Positionen.'
-                  type: object
-                  required: [distance_m, delta_ms]
-                  properties:
-                    distance_m: {type: array, items: {type: number, minimum: 0}}
-                    delta_ms: {type: array, items: {type: integer}}
-                splits:
-                  description: Zeiten je Kilometer, der letzte Abschnitt bis zum Ziel auch kürzer
-                  type: array
-                  items:
-                    type: object
-                    required: [from_m, to_m, a_ms, b_ms]
-                    properties:
-                      from_m: {type: number, minimum: 0}
-                      to_m: {type: number, minimum: 0}
-                      a_ms: {type: integer}
-                      b_ms: {type: integer}
-    ActivityCompareResponse:
-      type: object
-      required: [data]
-      properties:
-        data: {$ref: '#/components/schemas/ActivityCompare'}
     ActivityResponse:
       type: object
       required: [data]

@@ -1,46 +1,47 @@
-// Zwei Aktivitäten vergleichen (#107): Zeilen der Kennzahlentabelle, Zonen, gemeinsame Segmente und Zwischenzeiten;
-// reine Logik ohne React. Der Unterschied steht immer aus Sicht von B gegenüber A, in Worten.
-// Farbe nur, wo „besser“ klar ist (Uli 02.12.2026): Tempo immer, Zeit nur auf gleicher Strecke; Belastung, Distanz,
-// Puls und Höhenmeter neutral.
-import type { ActivityDetail, ActivityLoad, CompareSplit, Effort, SegmentKind } from "../../api/client";
+// Zwei Aktivitäten vergleichen (#107, überarbeitet in #118): Kennzahl-Kacheln, gemeinsame Segmente und die Reihen des
+// Diagramms; reine Logik ohne React. Der Unterschied steht immer aus Sicht von B gegenüber A.
+// Farben (Uli 06.12.2026): bei allen Werten kleiner = grün, größer = rot; Ausnahme Tempo: schneller = grün.
+import type { ActivityDetail, Effort, SegmentKind } from "../../api/client";
 import { t, type TextKey } from "../../i18n";
 import { duration, km, num, speed } from "../../utils/format";
+import { channelValue, type Channel, type TrackPoint } from "./trackModel";
 
 export type Tone = "better" | "worse" | "neutral";
 
-export interface Row {
+export interface Tile {
   key: string;
   label: string;
   a: string;
   b: string;
+  /** Unterschied B − A mit Vorzeichen, etwa „+25:31“ oder „−1,4 km/h“. */
   diff: string;
   tone: Tone;
 }
 
-type Word = "longer" | "shorter" | "faster" | "slower" | "higher" | "lower" | "more" | "less";
+const NONE = "–";
+const MINUS = "−";
 
-function words(word: Word, value: string): string {
-  return t(`compare.diff.${word}` as TextKey, { value });
+/** Auf ganze Sekunden, wie die Zeiten angezeigt werden; sonst passt der Unterschied nicht zu den Zahlen daneben. */
+function sec(ms: number | null | undefined): number | null {
+  return ms == null ? null : Math.round(ms / 1000) * 1000;
 }
 
-const EQUAL = () => t("compare.diff.equal");
-const NONE = "–";
-
-/** Unterschied `b − a` in Worten; `null`-Werte ergeben „–“. `lowerIsBetter`: Farbe, sonst neutral. */
-function diff(
+/**
+ * Unterschied `b − a` mit Vorzeichen; `null`-Werte ergeben „–“. Unter `epsilon` gilt gleich („±“). `lowerIsBetter`
+ * bestimmt die Farbe.
+ */
+function signed(
   a: number | null | undefined,
   b: number | null | undefined,
   fmt: (abs: number) => string,
-  up: Word,
-  down: Word,
   epsilon: number,
-  lowerIsBetter: boolean | null,
+  lowerIsBetter: boolean,
 ): { diff: string; tone: Tone } {
   if (a == null || b == null) return { diff: NONE, tone: "neutral" };
   const d = b - a;
-  if (Math.abs(d) < epsilon) return { diff: EQUAL(), tone: "neutral" };
-  const tone: Tone = lowerIsBetter == null ? "neutral" : d < 0 === lowerIsBetter ? "better" : "worse";
-  return { diff: words(d > 0 ? up : down, fmt(Math.abs(d))), tone };
+  if (Math.abs(d) < epsilon) return { diff: `±${fmt(0)}`, tone: "neutral" };
+  const tone: Tone = d < 0 === lowerIsBetter ? "better" : "worse";
+  return { diff: `${d > 0 ? "+" : MINUS}${fmt(Math.abs(d))}`, tone };
 }
 
 /** Sekunden je km aus km/h, null ohne Wert. */
@@ -52,27 +53,24 @@ function loadOf(x: ActivityDetail): number | null {
   return x.training_load?.trimp ?? x.load;
 }
 
-/** Kennzahlen A | B | Unterschied. `sameRoute`: beide auf gemeinsamer Strecke, dann ist kürzere Dauer besser. */
-export function metricRows(a: ActivityDetail, b: ActivityDetail, sameRoute: boolean): Row[] {
-  // Tempo in der Einheit von A; Laufen als Pace
-  const running = a.sport_class === "running";
-  const rows: Row[] = [];
-  const add = (key: string, label: TextKey, va: string, vb: string, d: { diff: string; tone: Tone }) =>
-    rows.push({ key, label: t(label), a: va, b: vb, ...d });
+function unit(value: string, u: string): string {
+  return value === NONE ? NONE : `${value} ${u}`;
+}
 
-  add(
-    "time",
-    "compare.row.time",
-    duration(a.total_time_ms),
-    duration(b.total_time_ms),
-    diff(sec(a.total_time_ms), sec(b.total_time_ms), duration, "longer", "shorter", 1000, sameRoute ? true : null),
-  );
+/** Kacheln wie bei SportTracks: Dauer, Distanz, Tempo, Ø Puls, Aufstieg, Belastung. Tempo in der Einheit von A. */
+export function metricTiles(a: ActivityDetail, b: ActivityDetail): Tile[] {
+  const running = a.sport_class === "running";
+  const tiles: Tile[] = [];
+  const add = (key: string, label: TextKey, va: string, vb: string, d: { diff: string; tone: Tone }) =>
+    tiles.push({ key, label: t(label), a: va, b: vb, ...d });
+
+  add("time", "compare.row.time", duration(a.total_time_ms), duration(b.total_time_ms), signed(sec(a.total_time_ms), sec(b.total_time_ms), duration, 1000, true));
   add(
     "distance",
     "compare.row.distance",
     unit(km(a.distance_m), "km"),
     unit(km(b.distance_m), "km"),
-    diff(a.distance_m, b.distance_m, (m) => `${km(m)} km`, "longer", "shorter", 10, null),
+    signed(a.distance_m, b.distance_m, (m) => `${km(m)} km`, 10, true),
   );
   const sa = speed(a.avg_speed_kmh, running);
   const sb = speed(b.avg_speed_kmh, running);
@@ -82,57 +80,30 @@ export function metricRows(a: ActivityDetail, b: ActivityDetail, sameRoute: bool
     unit(sa.value, sa.unit),
     unit(sb.value, sb.unit),
     running
-      ? diff(paceSeconds(a.avg_speed_kmh), paceSeconds(b.avg_speed_kmh), (s) => `${duration(s * 1000)} /km`, "slower", "faster", 1, true)
-      : diff(a.avg_speed_kmh, b.avg_speed_kmh, (v) => `${num(v, 1)} km/h`, "faster", "slower", 0.05, false),
+      ? signed(paceSeconds(a.avg_speed_kmh), paceSeconds(b.avg_speed_kmh), (s) => `${duration(s * 1000)} /km`, 1, true)
+      : signed(a.avg_speed_kmh, b.avg_speed_kmh, (v) => `${num(v, 1)} km/h`, 0.05, false),
   );
   add(
     "hr",
     "compare.row.hr",
     unit(a.avg_heart_rate_bpm == null ? NONE : String(a.avg_heart_rate_bpm), "bpm"),
     unit(b.avg_heart_rate_bpm == null ? NONE : String(b.avg_heart_rate_bpm), "bpm"),
-    diff(a.avg_heart_rate_bpm, b.avg_heart_rate_bpm, (v) => `${num(v)} bpm`, "higher", "lower", 1, null),
+    signed(a.avg_heart_rate_bpm, b.avg_heart_rate_bpm, (v) => `${num(v)} bpm`, 1, true),
   );
   add(
     "gain",
     "compare.row.gain",
     unit(a.elevation_gain_m == null ? NONE : num(a.elevation_gain_m), "m"),
     unit(b.elevation_gain_m == null ? NONE : num(b.elevation_gain_m), "m"),
-    diff(a.elevation_gain_m, b.elevation_gain_m, (v) => `${num(v)} m`, "more", "less", 1, null),
+    signed(a.elevation_gain_m, b.elevation_gain_m, (v) => `${num(v)} m`, 1, true),
   );
   const la = loadOf(a);
   const lb = loadOf(b);
-  add(
-    "load",
-    "compare.row.load",
-    la == null ? NONE : num(la),
-    lb == null ? NONE : num(lb),
-    diff(la, lb, (v) => num(v), "more", "less", 1, null),
-  );
-  return rows;
+  add("load", "compare.row.load", la == null ? NONE : num(la), lb == null ? NONE : num(lb), signed(la, lb, (v) => num(v), 1, true));
+  return tiles;
 }
 
-function unit(value: string, u: string): string {
-  return value === NONE ? NONE : `${value} ${u}`;
-}
-
-/** Zeit je Pulszone, neutral; leer, wenn eine Seite keine Zonen hat. */
-export function zoneRows(a: ActivityLoad | null | undefined, b: ActivityLoad | null | undefined): Row[] {
-  const za = a?.zone_seconds;
-  const zb = b?.zone_seconds;
-  if (!za || !zb) return [];
-  const n = Math.max(za.length, zb.length);
-  return Array.from({ length: n }, (_, i) => {
-    const sa = za[i] ?? 0;
-    const sb = zb[i] ?? 0;
-    return {
-      key: `z${i + 1}`,
-      label: `Z${i + 1} ${t(`zones.name.${i + 1}` as TextKey)}`,
-      a: duration(sa * 1000),
-      b: duration(sb * 1000),
-      ...diff(sa, sb, (s) => duration(s * 1000), "more", "less", 1, null),
-    };
-  });
-}
+type Word = "faster" | "slower";
 
 export interface CommonSegment {
   segmentId: string;
@@ -140,15 +111,13 @@ export interface CommonSegment {
   kind: SegmentKind | null;
   aMs: number;
   bMs: number;
+  /** Zeitfenster der beiden Versuche, für die Hervorhebung auf der Karte. */
+  a: { start: string | null; end: string | null };
+  b: { start: string | null; end: string | null };
   /** Ein Track der beiden Versuche ist bearbeitet (#106). */
   edited: boolean;
   diff: string;
   tone: Tone;
-}
-
-/** Auf ganze Sekunden, wie die Zeiten angezeigt werden; sonst passt der Unterschied nicht zu den Zahlen daneben. */
-function sec(ms: number | null | undefined): number | null {
-  return ms == null ? null : Math.round(ms / 1000) * 1000;
 }
 
 function best(list: Effort[]): Map<string, Effort> {
@@ -159,6 +128,14 @@ function best(list: Effort[]): Map<string, Effort> {
     if (!cur || e.duration_ms < cur.duration_ms!) out.set(e.segment_id, e);
   }
   return out;
+}
+
+/** Unterschied einer Segmentzeit in Worten („0:05 langsamer“), kürzer ist grün. */
+function segmentDiff(a: number, b: number): { diff: string; tone: Tone } {
+  const d = (sec(b) ?? 0) - (sec(a) ?? 0);
+  if (Math.abs(d) < 1000) return { diff: t("compare.diff.equal"), tone: "neutral" };
+  const word: Word = d > 0 ? "slower" : "faster";
+  return { diff: t(`compare.diff.${word}` as TextKey, { value: duration(Math.abs(d)) }), tone: d < 0 ? "better" : "worse" };
 }
 
 /** Segmente und Strecken mit gültigem Versuch in beiden Aktivitäten, je der schnellste, in der Reihenfolge von A. */
@@ -176,33 +153,82 @@ export function commonSegments(a: Effort[], b: Effort[]): CommonSegment[] {
         kind: ea.segment?.kind ?? null,
         aMs: ea.duration_ms!,
         bMs: eb.duration_ms!,
+        a: { start: ea.start_time, end: ea.end_time },
+        b: { start: eb.start_time, end: eb.end_time },
         edited: ea.activity_edited || eb.activity_edited,
-        ...diff(sec(ea.duration_ms), sec(eb.duration_ms), duration, "slower", "faster", 1000, true),
+        ...segmentDiff(ea.duration_ms!, eb.duration_ms!),
       };
     });
 }
 
-export interface SplitRow {
-  label: string;
-  a: string;
-  b: string;
-  diff: string;
-  tone: Tone;
+export interface CompareDatum {
+  /** km ab Start */
+  x: number;
+  a: number | null;
+  b: number | null;
+  /** Nächster Punkt in A bzw. B, für die Karte; null jenseits des Endes. */
+  ia: number | null;
+  ib: number | null;
 }
 
-/** Zwischenzeiten je Kilometer mit Unterschied. */
-export function splitRows(splits: CompareSplit[]): SplitRow[] {
-  return splits.map((s) => ({
-    label: `${km(s.from_m)}–${km(s.to_m)}`,
-    a: duration(s.a_ms),
-    b: duration(s.b_ms),
-    ...diff(sec(s.a_ms), sec(s.b_ms), duration, "slower", "faster", 1000, true),
-  }));
+/** Stützstellen des Diagramms. */
+const SAMPLES = 600;
+
+/** Indizes der Punkte mit Distanz, nach Distanz aufsteigend (die Distanz läuft nur vorwärts). */
+function byDistance(pts: TrackPoint[]): { d: number[]; i: number[] } {
+  const d: number[] = [];
+  const i: number[] = [];
+  pts.forEach((p, k) => {
+    if (p.distM == null) return;
+    d.push(p.distM);
+    i.push(k);
+  });
+  return { d, i };
 }
 
-/** Vorsprung als Text: positiv heißt A vorn. */
-export function leadText(deltaMs: number): string {
-  const s = Math.round(deltaMs / 1000);
-  if (s === 0) return t("compare.delta.level");
-  return t(s > 0 ? "compare.delta.aAhead" : "compare.delta.bAhead", { value: duration(Math.abs(s) * 1000) });
+function nearestIndex(idx: { d: number[]; i: number[] }, m: number): number | null {
+  const n = idx.d.length;
+  if (n === 0 || m > idx.d[n - 1]! + 1) return null;
+  let lo = 0;
+  let hi = n - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (idx.d[mid]! < m) lo = mid + 1;
+    else hi = mid;
+  }
+  if (lo > 0 && Math.abs(idx.d[lo - 1]! - m) < Math.abs(idx.d[lo]! - m)) lo--;
+  return idx.i[lo]!;
+}
+
+/**
+ * Beide Aktivitäten über der Distanz ab ihrem Start, auf gemeinsamen Stützstellen bis zum Ende der längeren; jenseits
+ * des Endes einer Seite ist ihr Wert leer. Je Stützstelle der nächste Punkt beider Seiten.
+ */
+export function compareChartData(pa: TrackPoint[], pb: TrackPoint[], c: Channel, running: boolean): CompareDatum[] {
+  const ia = byDistance(pa);
+  const ib = byDistance(pb);
+  const end = Math.max(ia.d[ia.d.length - 1] ?? 0, ib.d[ib.d.length - 1] ?? 0);
+  if (end <= 0) return [];
+  const step = end / SAMPLES;
+  const out: CompareDatum[] = [];
+  for (let k = 0; k <= SAMPLES; k++) {
+    const m = k * step;
+    const na = nearestIndex(ia, m);
+    const nb = nearestIndex(ib, m);
+    out.push({
+      x: m / 1000,
+      a: na == null ? null : channelValue(pa[na]!, c, running),
+      b: nb == null ? null : channelValue(pb[nb]!, c, running),
+      ia: na,
+      ib: nb,
+    });
+  }
+  return out;
+}
+
+/** Nächste Stützstelle zu einem x-Wert (km). */
+export function nearestDatum(data: CompareDatum[], x: number): CompareDatum | undefined {
+  if (data.length === 0) return undefined;
+  const step = data.length > 1 ? data[1]!.x - data[0]!.x : 1;
+  return data[Math.max(0, Math.min(data.length - 1, Math.round((x - data[0]!.x) / step)))];
 }
