@@ -7,7 +7,6 @@ import {
   windowAxis,
   zoomWindow,
   createProblem,
-  detailWindow,
   distanceM,
   follow,
   idxAt,
@@ -174,16 +173,8 @@ describe("Durchfahrten", () => {
   });
 });
 
-describe("Ausschnitt und ähnliche Segmente", () => {
+describe("ähnliche Segmente", () => {
   const pts = line(101);
-  it("Ausschnitt: Auswahl plus je ein Viertel, mindestens 50 m, innerhalb der Aufzeichnung", () => {
-    const w = detailWindow(pts, [40, 60]);
-    const len = pts[60]!.d - pts[40]!.d;
-    expect(w.from).toBeCloseTo(pts[40]!.d - len / 4, 3);
-    expect(w.to).toBeCloseTo(pts[60]!.d + len / 4, 3);
-    expect(detailWindow(pts, [0, 1])).toEqual({ from: 0, to: pts[1]!.d + 50 });
-  });
-
   it("findet Segmente mit nahem Start und Ziel und ähnlicher Länge", () => {
     const a = pts[10]!;
     const b = pts[40]!;

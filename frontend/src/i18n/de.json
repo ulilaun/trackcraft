@@ -680,7 +680,6 @@
   "create.location": "Ort",
   "create.similar.segment": "Ein ähnliches Segment gibt es schon:",
   "create.similar.route": "Eine ähnliche Strecke gibt es schon:",
-  "create.detail": "Ausschnitt um die Auswahl",
   "create.suggest.climb": "Anstieg",
   "create.suggest.descent": "Abfahrt",
   "create.suggest.position": "{n} von {total}",

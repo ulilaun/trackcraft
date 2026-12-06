@@ -36,7 +36,7 @@ import {
   type SelPoint,
   type XMode,
 } from "./createModel";
-import { DetailProfile, SelectionBar, distanceText } from "./SelectionBar";
+import { SelectionBar, distanceText } from "./SelectionBar";
 import { fetchAll, segmentPath } from "../segments/segmentModel";
 import { SelectionMap } from "./SelectionMap";
 import { preventContextMenu } from "./pointerDrag";
@@ -269,7 +269,6 @@ function Editor({
       ? similarSegments(existing.data, p0, p1, stats.lengthM)
       : [];
   // Ausschnitt nur, wenn die Auswahl im Gesamtprofil schmal ist
-  const showDetail = !route && stats.lengthM < 0.5 * total(points);
 
   const save = useMutation({
     mutationFn: () => {
@@ -341,9 +340,6 @@ function Editor({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="grid min-w-0 content-start gap-3">
           {sectionChoice}
-          {suggestReady && (
-            <SuggestionBar list={suggested} current={current} adjusted={current != null && !sameRange(range, fit(suggested[current]!.range))} onGo={go} />
-          )}
           {/* Karte und Profil: kein Kontextmenü bei langem Druck auf Regler, Marker, Zoomknöpfe, Kacheln */}
           <div className="tc-no-callout grid min-w-0 content-start gap-3" onContextMenuCapture={preventContextMenu} data-testid="selection-controls">
             <SelectionMap
@@ -357,6 +353,10 @@ function Editor({
               onFit={route ? undefined : (what) => setZoom(what === "sel" ? range : null)}
               grow={zoom != null}
             />
+            {/* Vorschläge zwischen Karte und Profil (Uli 06.12.2026) */}
+            {suggestReady && (
+              <SuggestionBar list={suggested} current={current} adjusted={current != null && !sameRange(range, fit(suggested[current]!.range))} onGo={go} />
+            )}
             <SelectionBar
               points={points}
               axis={axis}
@@ -368,7 +368,6 @@ function Editor({
               onXMode={route ? undefined : setXMode}
               zoom={route ? null : zoom}
             />
-            {showDetail && !zoom && <DetailProfile points={points} range={range} onChange={setRange} onHover={setHover} xMode={xMode} />}
           </div>
         </div>
         <div className="grid content-start gap-3">

@@ -321,16 +321,6 @@ export function follow(pts: SelPoint[], q: { lat: number; lon: number }, lo: num
   return i;
 }
 
-/** Ausschnitt um die Auswahl für das vergrößerte Profil: Auswahl plus je ein Viertel, mindestens 50 m Rand. */
-export function detailWindow(pts: SelPoint[], [s, e]: Range): { from: number; to: number } {
-  const a = pts[s]?.d ?? 0;
-  const b = pts[e]?.d ?? a;
-  const margin = Math.max((b - a) / 4, 50);
-  const first = pts[0]?.d ?? 0;
-  const last = pts[pts.length - 1]?.d ?? first;
-  return { from: Math.max(first, a - margin), to: Math.min(last, b + margin) };
-}
-
 /**
  * Bestehende Segmente, die fast gleich sind: Start und Ziel je höchstens 30 m entfernt, Länge höchstens 10 % anders
  * (RFC-0016). Strecken vergleicht das Backend über den Verlauf (`POST /segments/similar`).

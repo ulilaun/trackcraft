@@ -680,7 +680,6 @@
   "create.location": "Place",
   "create.similar.segment": "A similar segment already exists:",
   "create.similar.route": "A similar route already exists:",
-  "create.detail": "Detail around the selection",
   "create.suggest.climb": "Climb",
   "create.suggest.descent": "Descent",
   "create.suggest.position": "{n} of {total}",
