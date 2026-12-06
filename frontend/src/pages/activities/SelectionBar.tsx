@@ -7,7 +7,6 @@ import {
   GAP_A,
   GAP_W,
   axisPoints,
-  detailWindow,
   hasTime,
   idxAt,
   makeAxis,
@@ -415,91 +414,6 @@ export function SelectionBar({ points, axis: distanceAxis, kind, range, onChange
           );
         })}
       </div>
-    </div>
-  );
-}
-
-const DH = 110;
-
-/**
- * Vergrößertes Höhenprofil um die Auswahl (Uli 12.11.2026): Bei kurzen Segmenten auf langen Fahrten ist die
- * Auswahl im Gesamtprofil nur ein schmaler Streifen. Der Ausschnitt zeigt die Auswahl plus Rand; Klick setzt den
- * näheren Punkt, Hover zeigt die Stelle auf der Karte. Er folgt der Auswahl, gezogen wird im Gesamtprofil.
- */
-export function DetailProfile({
-  points: raw,
-  range,
-  onChange,
-  onHover,
-  xMode = "distance",
-}: {
-  points: SelPoint[];
-  range: Range;
-  onChange: (r: Range) => void;
-  onHover: (i: number | null) => void;
-  xMode?: XMode;
-}) {
-  const [s, e] = range;
-  const mode: XMode = xMode === "time" && hasTime(raw) ? "time" : "distance";
-  const points = useMemo(() => axisPoints(raw, mode), [raw, mode]);
-  const { from, to } = detailWindow(points, range);
-  const [cursor, setCursor] = useState<number | null>(null);
-  const span = Math.max(to - from, 1);
-  const fx = (d: number) => ((d - from) / span) * W;
-  const view = useMemo(() => points.filter((p) => p.d >= from && p.d <= to), [points, from, to]);
-  const heights = view.flatMap((p) => (p.ele == null ? [] : [p.ele]));
-  if (heights.length < 2) return null;
-  const lo = Math.min(...heights);
-  let hi = Math.max(...heights);
-  if (hi - lo < 5) hi = lo + 5;
-  const fy = (h: number) => DH - 4 - ((h - lo) / (hi - lo)) * (DH - 12);
-  const line = view.flatMap((p) => (p.ele == null ? [] : [`${fx(p.d).toFixed(1)},${fy(p.ele).toFixed(1)}`]));
-  const path = `M${line.join("L")}`;
-  const firstX = fx(view.find((p) => p.ele != null)!.d);
-  const lastX = fx([...view].reverse().find((p) => p.ele != null)!.d);
-  const area = `M${firstX.toFixed(1)},${DH}L${line.join("L")}L${lastX.toFixed(1)},${DH}Z`;
-  const xs = fx(points[s]!.d);
-  const xe = fx(points[e]!.d);
-  const indexAt = (clientX: number, box: DOMRect) => idxAt(points, from + Math.min(1, Math.max(0, (clientX - box.left) / box.width)) * span - (points[0]?.d ?? 0));
-  const hovered = cursor == null ? undefined : points[cursor];
-  const d0 = points[0]?.d ?? 0;
-  const real = cursor == null ? undefined : raw[cursor];
-  return (
-    <div className="grid gap-1 rounded-xl border border-line bg-card-2 px-3 pt-2 pb-2" data-testid="detail-profile">
-      <div className="flex items-center justify-between text-[11px] text-muted">
-        <span>{t("create.detail")}</span>
-        <span className="num">
-          {real ? `${pointText(real, raw[0]?.d ?? 0)} · ${real.ele == null ? "–" : `${num(real.ele)} m`}` : `${axisText(mode, from - d0)} – ${axisText(mode, to - d0)}`}
-        </span>
-      </div>
-      <svg
-        viewBox={`0 0 ${W} ${DH}`}
-        preserveAspectRatio="none"
-        className="block h-[110px] w-full cursor-crosshair"
-        aria-hidden="true"
-        onPointerMove={(ev) => {
-          const i = indexAt(ev.clientX, ev.currentTarget.getBoundingClientRect());
-          setCursor(i);
-          onHover(i);
-        }}
-        onPointerLeave={() => {
-          setCursor(null);
-          onHover(null);
-        }}
-        onClick={(ev) => onChange(moveNearer(range, indexAt(ev.clientX, ev.currentTarget.getBoundingClientRect())))}
-      >
-        <defs>
-          <clipPath id="tc-detail-clip">
-            <rect x={xs} y={0} width={Math.max(1, xe - xs)} height={DH} />
-          </clipPath>
-        </defs>
-        <path d={area} className="fill-muted opacity-30" />
-        <path d={area} className="fill-accent opacity-60" clipPath="url(#tc-detail-clip)" />
-        <path d={path} className="fill-none stroke-muted" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
-        <line x1={xs} x2={xs} y1={0} y2={DH} stroke="#16a34a" strokeWidth={2} vectorEffect="non-scaling-stroke" />
-        <line x1={xe} x2={xe} y1={0} y2={DH} stroke="#dc2626" strokeWidth={2} vectorEffect="non-scaling-stroke" />
-        {hovered && <line x1={fx(hovered.d)} x2={fx(hovered.d)} y1={0} y2={DH} className="stroke-text" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
-      </svg>
     </div>
   );
 }

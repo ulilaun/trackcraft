@@ -71,7 +71,9 @@ export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUr
     // Vollbild umfasst Karte und Zwei-Finger-Hinweis (#89)
     addFullscreenControl(map, frame.current ?? undefined);
     L.tileLayer(tileUrl, { maxZoom: 19, attribution }).addTo(map);
-    const full = L.polyline(ll, { color: token("--tc-muted", "#64748b"), weight: 4, opacity: 0.6 }).addTo(map);
+    // Weißer Saum unter der Linie, damit sie auf jeder Kachel sichtbar bleibt (Uli 06.12.2026: Grau war zu unscheinbar)
+    L.polyline(ll, { color: "#fff", weight: 8, opacity: 0.85, interactive: false }).addTo(map);
+    const full = L.polyline(ll, { color: "#334155", weight: 5, opacity: 0.95 }).addTo(map);
     const gone = L.layerGroup().addTo(map);
     const sel = L.polyline([], { color: tone === "remove" ? DANGER : token("--tc-accent", "#38bdf8"), weight: 6 }).addTo(map);
     const s = L.marker(ll[0]!, { icon: icon("tc-mk-start"), keyboard: false, zIndexOffset: 1000, bubblingMouseEvents: false }).addTo(map);

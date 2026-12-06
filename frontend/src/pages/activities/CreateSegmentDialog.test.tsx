@@ -150,8 +150,8 @@ describe("Segment erstellen", () => {
     expect(held - start).toBeGreaterThanOrEqual(3);
     await act(() => new Promise((done) => setTimeout(done, 200)));
     expect(at()).toBe(held);
-    // Kurze Auswahl auf langer Fahrt: vergrößertes Profil um die Auswahl
-    expect(within(dialog).getByTestId("detail-profile")).toBeInTheDocument();
+    // Kein extra Ausschnitt-Profil mehr (Uli 06.12.2026)
+    expect(within(dialog).queryByTestId("detail-profile")).toBeNull();
 
     fireEvent.change(within(dialog).getByPlaceholderText("z. B. Anstieg Wald"), { target: { value: " Anstieg " } });
     expect(create).toBeEnabled();
