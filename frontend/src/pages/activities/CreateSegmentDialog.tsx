@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
@@ -40,6 +41,7 @@ import { fetchAll, segmentPath } from "../segments/segmentModel";
 import { SelectionMap } from "./SelectionMap";
 import { preventContextMenu } from "./pointerDrag";
 import { RANKED_CLASSES } from "../../utils/sports";
+import { suggestions, type Suggestion } from "./suggestModel";
 
 interface Props {
   activity: Activity;
@@ -182,17 +184,15 @@ function Editor({
   title: string;
 }) {
   const route = kind === "route";
-  const [range, setRangeRaw] = useState<Range>(() => initialRange(kind, points, routeEdgeM, minLengthM));
+  const [ownRange, setRangeRaw] = useState<Range>(() => initialRange(kind, points, routeEdgeM, minLengthM));
   const [hover, setHover] = useState<number | null>(null);
   // Segmente: X-Achse umschaltbar, km als Vorgabe; Strecken bleiben bei km mit gekürzter Mitte (Uli, 06.12.2026, #119)
   const [xMode, setXMode] = useState<XMode>("distance");
   const [zoom, setZoom] = useState<Range | null>(null);
-  const setRange = (r: Range) => setRangeRaw(clamp(kind, points, r, routeEdgeM, minLengthM));
-  const axis = useMemo(() => makeAxis(kind, total(points), routeEdgeM, minLengthM), [kind, points, routeEdgeM, minLengthM]);
-  const stats = selectionStats(points, range);
-  const problem = createProblem(form, stats.lengthM, minLengthM);
-  const [ps, pe] = [passages(points, range[0]), passages(points, range[1])];
-  const queryClient = useQueryClient();
+  // Vorschläge (#114): bis der Nutzer selbst etwas wählt, steht die Auswahl auf dem ersten Vorschlag
+  const [pick, setPick] = useState<number | null>(null);
+  const [touched, setTouched] = useState(false);
+  const fit = (r: Range) => clamp(kind, points, r, routeEdgeM, minLengthM);
   // Hinweis auf ein fast gleiches Segment gleicher Art und Sportklasse (RFC-0016): Segmente über Start und Ziel,
   // Strecken über den Verlauf im Backend, erst wenn die Auswahl kurz ruht
   const existing = useQuery({
@@ -200,6 +200,52 @@ function Editor({
     enabled: !route && !!form.sport,
     queryFn: () => fetchAll<Segment>(`/segments?kind=${kind}&sport_class=${form.sport}`),
   });
+  const suggestReady = !route && (!form.sport || existing.isSuccess || existing.isError);
+  const suggested = useMemo(
+    () =>
+      suggestReady
+        ? suggestions(points, form.sport).filter(
+            (x) => !existing.data || similarSegments(existing.data, points[x.range[0]]!, points[x.range[1]]!, x.lengthM).length === 0,
+          )
+        : [],
+    [suggestReady, points, form.sport, existing.data],
+  );
+  const auto = !touched && suggested.length > 0;
+  const range = auto ? fit(suggested[0]!.range) : ownRange;
+  const current = auto ? 0 : pick != null && pick < suggested.length ? pick : null;
+  const setRange = (r: Range) => {
+    setTouched(true);
+    setPick(current);
+    setRangeRaw(fit(r));
+  };
+  const go = (k: number) => {
+    const x = suggested[k];
+    if (!x) return;
+    setTouched(true);
+    setPick(k);
+    setRangeRaw(fit(x.range));
+  };
+  // Pfeiltasten blättern, außer in Eingabefeldern, Auswahllisten und auf den Reglern
+  useEffect(() => {
+    if (route) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
+      if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.defaultPrevented) return;
+      const el = ev.target as HTMLElement | null;
+      if (el?.closest("input, textarea, select, [contenteditable], [role=slider], [role=listbox], [role=option], .leaflet-container")) return;
+      const next = ev.key === "ArrowRight" ? (current == null ? 0 : current + 1) : current == null ? -1 : current - 1;
+      if (next < 0 || next >= suggested.length) return;
+      ev.preventDefault();
+      go(next);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
+  const axis = useMemo(() => makeAxis(kind, total(points), routeEdgeM, minLengthM), [kind, points, routeEdgeM, minLengthM]);
+  const stats = selectionStats(points, range);
+  const problem = createProblem(form, stats.lengthM, minLengthM);
+  const [ps, pe] = [passages(points, range[0]), passages(points, range[1])];
+  const queryClient = useQueryClient();
   const [p0, p1] = [points[range[0]]!, points[range[1]]!];
   const settled = useSettled(`${p0.index}:${p1.index}`, 400);
   const similarRoutes = useQuery({
@@ -295,6 +341,9 @@ function Editor({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="grid min-w-0 content-start gap-3">
           {sectionChoice}
+          {suggestReady && (
+            <SuggestionBar list={suggested} current={current} adjusted={current != null && !sameRange(range, fit(suggested[current]!.range))} onGo={go} />
+          )}
           {/* Karte und Profil: kein Kontextmenü bei langem Druck auf Regler, Marker, Zoomknöpfe, Kacheln */}
           <div className="tc-no-callout grid min-w-0 content-start gap-3" onContextMenuCapture={preventContextMenu} data-testid="selection-controls">
             <SelectionMap
@@ -394,6 +443,52 @@ function Editor({
         </div>
       </div>
     </Dialog>
+  );
+}
+
+function sameRange(a: Range, b: Range): boolean {
+  return a[0] === b[0] && a[1] === b[1];
+}
+
+/** Blättern durch die Vorschläge (#114): ◀ n von m ▶ mit Art, Länge, Höhe und Steigung des aktuellen. */
+function SuggestionBar({ list, current, adjusted, onGo }: { list: Suggestion[]; current: number | null; adjusted: boolean; onGo: (k: number) => void }) {
+  if (list.length === 0) {
+    return (
+      <p className="text-sm text-muted" data-testid="suggestions-none">
+        {t("create.suggest.none")}
+      </p>
+    );
+  }
+  const x = current != null ? list[current] : undefined;
+  const arrow = "rounded-lg border border-line bg-card-2 p-1.5 hover:border-accent disabled:opacity-40 disabled:hover:border-line";
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-accent/30 bg-accent/10 px-2 py-1.5 text-sm" data-testid="suggestions">
+      <button type="button" className={arrow} aria-label={t("create.suggest.prev")} title={t("create.suggest.prev")} disabled={current == null || current <= 0} onClick={() => onGo((current ?? 0) - 1)}>
+        <ChevronLeft size={16} />
+      </button>
+      <span className="num min-w-[4.5rem] text-center" data-testid="suggestions-position">
+        {current == null ? t("create.suggest.count", { n: list.length }) : t("create.suggest.position", { n: current + 1, total: list.length })}
+      </span>
+      <button
+        type="button"
+        className={arrow}
+        aria-label={t("create.suggest.next")}
+        title={t("create.suggest.next")}
+        disabled={current != null && current >= list.length - 1}
+        onClick={() => onGo(current == null ? 0 : current + 1)}
+      >
+        <ChevronRight size={16} />
+      </button>
+      {x ? (
+        <span className="min-w-0" data-testid="suggestions-current">
+          <span className="font-medium">{t(x.kind === "climb" ? "create.suggest.climb" : "create.suggest.descent")}</span>
+          <span className="num text-muted">{` · ${distanceText(x.lengthM)} · ${num(x.heightM)} m · ${num(x.gradePct, 1)} %`}</span>
+          {adjusted && <span className="text-muted">{` · ${t("create.suggest.adjusted")}`}</span>}
+        </span>
+      ) : (
+        <span className="text-muted">{t("create.suggest.hint")}</span>
+      )}
+    </div>
   );
 }
 

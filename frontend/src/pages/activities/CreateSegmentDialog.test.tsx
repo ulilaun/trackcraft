@@ -4,13 +4,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import type { TrackSection } from "../../api/client";
 import { CreateSegmentDialog } from "./CreateSegmentDialog";
+import { selectionPoints } from "./createModel";
+import { suggestions } from "./suggestModel";
 import { activity, json } from "./testData";
 
 // Leaflet braucht Layout, das jsdom nicht hat; Einrasten auf der Karte testet createModel.
 vi.mock("./SelectionMap", () => ({ SelectionMap: () => <div>Karte</div> }));
 
-const N = 60; // gut 33,4 m Abstand: knapp 2 km
+let N = 60; // gut 33,4 m Abstand: knapp 2 km
 const STEP_M = 33.358;
+/** Höhe je Punkt; Vorgabe 1 m je Punkt, knapp unter der Vorschlagsschwelle. */
+let eleOf = (i: number) => 500 + i;
 function section(): TrackSection {
   const r = Array.from({ length: N }, (_, i) => i);
   return {
@@ -23,7 +27,7 @@ function section(): TrackSection {
     t_ms: [Date.parse("2026-11-01T09:00:00Z"), ...r.map((i) => Date.parse("2026-11-01T09:00:00Z") + (i + 1) * 10_000)],
     lat: [null, ...r.map((i) => 47 + i * 0.0003)],
     lon: [null, ...r.map(() => 11)],
-    ele_m: [null, ...r.map((i) => 500 + i)],
+    ele_m: [null, ...r.map((i) => eleOf(i))],
     hr: [null, ...r.map(() => 120)],
     dist_m: [null, ...r.map((i) => i * STEP_M)],
   };
@@ -38,6 +42,8 @@ let similarRoutes: unknown[] = [];
 const similarBodies: Record<string, unknown>[] = [];
 
 beforeEach(() => {
+  N = 60;
+  eleOf = (i: number) => 500 + i;
   posts.length = 0;
   calls.length = 0;
   createError = null;
@@ -78,7 +84,7 @@ beforeEach(() => {
   );
 });
 
-function setup(kind: "segment" | "route", sport: "cycling" | "unknown" = "cycling", minLengthM = 20, location: string | null = null) {
+function setup(kind: "segment" | "route", sport: "cycling" | "running" | "unknown" = "cycling", minLengthM = 20, location: string | null = null) {
   const onClose = vi.fn();
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -97,6 +103,12 @@ function setup(kind: "segment" | "route", sport: "cycling" | "unknown" = "cyclin
     </QueryClientProvider>,
   );
   return onClose;
+}
+
+/** Gut 2,3 km: 1,2 km mit 3 m je Punkt hinauf, dann wieder hinunter. */
+function hill() {
+  N = 70;
+  eleOf = (i: number) => (i <= 35 ? 500 + 3 * i : 605 - 3 * (i - 35));
 }
 
 /** Dialog, sobald der Abschnitt geladen ist. */
@@ -232,5 +244,51 @@ describe("Strecke erstellen", () => {
     const dialog = await ready("Strecke erstellen");
     fireEvent.click(within(dialog).getByRole("button", { name: "Strecke erstellen" }));
     expect(await screen.findByText("Diese Aktivität passt schon zu einer Strecke.")).toBeInTheDocument();
+  });
+
+  it("schlägt Anstiege und Abfahrten vor und blättert mit Pfeilen (#114)", async () => {
+    hill();
+    setup("segment");
+    const dialog = await ready("Segment erstellen");
+    const bar = await screen.findByTestId("suggestions");
+    expect(within(bar).getByTestId("suggestions-position")).toHaveTextContent("1 von 2");
+    expect(within(bar).getByTestId("suggestions-current")).toHaveTextContent("Anstieg");
+    const expected = suggestions(selectionPoints(section()), "cycling");
+    const start = within(dialog).getByRole("slider", { name: "Start" });
+    expect(Number(start.getAttribute("aria-valuenow"))).toBe(expected[0]!.range[0]);
+
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    expect(within(bar).getByTestId("suggestions-position")).toHaveTextContent("2 von 2");
+    expect(within(bar).getByTestId("suggestions-current")).toHaveTextContent("Abfahrt");
+    expect(within(bar).getByRole("button", { name: /Nächster Vorschlag/ })).toBeDisabled();
+    fireEvent.click(within(bar).getByRole("button", { name: /Vorheriger Vorschlag/ }));
+    expect(within(bar).getByTestId("suggestions-position")).toHaveTextContent("1 von 2");
+
+    // Verfeinern: Regler einen Punkt weiter, der Vorschlag gilt als angepasst
+    fireEvent.keyDown(start, { key: "ArrowRight" });
+    expect(within(bar).getByTestId("suggestions-current")).toHaveTextContent("angepasst");
+  });
+
+  it("Laufen bekommt nur Anstiege, vorhandene Segmente entfallen (#114)", async () => {
+    hill();
+    setup("segment", "running");
+    await ready("Segment erstellen");
+    expect(within(await screen.findByTestId("suggestions")).getByTestId("suggestions-position")).toHaveTextContent("1 von 1");
+  });
+
+  it("ohne neuen Anstieg ein Hinweis (#114)", async () => {
+    hill();
+    const pts = selectionPoints(section());
+    existing = suggestions(pts, "cycling").map((x, k) => ({
+      id: `e${k}`,
+      name: `Da ${k}`,
+      kind: "segment",
+      length_m: x.lengthM,
+      start: { lat: pts[x.range[0]]!.lat, lon: pts[x.range[0]]!.lon },
+      end: { lat: pts[x.range[1]]!.lat, lon: pts[x.range[1]]!.lon },
+    }));
+    setup("segment");
+    await ready("Segment erstellen");
+    expect(await screen.findByTestId("suggestions-none")).toBeInTheDocument();
   });
 });
