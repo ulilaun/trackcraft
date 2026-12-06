@@ -16,7 +16,14 @@ interface Props {
   hoverIndex: number | null;
   tileUrl: string;
   attribution: string;
+  /** Bereiche, die schon herausgeschnitten sind (#106), rot gestrichelt. */
+  removed?: Range[];
+  /** `remove`: die Auswahl wird entfernt (rot), sonst bleibt sie (#106). */
+  tone?: "keep" | "remove";
 }
+
+/** Farbe für Entferntes (#106), wie `--color-danger`. */
+const DANGER = "#f43f5e";
 
 function token(name: string, fallback: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
@@ -32,10 +39,18 @@ const icon = (cls: string) => L.divIcon({ className: `tc-mk ${cls}`, iconSize: [
  * Karte des Erstellen-Dialogs (RFC-0016): ganze Aufzeichnung abgeblendet, Auswahl hervorgehoben, Start und Ziel
  * als ziehbare Marker, die auf der Linie einrasten.
  */
-export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUrl, attribution }: Props) {
+export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUrl, attribution, removed, tone = "keep" }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
-  const layers = useRef<{ map: L.Map; full: L.Polyline; sel: L.Polyline; s: L.Marker; e: L.Marker; cursor: L.CircleMarker } | null>(null);
+  const layers = useRef<{
+    map: L.Map;
+    full: L.Polyline;
+    sel: L.Polyline;
+    gone: L.LayerGroup;
+    s: L.Marker;
+    e: L.Marker;
+    cursor: L.CircleMarker;
+  } | null>(null);
   const current = useRef({ range, onChange });
   const [hint, setHint] = useState(false);
   useLayoutEffect(() => {
@@ -53,7 +68,8 @@ export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUr
     addFullscreenControl(map, frame.current ?? undefined);
     L.tileLayer(tileUrl, { maxZoom: 19, attribution }).addTo(map);
     const full = L.polyline(ll, { color: token("--tc-muted", "#64748b"), weight: 4, opacity: 0.6 }).addTo(map);
-    const sel = L.polyline([], { color: token("--tc-accent", "#38bdf8"), weight: 6 }).addTo(map);
+    const gone = L.layerGroup().addTo(map);
+    const sel = L.polyline([], { color: tone === "remove" ? DANGER : token("--tc-accent", "#38bdf8"), weight: 6 }).addTo(map);
     const s = L.marker(ll[0]!, { icon: icon("tc-mk-start"), keyboard: false, zIndexOffset: 1000, bubblingMouseEvents: false }).addTo(map);
     const e = L.marker(ll[ll.length - 1]!, { icon: icon("tc-mk-end"), keyboard: false, zIndexOffset: 1000, bubblingMouseEvents: false }).addTo(map);
     const cursor = L.circleMarker(ll[0]!, { radius: 6, color: "#fff", weight: 2, fillColor: "#111", opacity: 0, fillOpacity: 0 }).addTo(map);
@@ -117,7 +133,7 @@ export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUr
       const node = m.getElement();
       return node ? attachPointerDrag(node, drag(k === 0 ? "s" : "e")) : () => {};
     });
-    layers.current = { map, full, sel, s, e, cursor };
+    layers.current = { map, full, sel, gone, s, e, cursor };
     return () => {
       clearTimeout(hintTimer);
       box.removeEventListener("pointerdown", decide, true);
@@ -127,7 +143,19 @@ export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUr
       layers.current = null;
       map.remove();
     };
-  }, [points, tileUrl, attribution]);
+  }, [points, tileUrl, attribution, tone]);
+
+  useEffect(() => {
+    const l = layers.current;
+    if (!l) return;
+    l.gone.clearLayers();
+    for (const [s, e] of removed ?? []) {
+      L.polyline(
+        points.slice(s, e + 1).map((p) => L.latLng(p.lat, p.lon)),
+        { color: DANGER, weight: 5, opacity: 0.85, dashArray: "6 6" },
+      ).addTo(l.gone);
+    }
+  }, [removed, points, tone]);
 
   useEffect(() => {
     const l = layers.current;

@@ -168,19 +168,12 @@ async fn section_points(db: &Db, activity_id: &str, section_index: i64) -> Resul
     if exists.is_none() {
         return Err(CreateError::ActivityNotFound);
     }
-    // Mit korrigierter Höhe (#105): Aufstieg und Profil der Strecke folgen der Aktivität
-    let Some(row) = sqlx::query(
-        "SELECT point_count, coalesce(corrected_data, data) AS data FROM track_sections WHERE activity_id = ? AND section_index = ?",
-    )
-    .bind(activity_id)
-    .bind(section_index)
-    .fetch_optional(&mut *r)
-    .await?
-    else {
-        return Err(invalid("section_index", "not_found", "Section does not exist"));
-    };
-    let n: i64 = row.get("point_count");
-    Ok(track::decode(&row.get::<Vec<u8>, _>("data"), Some(n as usize)).map_err(anyhow::Error::from)?)
+    // Abschnitte wie in `GET /activities/{id}/track`: mit korrigierter Höhe (#105), ohne Schnitte (#106)
+    let mut secs = crate::calculation::sections(&mut r, activity_id).await?;
+    match usize::try_from(section_index).ok().filter(|&i| i < secs.len()) {
+        Some(i) => Ok(secs.swap_remove(i)),
+        None => Err(invalid("section_index", "not_found", "Section does not exist")),
+    }
 }
 
 /// Prüft Start- und Zielindex im Abschnitt.
@@ -379,6 +372,8 @@ pub fn effort_json(r: &sqlx::sqlite::SqliteRow, derived: Option<&Derived>, rank:
         "coverage_ratio": r.get::<Option<f64>, _>("coverage_ratio"),
         "deviation_m": r.get::<Option<f64>, _>("deviation_m").map(f64::round),
         "manually_ranked": r.get::<bool, _>("manually_ranked"),
+        // Track der Aktivität bearbeitet (#106): Versuch zählt, wird aber markiert
+        "activity_edited": r.get::<bool, _>("activity_edited"),
         "avg_heart_rate_bpm": r.get::<Option<i64>, _>("avg_heart_rate_bpm"),
         "max_heart_rate_bpm": r.get::<Option<i64>, _>("max_heart_rate_bpm"),
         "load": r.get::<Option<f64>, _>("load_trimp").map(|v| (v * 10.0).round() / 10.0),
@@ -388,7 +383,7 @@ pub fn effort_json(r: &sqlx::sqlite::SqliteRow, derived: Option<&Derived>, rank:
 /// Versuche des veröffentlichten Stands mit Segment- und Aktivitätsnamen.
 pub const EFFORTS: &str = "SELECT e.id, e.segment_id, s.name AS segment_name, e.activity_id, a.title AS activity_title, \
     a.sport_class AS activity_sport_class, a.sub_sport AS activity_sub_sport, e.attempt_position, e.status, e.not_ranked_reason, e.start_time_ms, e.end_time_ms, e.duration_ms, e.coverage_ratio, \
-    e.deviation_m, e.manually_ranked, \
+    e.deviation_m, e.manually_ranked, EXISTS (SELECT 1 FROM track_edits te WHERE te.activity_id = e.activity_id) AS activity_edited, \
     e.avg_heart_rate_bpm, e.max_heart_rate_bpm, l.trimp AS load_trimp \
     FROM segment_efforts e JOIN segments s ON s.id = e.segment_id JOIN activities a ON a.id = e.activity_id \
     LEFT JOIN effort_loads l ON l.effort_id = e.id \

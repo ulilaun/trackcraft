@@ -6,7 +6,7 @@ Status: Konsolidierte Regeln, Piggy 008.
 
 Titel/Datum/bekannte Distanz/Gesamtzeit mit Herkunft/Höhen/Trainingswerte anzeigen. Ohne GPS Geometriehinweis, fehlende Werte unbekannt statt null. Herkunft kennzeichnen, kein Unvollständigkeitshinweis.
 
-Aktivität besitzt eigenen `user_id`-Verweis, automatisch aktueller fester Benutzer beim Import, keine Auswahl. Titel/optionale Beschreibung/optionaler Ort (freies Feld; ist er leer, belegt der Bearbeiten-Dialog einen Vorschlag vor, siehe „Ortsvorschlag“)/Sportklasse editierbar; keine Track-/Distanzbearbeitung (Höhe korrigieren siehe unten). Start und Gesamtzeit beim Import einzugeben, wenn die Datei weder GPS-Punkte noch Zeitangaben enthält, und bei jeder Aktivität jederzeit korrigierbar (etwa falsche Geräteuhr). Messpunkte und Segmentversuche behalten die Gerätezeit, Originalwerte bleiben erhalten, Herkunft „manuell korrigiert“. Untertyp als Freitext bearbeitbar.
+Aktivität besitzt eigenen `user_id`-Verweis, automatisch aktueller fester Benutzer beim Import, keine Auswahl. Titel/optionale Beschreibung/optionaler Ort (freies Feld; ist er leer, belegt der Bearbeiten-Dialog einen Vorschlag vor, siehe „Ortsvorschlag“)/Sportklasse editierbar; Track und Distanz nur über „Höhe korrigieren“ und „Track zuschneiden“ (siehe unten), die nichts erfinden. Start und Gesamtzeit beim Import einzugeben, wenn die Datei weder GPS-Punkte noch Zeitangaben enthält, und bei jeder Aktivität jederzeit korrigierbar (etwa falsche Geräteuhr). Messpunkte und Segmentversuche behalten die Gerätezeit, Originalwerte bleiben erhalten, Herkunft „manuell korrigiert“. Untertyp als Freitext bearbeitbar.
 
 Sport nur eindeutige Quelle, sonst unknown; manuelle Korrektur mit Neuberechnung. Untertyp als Schlüssel aus dem Katalog der Sportklasse (Auswahl, „Neuer Untertyp …“ legt einen Katalogeintrag an); der Import setzt ihn nur über einen exakten Eintrag der Sportart-Zuordnung, sonst leer (RFC-0008). Titel beim Import aus der Datei, sonst Ersatztitel (RFC-0008). Nur Sportklasse trennt Bestenlisten.
 
@@ -43,6 +43,26 @@ Erstellungs-/Änderungszeit und fachliche Revision führen. Tags/Bulkedit/Massen
 5. **„Original wiederherstellen“** (`DELETE …/elevation-correction`) verwirft die Korrektur. Originaldatei und `data` bleiben in jedem Fall unverändert; ein Ersetzen der Aktivität beim Import verwirft die Korrektur ebenfalls.
 
 **Kacheln:** 1° × 1°, gut 40 MB, im Ordner `dem` des Datenbankordners. Fehlen sie, lädt der Server sie von `[elevation_model] url` (Vorgabe öffentlicher AWS-Bucket, kein Schlüssel), wenn unter Einstellungen → Orte und Höhe erlaubt (`elevation_settings.download_enabled`, Vorgabe an) – wie der OpenStreetMap-Abruf des Ortsvorschlags (Uli 06.12.2026). Der Abruf verrät nur ein Gebiet von etwa 70 × 110 km, keinen Punkt des Tracks; Online-Höhendienste, die den Track bekämen, gibt es nicht. Ohne Erlaubnis gelten nur Kacheln, die jemand selbst in den Ordner legt; der Dialog nennt die fehlenden Namen (`elevation_tiles_missing`). Für Meer gibt es keine Kachel, dann bleibt eine Markierung `<Name>.none`. Quellenangabe im Dialog und im README: „© DLR e.V. 2010–2014 und © Airbus Defence and Space GmbH 2014–2018, bereitgestellt im Rahmen von COPERNICUS durch die Europäische Union und die ESA“.
+
+## Track zuschneiden
+
+#106, Uli 02.12.2026 und 06.12.2026. Manipulation lässt sich lokal nicht verhindern (eine GPX-Datei lässt sich außerhalb bearbeiten und neu importieren), aber TrackCraft bietet nichts an, was Leistung erfindet, und macht Änderungen sichtbar. Im Bearbeiten-Dialog öffnet bei Aktivitäten mit GPS-Punkten der Knopf **„Track zuschneiden …“** einen eigenen Dialog mit Karte und Höhenprofil wie beim Segment-Erstellen.
+
+1. **Nur Punkte wegnehmen**, nie verschieben oder hinzufügen. Zwei Arten:
+   - **Start/Ende abschneiden** (z. B. die Fahrt im Auto vergessen): Bereich wählen, der bleibt; alles davor und danach im Abschnitt fällt weg.
+   - **Abschnitt ausschneiden** (Pause, Autofahrt mittendrin, GPS-Ausreißer): Bereich wählen, der wegfällt. Er wird eine **Lücke**, keine Verbindungslinie: der Abschnitt zerfällt in zwei, die **Zeitstempel bleiben**, es wird keine Zeit zusammengeschoben. Ausreißer werden ausgeschnitten, nicht verschoben.
+2. Die Schnitte sammeln sich in einer Liste (einzeln entfernbar) und gelten erst mit „Speichern“ (`PUT /activities/{id}/track-edit` mit allen Schnitten, Indizes der gespeicherten Punkte aus `GET …/track?original=true`). Es muss mindestens ein Punkt bleiben.
+3. **Kennzahlen danach**, jeweils aus den Werten vor dem ersten Schnitt neu gerechnet (Uli 06.12.2026):
+   - Start: erster verbliebener Punkt, wenn der Anfang abgeschnitten ist, sonst unverändert.
+   - Gesamtzeit: bisherige Gesamtzeit minus der Zeit der Schnitte; die Zeit einer Lücke zählt nicht (vom letzten Punkt davor bis zum ersten danach).
+   - Distanz: GPS-Distanz der verbliebenen Punkte (die Dateidistanz, etwa vom Geschwindigkeitssensor, lässt sich nicht zerschneiden); ohne GPS bleibt sie.
+   - Herzfrequenz: Mittel der verbliebenen Punkte; ohne Werte bleibt der bisherige.
+   - Aufstieg: Hysterese über die verbliebenen Punkte (mit korrigierter Höhe, falls vorhanden); der Dateiwert gilt nicht mehr.
+   - Abschnitte und Punkte der Aktivität zählen die verbliebenen; Belastung und Segmentversuche werden neu berechnet. Ein Versuch über eine Lücke kommt nicht zustande (RFC-0016 A1), ein herausgeschnittener Umweg ergibt also keine Abkürzung.
+4. **Sichtbar:** Die Detailseite zeigt das Abzeichen „Bearbeitet“ mit Datum; Aktivitätenliste, Dashboard, Versuche und Bestenlisten zeigen ein **Scherensymbol** mit dem Hinweis „Track bearbeitet“. Bestzeiten daraus zählen normal.
+5. **„Original wiederherstellen“** (`DELETE …/track-edit`, oder alle Schnitte entfernen und speichern) setzt Start, Gesamtzeit, Distanz und Herzfrequenz auf die Werte vor dem ersten Schnitt zurück. Originaldatei und Messpunkte bleiben in jedem Fall unverändert (`track_edits`, RFC-0001); ein Ersetzen der Aktivität beim Import verwirft die Schnitte. Eine Korrektur von Start oder Gesamtzeit von Hand nach dem Schneiden geht beim Wiederherstellen verloren.
+
+Der Ortsvorschlag (unten) nimmt weiter den ersten gespeicherten Punkt.
 
 ## Ortsvorschlag
 

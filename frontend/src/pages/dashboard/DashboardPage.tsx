@@ -20,6 +20,7 @@ import type { DetailOrigin } from "../activities/ActivityDetailPage";
 import { MiniMap } from "./MiniMap";
 import { FormCard, GoalCard, Kpi, MonthCard, YearCard, nextGoal } from "./SideCards";
 import { WeekCard } from "./WeekCard";
+import { EditedMark } from "../../components/EditedMark";
 
 /** Weniger, dafür größere Einträge mit Karte (Uli 23.11.2026). */
 export const FEED_SIZE = 5;
@@ -81,6 +82,7 @@ function FeedItem({ a, timeZone, map, plan }: { a: Activity; timeZone?: string; 
         <div className="min-w-0">
           <Link to={`/aktivitaeten/${a.id}`} state={origin} className="block truncate text-base font-semibold hover:underline" onClick={(e) => e.stopPropagation()}>
             {a.title}
+            <EditedMark show={!!a.track_edit} className="ml-1" />
           </Link>
           <div className="truncate text-xs text-muted">
             {[dateTime(a.start_time, timeZone, true), subLabel(a.sport_class, a.sub_sport), a.location].filter(Boolean).join(" · ")}

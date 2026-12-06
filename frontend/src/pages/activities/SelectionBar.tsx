@@ -12,6 +12,10 @@ interface Props {
   range: Range;
   onChange: (r: Range) => void;
   onHover: (i: number | null) => void;
+  /** Bereiche, die schon herausgeschnitten sind (#106), rot auf der Schiene. */
+  removed?: Range[];
+  /** `remove`: die Auswahl wird entfernt (rot), sonst bleibt sie (#106). */
+  tone?: "keep" | "remove";
 }
 
 const W = 1000;
@@ -88,7 +92,7 @@ function pointText(p: SelPoint | undefined, d0: number): string {
  * Höhenprofil mit Auswahl und zwei gekoppelten Reglern (RFC-0016). Die Strecke zeigt eine gebrochene Achse:
  * erster und letzter Kilometer breit, die Mitte als schmale Lücke.
  */
-export function SelectionBar({ points, axis, kind, range, onChange, onHover }: Props) {
+export function SelectionBar({ points, axis, kind, range, onChange, onHover, removed, tone = "keep" }: Props) {
   const [s, e] = range;
   const d0 = points[0]?.d ?? 0;
   const at = (i: number) => (points[i]?.d ?? d0) - d0;
@@ -203,7 +207,7 @@ export function SelectionBar({ points, axis, kind, range, onChange, onHover }: P
           {profile && (
             <>
               <path d={profile.area} className="fill-muted opacity-30" />
-              <path d={profile.area} className="fill-accent opacity-60" clipPath="url(#tc-sel-clip)" />
+              <path d={profile.area} className={`${tone === "remove" ? "fill-danger" : "fill-accent"} opacity-60`} clipPath="url(#tc-sel-clip)" />
               <path d={profile.line} className="fill-none stroke-muted" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
             </>
           )}
@@ -244,8 +248,16 @@ export function SelectionBar({ points, axis, kind, range, onChange, onHover }: P
         onPointerCancel={up}
       >
         <div className="pointer-events-none absolute inset-x-0 top-[15px] h-1 rounded bg-line" />
+        {removed?.map(([rs, re]) => (
+          <div
+            key={`${rs}-${re}`}
+            data-testid="removed-range"
+            className="pointer-events-none absolute top-[14px] h-1.5 rounded bg-danger/70"
+            style={{ left: `${axis.fx(at(rs)) * 100}%`, width: `${Math.max(0.4, (axis.fx(at(re)) - axis.fx(at(rs))) * 100)}%` }}
+          />
+        ))}
         <div
-          className={`absolute top-3 h-2.5 rounded-full bg-accent ${kind === "route" ? "" : "cursor-grab active:cursor-grabbing"}`}
+          className={`absolute top-3 h-2.5 rounded-full ${tone === "remove" ? "bg-danger" : "bg-accent"} ${kind === "route" ? "" : "cursor-grab active:cursor-grabbing"}`}
           style={{ left: `${ls}%`, width: `${le - ls}%` }}
           title={kind === "route" ? undefined : t("create.bandHint")}
           onPointerDown={(ev) => down("band", ev)}

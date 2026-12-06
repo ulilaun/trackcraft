@@ -47,6 +47,7 @@ function effort(over: Partial<Effort> = {}): Effort {
     coverage_ratio: 1,
     deviation_m: null,
     manually_ranked: false,
+    activity_edited: false,
     avg_heart_rate_bpm: 150,
     max_heart_rate_bpm: 171,
     load: 12.4,

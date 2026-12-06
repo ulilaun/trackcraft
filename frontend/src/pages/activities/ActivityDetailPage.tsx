@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { subSportLabel } from "../../utils/sports";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ChevronLeft, ChevronRight, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Pencil, Scissors, Trash2 } from "lucide-react";
 import {
   ApiError,
   apiGet,
@@ -19,7 +19,7 @@ import { Problem } from "../../components/Problem";
 import { ActivitySportIcon } from "../../components/SportIcon";
 import { useConfig } from "../../hooks/useConfig";
 import { t, type TextKey } from "../../i18n";
-import { dateTime, duration, km, localDate, num, speed } from "../../utils/format";
+import { dateOnly, dateTime, duration, km, localDate, num, speed } from "../../utils/format";
 import { ActivityChart } from "./ActivityChart";
 import { ActivityMap } from "./ActivityMap";
 import { CreateSegmentDialog } from "./CreateSegmentDialog";
@@ -28,6 +28,7 @@ import { DownloadMenu } from "../../components/DownloadMenu";
 import { API_BASE } from "../../api/client";
 import { EditDialog } from "./EditDialog";
 import { ElevationDialog } from "./ElevationDialog";
+import { TrimDialog } from "./TrimDialog";
 import { LoadCard } from "./LoadCard";
 import { PlannedUnitCard } from "./PlannedUnitCard";
 import { EffortTable, isRoute, TopResults } from "./SegmentEfforts";
@@ -84,7 +85,7 @@ export function ActivityDetailPage() {
   const config = useConfig();
   const cfg = config.data?.data;
   const [hover, setHover] = useState<number | null>(null);
-  const [dialog, setDialog] = useState<"edit" | "elevation" | "delete" | "segment" | "route" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "elevation" | "trim" | "delete" | "segment" | "route" | null>(null);
   const [hoverEffort, setHoverEffort] = useState<Effort | null>(null);
   const flash = useFlash();
 
@@ -153,7 +154,20 @@ export function ActivityDetailPage() {
             <ActivitySportIcon sport={a.sport_class} subKey={a.sub_sport} catalog={cfg?.sub_sport_catalog} size={22} />
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-2xl font-bold">{a.title}</h1>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+              <h1 className="truncate text-2xl font-bold">{a.title}</h1>
+              {/* Track bearbeitet (#106) */}
+              {a.track_edit && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full border border-line bg-card-2 px-2 py-0.5 text-xs text-muted"
+                  title={t("trim.mark")}
+                  data-testid="edited-badge"
+                >
+                  <Scissors size={12} aria-hidden="true" />
+                  {t("detail.edited", { date: dateOnly(a.track_edit.updated_at, cfg?.timezone) })}
+                </span>
+              )}
+            </div>
             <div className="flex flex-wrap items-center gap-x-1 text-sm text-muted" data-testid="detail-meta">
               {[
                 a.start_time_origin === "manual_corrected"
@@ -289,9 +303,13 @@ export function ActivityDetailPage() {
           catalog={cfg?.sub_sport_catalog}
           onClose={() => setDialog(null)}
           onElevation={() => setDialog("elevation")}
+          onTrim={() => setDialog("trim")}
         />
       )}
       {dialog === "elevation" && <ElevationDialog activity={a} onClose={() => setDialog(null)} />}
+      {dialog === "trim" && cfg && (
+        <TrimDialog activity={a} tileUrl={cfg.map.tile_url} attribution={cfg.map.attribution} onClose={() => setDialog(null)} />
+      )}
       {(dialog === "segment" || dialog === "route") && cfg && (
         <CreateSegmentDialog
           activity={a}

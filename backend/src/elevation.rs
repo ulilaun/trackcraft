@@ -19,6 +19,7 @@ use crate::dem::{self, Method};
 use crate::domain::track::{self, Point};
 use crate::import::process::hysteresis;
 use crate::import_job::timestamp;
+use crate::track_edit::{Cut, apply_plain};
 
 /// Unter diesem Anteil an Punkten mit Modellhöhe wird nicht korrigiert (z. B. Strecke über Meer oder Kachel fehlt).
 pub const MIN_COVERAGE: f64 = 0.9;
@@ -127,11 +128,20 @@ async fn file_gain(db: &Db, id: &str) -> anyhow::Result<Option<f64>> {
     Ok(sqlx::query_scalar("SELECT elevation_gain_file_m FROM activities WHERE id = ?").bind(id).fetch_one(&db.reader).await?)
 }
 
+/// Schnitte der Aktivität (#106): der Aufstieg zählt nur über die verbliebenen Punkte.
+async fn cuts(db: &Db, id: &str) -> anyhow::Result<Vec<Cut>> {
+    let mut conn = db.reader.acquire().await?;
+    crate::track_edit::cuts(&mut conn, id).await
+}
+
 /// Vorschau: was jede passende Methode ergäbe, ohne etwas zu speichern.
 pub async fn preview(cfg: &Validated, db: &Db, id: &str) -> Result<Value, CorrectionError> {
     let (_, secs) = recorded(db, id).await?;
     let (m, cover) = model(cfg, db, &secs).await?;
-    let device = file_gain(db, id).await?;
+    let cuts = cuts(db, id).await?;
+    // Nach einem Schnitt gilt der Gerätewert nicht mehr für die Aktivität
+    let device = if cuts.is_empty() { file_gain(db, id).await? } else { None };
+    let gain = |s: &[Vec<Point>], cfg: &Validated| gain(&apply_plain(s.to_vec(), &cuts), cfg);
     let has_ele = secs.iter().flatten().any(|p| p.ele_dm.is_some());
     let mut options = vec![];
     if let Some((d, _)) = dem::apply(&secs, &m, Method::Dem) {
@@ -162,7 +172,7 @@ pub async fn apply(cfg: &Validated, db: &Db, id: &str, method: Method) -> Result
     let (corrected, offset) = dem::apply(&secs, &m, method).ok_or(CorrectionError::MethodNotApplicable)?;
     let blobs: Vec<Vec<u8>> =
         corrected.iter().map(|s| track::encode(s)).collect::<Result<_, _>>().context("Korrigierte Punkte nicht kodierbar")?;
-    let hyst = hysteresis(&corrected, cfg.raw.processing.elevation.hysteresis_m).map(|e| e.gain_m);
+    let hyst = hysteresis(&apply_plain(corrected, &cuts(db, id).await?), cfg.raw.processing.elevation.hysteresis_m).map(|e| e.gain_m);
 
     let now = chrono::Utc::now().timestamp_millis();
     let mut tx = db.writer.begin().await?;
@@ -204,7 +214,8 @@ pub async fn remove(cfg: &Validated, db: &Db, id: &str) -> Result<bool, Correcti
         return Ok(false);
     }
     sqlx::query("UPDATE track_sections SET corrected_data = NULL WHERE activity_id = ?").bind(id).execute(&mut *tx).await?;
-    calculation::record_activity(&mut tx, id, hysteresis(&secs, cfg.raw.processing.elevation.hysteresis_m).map(|e| e.gain_m)).await?;
+    let kept = apply_plain(secs, &cuts(db, id).await?);
+    calculation::record_activity(&mut tx, id, hysteresis(&kept, cfg.raw.processing.elevation.hysteresis_m).map(|e| e.gain_m)).await?;
     sqlx::query("UPDATE activities SET revision = revision + 1, updated_at_ms = ? WHERE id = ?")
         .bind(now)
         .bind(id)

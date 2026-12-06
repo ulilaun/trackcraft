@@ -108,6 +108,14 @@ pub async fn shift_to(db: &Db, tz: Tz, today: NaiveDate) -> anyhow::Result<Optio
         .bind(id)
         .execute(&mut *tx)
         .await?;
+        sqlx::query(
+            "UPDATE track_edits SET original_start_time_ms = original_start_time_ms + ?1, \
+             original_start_time_original_ms = original_start_time_original_ms + ?1 WHERE activity_id = ?2",
+        )
+        .bind(delta)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
         sqlx::query("UPDATE segment_efforts SET start_time_ms = start_time_ms + ?1, end_time_ms = end_time_ms + ?1 WHERE activity_id = ?2")
             .bind(delta)
             .bind(id)

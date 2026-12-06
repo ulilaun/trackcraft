@@ -171,6 +171,7 @@ describe("Trotzdem werten (#97)", () => {
         rank: 2,
         deviation_m: 12,
         manually_ranked: true,
+        activity_edited: false,
       }),
     ];
     setup("/segmente/s1");

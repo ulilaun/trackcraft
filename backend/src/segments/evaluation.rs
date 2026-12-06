@@ -73,8 +73,15 @@ pub async fn load_segments(conn: &mut SqliteConnection, class: &str, sg: &Segmen
         .collect())
 }
 
-/// Abschnitte einer Aktivität mit ihrer ID.
+/// Abschnitte einer Aktivität mit ihrer ID. Ein ausgeschnittener Abschnitt (#106) liefert mehrere Teile mit derselben ID;
+/// ein Versuch über die Lücke hinweg kommt so nicht zustande.
 pub async fn sections(conn: &mut SqliteConnection, activity_id: &str) -> anyhow::Result<Vec<(String, Vec<Point>)>> {
+    let stored = stored_sections(&mut *conn, activity_id).await?;
+    let cuts = crate::track_edit::cuts(conn, activity_id).await?;
+    Ok(crate::track_edit::apply(stored, &cuts))
+}
+
+async fn stored_sections(conn: &mut SqliteConnection, activity_id: &str) -> anyhow::Result<Vec<(String, Vec<Point>)>> {
     let rows = sqlx::query("SELECT id, point_count, data FROM track_sections WHERE activity_id = ? ORDER BY section_index")
         .bind(activity_id)
         .fetch_all(&mut *conn)
@@ -102,7 +109,16 @@ pub fn match_all(segments: &[SegmentRef], activity_id: &str, sections: &[(String
     let mut out = vec![];
     for s in segments {
         for (section_id, pts) in sections {
-            let attempts = matching::match_section(&s.reference, pts, &s.params);
+            let mut attempts = matching::match_section(&s.reference, pts, &s.params);
+            // Teile desselben Abschnitts (#106): Versuche fortlaufend nummerieren
+            if let Some(last) = out.last_mut().filter(|f: &&mut Found| f.segment_id == s.id && f.section_id == *section_id) {
+                let offset = last.attempts.len() as u32;
+                for a in &mut attempts {
+                    a.position += offset;
+                }
+                last.attempts.extend(attempts);
+                continue;
+            }
             if !attempts.is_empty() {
                 out.push(Found {
                     segment_id: s.id.clone(),

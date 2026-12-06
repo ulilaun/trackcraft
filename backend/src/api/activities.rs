@@ -114,7 +114,7 @@ pub async fn track(
     Path(id): Path<String>,
     Query(params): Query<HashMap<String, String>>,
 ) -> Result<Json<Value>, ApiError> {
-    if let Some(k) = params.keys().find(|k| *k != "section" && *k != "max_points") {
+    if let Some(k) = params.keys().find(|k| !["section", "max_points", "original"].contains(&k.as_str())) {
         return Err(ApiError::validation(k, "unknown_parameter", "Unknown query parameter"));
     }
     let num = |k: &str, min: usize, max: usize| -> Result<Option<usize>, ApiError> {
@@ -128,7 +128,12 @@ pub async fn track(
     };
     let section = num("section", 0, usize::MAX)?;
     let max_points = num("max_points", 2, 100_000)?;
-    match activities::track(&state.db, &id, section, max_points).await? {
+    let original = match params.get("original").map(String::as_str) {
+        None | Some("false") => false,
+        Some("true") => true,
+        Some(_) => return Err(ApiError::validation("original", "invalid_value", "Expected true or false")),
+    };
+    match activities::track(&state.db, &id, section, max_points, original).await? {
         Some(t) => Ok(Json(t)),
         None => Err(ApiError::ACTIVITY_NOT_FOUND),
     }
