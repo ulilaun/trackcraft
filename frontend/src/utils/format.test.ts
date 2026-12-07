@@ -1,5 +1,5 @@
 import { afterEach } from "vitest";
-import { resetLocaleForTests, setLocale } from "../i18n";
+import { UNITS_KEY, resetLocaleForTests, resolveUnits, setLocale } from "../i18n";
 import {
   addDays,
   dateOnly,
@@ -9,7 +9,18 @@ import {
   dayRange,
   duration,
   hoursMinutes,
-  km,
+  dist,
+  distWithUnit,
+  elev,
+  fromDistance,
+  fromWeight,
+  lengthText,
+  paceSeconds,
+  shortLength,
+  signedShortLength,
+  temperature,
+  toDistance,
+  weight,
   localDate,
   fileSize,
   megabytes,
@@ -27,8 +38,8 @@ import {
 describe("Formate (RFC-0006)", () => {
   it("Zahlen mit Komma und Tausenderpunkt", () => {
     expect(num(1234.5, 1)).toBe("1.234,5");
-    expect(km(136210)).toBe("136,21");
-    expect(km(null)).toBe("–");
+    expect(dist(136210)).toBe("136,21");
+    expect(dist(null)).toBe("–");
     expect(megabytes(1.5 * 1024 * 1024)).toBe("1,5");
     expect(fileSize(285 * 1024 * 1024)).toBe("285,0 MB");
     expect(fileSize(2.5 * 1024 ** 3)).toBe("2,5 GB");
@@ -124,5 +135,48 @@ describe("Formate nach Gebietsschema (#42)", () => {
     setLocale({ language: "en", format: "de-DE" });
     expect(num(1234.5, 1)).toBe("1.234,5");
     expect(dayDate("2026-11-24")).toBe("24.11.2026");
+  });
+});
+
+describe("Einheitensystem metrisch / imperial (#110)", () => {
+  afterEach(() => {
+    window.localStorage.clear();
+    resetLocaleForTests();
+  });
+
+  it("metrisch: km, m, km/h, /km, kg, °C", () => {
+    expect(distWithUnit(42_195)).toBe("42,20 km");
+    expect([shortLength(50), lengthText(800), lengthText(1500), signedShortLength(-3.5)]).toEqual(["50 m", "800 m", "1,50 km", "−3,5 m"]);
+    expect(speed(20.34, false)).toEqual({ value: "20,3", unit: "km/h" });
+    expect(speed(12, true)).toEqual({ value: "5:00", unit: "/km" });
+    expect([weight(72_500), temperature(21.4)]).toEqual(["72,5", "21"]);
+    expect([toDistance(1000), fromDistance(1.5), fromWeight(72.5)]).toEqual([1, 1500, 72_500]);
+  });
+
+  it("imperial: mi, ft, mph, /mi, lb, °F; intern bleibt metrisch", () => {
+    setLocale({ units: "imperial" });
+    expect(distWithUnit(42_195)).toBe("26,22 mi");
+    expect(dist(1609.344)).toBe("1,00");
+    expect(fromDistance(26.2)).toBeCloseTo(42_164.8, 1);
+    expect([elev(1000), shortLength(50), signedShortLength(12)]).toEqual(["3.281", "164 ft", "+39,4 ft"]);
+    expect([lengthText(250), lengthText(1500)]).toEqual(["820 ft", "0,93 mi"]);
+    expect(speed(32.1869, false)).toEqual({ value: "20,0", unit: "mph" });
+    expect(speed(12, true)).toEqual({ value: "8:03", unit: "/mi" });
+    expect(paceSeconds(16.09344)).toBe(360);
+    expect([weight(72_500), fromWeight(160), temperature(20), temperature(-40)]).toEqual(["159,8", 72_575, "68", "-40"]);
+  });
+
+  it("Automatisch: imperial nur beim amerikanischen Format", () => {
+    expect(resolveUnits("auto", "en-US")).toBe("imperial");
+    expect(resolveUnits("auto", "en-GB")).toBe("metric");
+    expect(resolveUnits("auto", "de-DE")).toBe("metric");
+    expect(resolveUnits("metric", "en-US")).toBe("metric");
+    setLocale({ format: "en-US" });
+    expect(distWithUnit(1609.344)).toBe("1.00 mi");
+    setLocale({ units: "metric" });
+    expect(distWithUnit(1609.344)).toBe("1.61 km");
+    expect(window.localStorage.getItem(UNITS_KEY)).toBe("metric");
+    setLocale({ units: "auto" });
+    expect(window.localStorage.getItem(UNITS_KEY)).toBeNull();
   });
 });

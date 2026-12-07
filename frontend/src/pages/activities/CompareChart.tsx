@@ -1,9 +1,9 @@
 import { memo, useMemo, useState } from "react";
 import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { t, type TextKey } from "../../i18n";
-import { duration, num } from "../../utils/format";
+import { distanceUnit, duration, num } from "../../utils/format";
 import { compareChartData, nearestDatum, type CompareDatum } from "./activityCompareModel";
-import { available, type Channel, type TrackPoint } from "./trackModel";
+import { available, channelUnit, type Channel, type TrackPoint } from "./trackModel";
 import { COLOR_A, COLOR_B } from "./TwoTrackMap";
 
 interface Props {
@@ -21,11 +21,7 @@ function channelLabel(c: Channel, running: boolean): string {
   return t(`detail.chart.${c}` as TextKey);
 }
 
-function unit(c: Channel, running: boolean): string {
-  return c === "ele" ? "m" : c === "hr" ? "bpm" : running ? "/km" : "km/h";
-}
-
-/** Achsen- und Tooltipwert; Pace in Minuten je km als `m:ss`. */
+/** Achsen- und Tooltipwert; Pace in Minuten je km bzw. Meile als `m:ss`. */
 function fmt(c: Channel, running: boolean, v: number): string {
   if (c === "speed" && running) return duration(v * 60_000);
   return num(v, c === "speed" ? 1 : 0);
@@ -37,13 +33,13 @@ function Dot({ color }: { color: string }) {
 
 /** Tooltip: Distanz, A, B und Unterschied B − A. */
 function Tip({ d, c, running }: { d: CompareDatum; c: Channel; running: boolean }) {
-  const u = unit(c, running);
+  const u = channelUnit(c, running);
   const v = (x: number | null) => (x == null ? "–" : `${fmt(c, running, x)} ${u}`);
   const diff = d.a != null && d.b != null ? d.b - d.a : null;
   const sign = diff == null ? "" : diff > 0 ? "+" : diff < 0 ? "−" : "±";
   return (
     <div className="grid gap-0.5 rounded-[10px] border border-line bg-card px-2.5 py-1.5 text-xs shadow-sm" data-testid="compare-chart-tip">
-      <div className="text-muted">{`${num(d.x, 2)} km`}</div>
+      <div className="text-muted">{`${num(d.x, 2)} ${distanceUnit()}`}</div>
       <div className="num flex items-center gap-1.5">
         <Dot color={COLOR_A} /> {"A"} {v(d.a)}
       </div>
@@ -122,7 +118,7 @@ export const CompareChart = memo(function CompareChart({ a, b, running, onHover 
               dataKey="x"
               type="number"
               domain={["dataMin", "dataMax"]}
-              tickFormatter={(v: number) => `${num(v, 0)} km`}
+              tickFormatter={(v: number) => `${num(v, 0)} ${distanceUnit()}`}
               tick={{ fill: "var(--tc-muted)", fontSize: 11 }}
               stroke="var(--tc-line)"
             />

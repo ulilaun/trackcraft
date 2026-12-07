@@ -19,7 +19,7 @@ import { SportFilterPill } from "../../components/SportFilterPill";
 import { SportIcon } from "../../components/SportIcon";
 import { useConfig } from "../../hooks/useConfig";
 import { t, type TextKey } from "../../i18n";
-import { dateOnly, hoursMinutes, localDate, num } from "../../utils/format";
+import { dateOnly, distanceUnit, elev, elevationUnit, hoursMinutes, localDate, num, toDistance } from "../../utils/format";
 import { SeasonDialog } from "../seasons/SeasonDialog";
 import { useSeasons } from "../seasons/useSeasons";
 import { ShareRing, StackedBars } from "./StatsCharts";
@@ -45,7 +45,7 @@ import { RANKED_CLASSES, SPORT_CLASSES, subSportEntryLabel } from "../../utils/s
 
 const SPORT_PILLS: SportClass[] = SPORT_CLASSES;
 const RANKED: RankedSportClass[] = RANKED_CLASSES;
-const WEEK_UNIT = { distance: "km", time: "h", load: "load" } as const satisfies Record<WeekValue, string>;
+const WEEK_UNIT = { distance: "distance", time: "h", load: "load" } as const satisfies Record<WeekValue, string>;
 const KINDS: RecordKind[] = ["distance", "elevation", "time", "speed"];
 const input = "rounded-lg border border-line bg-card-2 px-2 py-1.5 text-sm text-text";
 
@@ -74,8 +74,8 @@ function Short({ s }: { s: PeriodShortSummary | undefined }) {
       <div className="grid min-w-0">
         <dt className="text-muted">{t("dashboard.distance")}</dt>
         <dd className="num whitespace-nowrap text-base font-semibold">
-          {s ? num(s.distance_m / 1000) : "–"}
-          <span className="ml-1 text-xs font-normal text-muted">km</span>
+          {s ? num(toDistance(s.distance_m)) : "–"}
+          <span className="ml-1 text-xs font-normal text-muted">{distanceUnit()}</span>
         </dd>
       </div>
       <div className="grid min-w-0">
@@ -310,15 +310,15 @@ export function StatisticsPage() {
             <KpiCard label={t("list.kpi.count")} value={num(total.count)} />
             <KpiCard
               label={t("list.kpi.distance")}
-              value={num(total.distance_m / 1000)}
-              unit="km"
+              value={num(toDistance(total.distance_m))}
+              unit={distanceUnit()}
               sub={total.activities_without_distance > 0 ? t("stats.without", { n: total.activities_without_distance }) : undefined}
             />
             <KpiCard label={t("list.kpi.time")} value={hoursMinutes(total.total_time_ms)} unit="h" />
             <KpiCard
               label={t("list.kpi.gain")}
-              value={num(total.elevation_gain_m)}
-              unit="m"
+              value={elev(total.elevation_gain_m)}
+              unit={elevationUnit()}
               sub={total.activities_without_elevation > 0 ? t("stats.without", { n: total.activities_without_elevation }) : undefined}
             />
             <KpiCard label={t("stats.prs")} value={num(total.segment_success_count)} sub={t("stats.prsHint")} />
@@ -333,8 +333,8 @@ export function StatisticsPage() {
               <div className="grid gap-4 xl:grid-cols-2">
                 <Card title={t("stats.distanceByMonth")}>
                   <div className="grid gap-4 sm:grid-cols-[1fr_170px]">
-                    <StackedBars bars={distBars} classes={classesIn(distBars)} unit="km" />
-                    <ShareRing parts={shares(distBars)} unit="km" />
+                    <StackedBars bars={distBars} classes={classesIn(distBars)} unit="distance" />
+                    <ShareRing parts={shares(distBars)} unit="distance" />
                   </div>
                 </Card>
                 <Card title={t("stats.timeByMonth")}>

@@ -7,7 +7,8 @@ import { useFlash } from "../../components/Flash";
 import { Problem } from "../../components/Problem";
 import { t, type TextKey } from "../../i18n";
 import { SPORT_CLASSES } from "../../utils/sports";
-import { goalFormOf, goalInput, goalProblem, type GoalForm } from "./goalModel";
+import { distanceExamples, goalFormOf, goalInput, goalProblem, type GoalForm } from "./goalModel";
+import { distanceUnit } from "../../utils/format";
 
 const input = "w-full rounded-lg border border-line bg-card-2 px-2 py-1.5 text-sm text-text disabled:opacity-60";
 const CLASSES = SPORT_CLASSES.filter((c) => c !== "unknown");
@@ -137,7 +138,7 @@ export function GoalDialog({
         </label>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1">
-            <span className="text-xs font-medium text-muted">{t("plan.goal.distance")}</span>
+            <span className="text-xs font-medium text-muted">{t("plan.goal.distance", { unit: distanceUnit() })}</span>
             <input className={`${input} num`} inputMode="decimal" value={form.distance} disabled={busy} onChange={(e) => set({ distance: e.target.value })} />
           </label>
           <label className="grid gap-1">
@@ -166,7 +167,7 @@ export function GoalDialog({
           <span className="text-xs font-medium text-muted">{t("plan.goal.description")}</span>
           <textarea className={`${input} min-h-16`} rows={3} maxLength={2000} value={form.description} disabled={busy} onChange={(e) => set({ description: e.target.value })} />
         </label>
-        {problem && problem !== "name" && <p className="text-xs text-danger">{t(`plan.goal.problem.${problem}` as TextKey)}</p>}
+        {problem && problem !== "name" && <p className="text-xs text-danger">{t(`plan.goal.problem.${problem}` as TextKey, distanceExamples())}</p>}
         <p className="text-xs text-muted">{t("plan.goal.hint")}</p>
         {error && <Problem error={error} />}
       </div>

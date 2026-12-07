@@ -12,7 +12,7 @@ import { SortTh } from "../../components/SortTh";
 import { ActivitySportIcon, SportIcon } from "../../components/SportIcon";
 import { useConfig } from "../../hooks/useConfig";
 import { t, tn, type TextKey } from "../../i18n";
-import { dateOnly, km, num, segmentTime, speed } from "../../utils/format";
+import { dateOnly, dist, distanceUnit, elev, elevationUnit, lengthText, num, segmentTime, shortLength, speed } from "../../utils/format";
 import { ActivityMap } from "../activities/ActivityMap";
 import { mergeSections, pointRange, trackStartMs } from "../activities/trackModel";
 import { CompareMap } from "./CompareMap";
@@ -229,7 +229,7 @@ export function SegmentDetailPage() {
     );
   };
   const td = "px-2 py-1.5";
-  const distance = (m: number) => (m < 1000 ? `${num(m)} m` : `${km(m)} km`);
+  const distance = lengthText;
   const smallButton = "inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-xs";
   // Trotzdem werten nur bei mehrdeutiger Passage mit Zeit und Abweichung bis zur Schwelle (#97)
   const manualButton = (e: Effort) => {
@@ -317,11 +317,11 @@ export function SegmentDetailPage() {
       </Card>
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-        <KpiCard label={t("segment.kpi.length")} value={km(s.length_m)} unit="km" />
+        <KpiCard label={t("segment.kpi.length")} value={dist(s.length_m)} unit={distanceUnit()} />
         <KpiCard
           label={t("segment.kpi.gain")}
-          value={s.elevation_gain_m == null ? "–" : num(s.elevation_gain_m)}
-          unit="m"
+          value={elev(s.elevation_gain_m)}
+          unit={elevationUnit()}
           sub={s.kind === "route" || s.average_grade_pct == null ? undefined : t("segment.kpi.grade", { grade: num(s.average_grade_pct, 1) })}
         />
         <KpiCard label={t("segment.kpi.best")} value={segmentTime(best?.duration_ms)} sub={best ? avgOf(best.duration_ms) : undefined} />
@@ -421,7 +421,7 @@ export function SegmentDetailPage() {
               <span className="flex items-center gap-1.5">
                 <span className="inline-block h-1 w-5 rounded-full bg-[#dc2626]" />
                 {t("segment.review.legend.off", {
-                  m: num(cfg ? (s.kind === "route" ? cfg.segments.route_tolerance_m : cfg.segments.tolerance_m) : 0),
+                  m: shortLength(cfg ? (s.kind === "route" ? cfg.segments.route_tolerance_m : cfg.segments.tolerance_m) : 0),
                 })}
               </span>
               <span className="flex items-center gap-1.5">
@@ -431,7 +431,7 @@ export function SegmentDetailPage() {
               {selected && attemptTrack.isFetching && <span>{t("state.loading")}</span>}
               {selected && !attemptTrack.isFetching && deviation != null && (
                 <span className="font-medium text-text" data-testid="compare-deviation">
-                  {t("segment.review.deviation", { m: num(deviation) })}
+                  {t("segment.review.deviation", { m: shortLength(deviation) })}
                 </span>
               )}
               {attemptPart.whole && <span>{t("segment.review.wholeActivity")}</span>}

@@ -3,7 +3,7 @@
 // sonst `,`. UTF-8 mit BOM, Zeilenende CRLF.
 import { apiGet, type Activity, type ActivityListResponse, type Season, type SubSportCatalog } from "../../api/client";
 import { t, type TextKey } from "../../i18n";
-import { decimalSeparator, duration, localDate, localDateTime, plainNumber } from "../../utils/format";
+import { decimalSeparator, distanceUnit, duration, elevationUnit, localDate, localDateTime, plainNumber, speedUnit, toDistance, toElevation, toSpeed } from "../../utils/format";
 import { subSportLabel } from "../../utils/sports";
 import { apiQuery, type ListFilter } from "./listModel";
 
@@ -35,7 +35,8 @@ export function toCsv(rows: Activity[], timeZone?: string, catalog?: SubSportCat
     "csv.col.hr",
     "csv.col.load",
   ];
-  const lines = [head.map((k) => cell(t(k), d)).join(d)];
+  const units: Partial<Record<TextKey, string>> = { "csv.col.distance": distanceUnit(), "csv.col.avg": speedUnit(), "csv.col.gain": elevationUnit() };
+  const lines = [head.map((k) => cell(t(k, { unit: units[k] ?? "" }), d)).join(d)];
   for (const a of rows) {
     const values = [
       localDateTime(a.start_time, timeZone),
@@ -43,10 +44,10 @@ export function toCsv(rows: Activity[], timeZone?: string, catalog?: SubSportCat
       t(`sport.${a.sport_class}` as TextKey),
       a.sub_sport ? subSportLabel(catalog, a.sport_class, a.sub_sport) : "",
       a.location ?? "",
-      plainNumber(a.distance_m == null ? null : a.distance_m / 1000, 2),
+      plainNumber(a.distance_m == null ? null : toDistance(a.distance_m), 2),
       duration(a.total_time_ms),
-      plainNumber(a.avg_speed_kmh, 1),
-      plainNumber(a.elevation_gain_m),
+      plainNumber(a.avg_speed_kmh == null ? null : toSpeed(a.avg_speed_kmh), 1),
+      plainNumber(a.elevation_gain_m == null ? null : toElevation(a.elevation_gain_m)),
       plainNumber(a.avg_heart_rate_bpm),
       plainNumber(a.load, 1),
     ];

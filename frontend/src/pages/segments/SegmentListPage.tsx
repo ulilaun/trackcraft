@@ -9,7 +9,7 @@ import { Problem } from "../../components/Problem";
 import { SportIcon } from "../../components/SportIcon";
 import { useConfig } from "../../hooks/useConfig";
 import { t, type TextKey } from "../../i18n";
-import { dateOnly, km, num, segmentTime } from "../../utils/format";
+import { dateOnly, distanceUnit, distWithUnit, num, segmentTime, shortLength, toDistance } from "../../utils/format";
 import {
   PAGE_SIZE,
   RANKED_CLASSES,
@@ -91,7 +91,7 @@ export function SegmentListPage({ kind }: { kind: SegmentKind }) {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <KpiCard label={t(`segments.kpi.count.${filter.kind}` as TextKey)} value={s ? num(s.count) : "–"} />
         <KpiCard label={t("segments.kpi.attempts")} value={s ? num(s.attempt_count) : "–"} />
-        <KpiCard label={t("segments.kpi.length")} value={s ? num(s.length_m / 1000, 1) : "–"} unit="km" />
+        <KpiCard label={t("segments.kpi.length")} value={s ? num(toDistance(s.length_m), 1) : "–"} unit={distanceUnit()} />
         <KpiCard label={t("segments.kpi.improvements")} value={s ? num(s.improvement_count) : "–"} />
       </div>
 
@@ -178,8 +178,8 @@ export function SegmentListPage({ kind }: { kind: SegmentKind }) {
                     <td className="px-3 py-2.5 text-left text-muted">{seg.category ? <CategoryIcon category={seg.category} label /> : "–"}</td>
                     {route && <td className="max-w-[220px] truncate px-3 py-2.5 text-left text-muted">{seg.location ?? "–"}</td>}
                     <td className="px-3 py-2.5 text-left text-muted">{t(`sport.${seg.sport_class}` as TextKey)}</td>
-                    <td className="num px-3 py-2.5 text-right">{km(seg.length_m)} km</td>
-                    <td className="num px-3 py-2.5 text-right">{seg.elevation_gain_m == null ? "–" : `${num(seg.elevation_gain_m)} m`}</td>
+                    <td className="num px-3 py-2.5 text-right">{distWithUnit(seg.length_m)}</td>
+                    <td className="num px-3 py-2.5 text-right">{seg.elevation_gain_m == null ? "–" : shortLength(seg.elevation_gain_m)}</td>
                     {!route && <td className="num px-3 py-2.5 text-right">{seg.average_grade_pct == null ? "–" : `${num(seg.average_grade_pct, 1)} %`}</td>}
                     <td className="num px-3 py-2.5 text-right">{num(seg.summary.attempt_count)}</td>
                     <td className="num px-3 py-2.5 text-right">{segmentTime(seg.summary.best?.duration_ms)}</td>

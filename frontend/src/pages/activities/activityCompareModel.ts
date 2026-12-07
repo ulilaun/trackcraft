@@ -3,7 +3,7 @@
 // Farben (Uli 06.12.2026): bei allen Werten kleiner = grün, größer = rot; Ausnahme Tempo: schneller = grün.
 import type { ActivityDetail, Effort, SegmentKind } from "../../api/client";
 import { t, type TextKey } from "../../i18n";
-import { duration, km, num, speed } from "../../utils/format";
+import { dist, distanceUnit, distWithUnit, duration, elev, elevationUnit, num, paceSeconds, paceUnit, shortLength, speed, speedUnit, toDistance, toSpeed } from "../../utils/format";
 import { channelValue, type Channel, type TrackPoint } from "./trackModel";
 
 export type Tone = "better" | "worse" | "neutral";
@@ -44,11 +44,6 @@ function signed(
   return { diff: `${d > 0 ? "+" : MINUS}${fmt(Math.abs(d))}`, tone };
 }
 
-/** Sekunden je km aus km/h, null ohne Wert. */
-function paceSeconds(kmh: number | null): number | null {
-  return kmh != null && kmh > 0 ? Math.round(3600 / kmh) : null;
-}
-
 function loadOf(x: ActivityDetail): number | null {
   return x.training_load?.trimp ?? x.load;
 }
@@ -68,9 +63,9 @@ export function metricTiles(a: ActivityDetail, b: ActivityDetail): Tile[] {
   add(
     "distance",
     "compare.row.distance",
-    unit(km(a.distance_m), "km"),
-    unit(km(b.distance_m), "km"),
-    signed(a.distance_m, b.distance_m, (m) => `${km(m)} km`, 10, true),
+    unit(dist(a.distance_m), distanceUnit()),
+    unit(dist(b.distance_m), distanceUnit()),
+    signed(a.distance_m, b.distance_m, (m) => distWithUnit(m), 10, true),
   );
   const sa = speed(a.avg_speed_kmh, running);
   const sb = speed(b.avg_speed_kmh, running);
@@ -80,8 +75,8 @@ export function metricTiles(a: ActivityDetail, b: ActivityDetail): Tile[] {
     unit(sa.value, sa.unit),
     unit(sb.value, sb.unit),
     running
-      ? signed(paceSeconds(a.avg_speed_kmh), paceSeconds(b.avg_speed_kmh), (s) => `${duration(s * 1000)} /km`, 1, true)
-      : signed(a.avg_speed_kmh, b.avg_speed_kmh, (v) => `${num(v, 1)} km/h`, 0.05, false),
+      ? signed(paceSeconds(a.avg_speed_kmh), paceSeconds(b.avg_speed_kmh), (s) => `${duration(s * 1000)} ${paceUnit()}`, 1, true)
+      : signed(a.avg_speed_kmh, b.avg_speed_kmh, (v) => `${num(toSpeed(v), 1)} ${speedUnit()}`, 0.05, false),
   );
   add(
     "hr",
@@ -93,9 +88,9 @@ export function metricTiles(a: ActivityDetail, b: ActivityDetail): Tile[] {
   add(
     "gain",
     "compare.row.gain",
-    unit(a.elevation_gain_m == null ? NONE : num(a.elevation_gain_m), "m"),
-    unit(b.elevation_gain_m == null ? NONE : num(b.elevation_gain_m), "m"),
-    signed(a.elevation_gain_m, b.elevation_gain_m, (v) => `${num(v)} m`, 1, true),
+    unit(a.elevation_gain_m == null ? NONE : elev(a.elevation_gain_m), elevationUnit()),
+    unit(b.elevation_gain_m == null ? NONE : elev(b.elevation_gain_m), elevationUnit()),
+    signed(a.elevation_gain_m, b.elevation_gain_m, (v) => shortLength(v), 1, true),
   );
   const la = loadOf(a);
   const lb = loadOf(b);
@@ -216,7 +211,7 @@ export function compareChartData(pa: TrackPoint[], pb: TrackPoint[], c: Channel,
     const na = nearestIndex(ia, m);
     const nb = nearestIndex(ib, m);
     out.push({
-      x: m / 1000,
+      x: toDistance(m),
       a: na == null ? null : channelValue(pa[na]!, c, running),
       b: nb == null ? null : channelValue(pb[nb]!, c, running),
       ia: na,
@@ -226,7 +221,7 @@ export function compareChartData(pa: TrackPoint[], pb: TrackPoint[], c: Channel,
   return out;
 }
 
-/** Nächste Stützstelle zu einem x-Wert (km). */
+/** Nächste Stützstelle zu einem x-Wert (km bzw. Meilen). */
 export function nearestDatum(data: CompareDatum[], x: number): CompareDatum | undefined {
   if (data.length === 0) return undefined;
   const step = data.length > 1 ? data[1]!.x - data[0]!.x : 1;

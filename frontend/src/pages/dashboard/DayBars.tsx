@@ -1,7 +1,7 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { SportClass } from "../../api/client";
 import { t, type TextKey } from "../../i18n";
-import { num } from "../../utils/format";
+import { distanceUnit, num } from "../../utils/format";
 import type { DayBar } from "./dashboardModel";
 
 const SWATCH: Record<SportClass, string> = {
@@ -28,13 +28,13 @@ function DayTooltip({ active, payload, classes }: { active?: boolean; payload?: 
           <div key={c} className="flex items-center gap-2">
             <span className={`inline-block h-2 w-2 rounded-sm ${SWATCH[c]}`} />
             <span className="flex-1">{t(`sport.${c}` as TextKey)}</span>
-            <span className="num">{num(d[c], 1)} km</span>
+            <span className="num">{num(d[c], 1)} {distanceUnit()}</span>
           </div>
         ))}
       {classes.filter((c) => d[c] > 0).length > 1 && (
         <div className="mt-1 flex justify-between border-t border-line pt-1 font-semibold">
           <span>{t("dashboard.total")}</span>
-          <span className="num">{num(total, 1)} km</span>
+          <span className="num">{num(total, 1)} {distanceUnit()}</span>
         </div>
       )}
     </div>

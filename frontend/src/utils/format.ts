@@ -1,6 +1,14 @@
 // Anzeigeformate nach RFC-0006 „Sprache und Formate“: Gebietsschema aus der Formatwahl (Vorgabe de-DE),
-// metrisch, Zeitzone der TOML. Alle Datums-, Zahl- und Zeitausgaben laufen über diese Datei.
-import { formatLocale } from "../i18n";
+// Einheiten metrisch oder imperial (#110), Zeitzone der TOML. Alle Datums-, Zahl-, Zeit- und Einheitenausgaben laufen
+// über diese Datei. API und Datenbank bleiben metrisch: umgerechnet wird nur hier, bei Anzeige und Eingabe.
+import { formatLocale, unitSystem } from "../i18n";
+
+export const M_PER_MI = 1609.344;
+export const M_PER_FT = 0.3048;
+export const M_PER_YD = 0.9144;
+export const G_PER_LB = 453.59237;
+
+const imperial = () => unitSystem() === "imperial";
 
 /** Dezimaltrennzeichen des Gebietsschemas (Komma bzw. Punkt). */
 export function decimalSeparator(): string {
@@ -12,9 +20,61 @@ export function num(value: number, digits = 0): string {
   return new Intl.NumberFormat(formatLocale(), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
 }
 
-/** Meter als Kilometer mit zwei Nachkommastellen, `–` bei unbekannt. */
-export function km(meters: number | null | undefined): string {
-  return meters == null ? "–" : num(meters / 1000, 2);
+/** Kürzel der Distanz: `km` oder `mi`. */
+export function distanceUnit(): "km" | "mi" {
+  return imperial() ? "mi" : "km";
+}
+
+/** Meter in der Distanzeinheit (km bzw. Meilen) als Zahl, z. B. für Diagramme. */
+export function toDistance(meters: number): number {
+  return meters / (imperial() ? M_PER_MI : 1000);
+}
+
+/** Wert in der Distanzeinheit zurück in Meter (Eingaben). */
+export function fromDistance(value: number): number {
+  return value * (imperial() ? M_PER_MI : 1000);
+}
+
+/** Meter in der Distanzeinheit mit zwei Nachkommastellen, ohne Kürzel; `–` bei unbekannt. */
+export function dist(meters: number | null | undefined, digits = 2): string {
+  return meters == null ? "–" : num(toDistance(meters), digits);
+}
+
+/** Distanz mit Kürzel, z. B. „12,34 km“ bzw. „7.67 mi“; `–` bei unbekannt. */
+export function distWithUnit(meters: number | null | undefined, digits = 2): string {
+  return meters == null ? "–" : `${dist(meters, digits)} ${distanceUnit()}`;
+}
+
+/** Kürzel für Höhe und kurze Strecken: `m` oder `ft`. */
+export function elevationUnit(): "m" | "ft" {
+  return imperial() ? "ft" : "m";
+}
+
+/** Meter in der Höheneinheit (m bzw. Fuß) als Zahl. */
+export function toElevation(meters: number): number {
+  return imperial() ? meters / M_PER_FT : meters;
+}
+
+/** Höhe bzw. kurze Strecke ganzzahlig ohne Kürzel; `–` bei unbekannt. */
+export function elev(meters: number | null | undefined): string {
+  return meters == null ? "–" : num(toElevation(meters));
+}
+
+/** Kurze Strecke mit Kürzel, z. B. „50 m“ bzw. „164 ft“. */
+export function shortLength(meters: number): string {
+  return `${elev(meters)} ${elevationUnit()}`;
+}
+
+/** Höhenunterschied mit Vorzeichen, z. B. „+12 m“, „−3,5 m“ bzw. „+39.4 ft“; eine Nachkommastelle nur wenn nötig. */
+export function signedShortLength(meters: number): string {
+  const abs = Math.round(Math.abs(toElevation(meters)) * 10) / 10;
+  return `${meters > 0 ? "+" : meters < 0 ? "−" : "±"}${num(abs, Number.isInteger(abs) ? 0 : 1)} ${elevationUnit()}`;
+}
+
+/** Länge mit passender Einheit: unter 1 km in m, sonst km; imperial unter 1000 ft in ft, sonst mi. */
+export function lengthText(meters: number): string {
+  if (imperial()) return meters / M_PER_FT < 1000 ? shortLength(meters) : distWithUnit(meters);
+  return meters < 1000 ? shortLength(meters) : distWithUnit(meters);
 }
 
 /** Dauer `h:mm:ss` bzw. `m:ss`, `–` bei unbekannt. */
@@ -130,17 +190,65 @@ export function fileSize(bytes: number): string {
   return gb >= 1 ? `${num(gb, 1)} GB` : `${megabytes(bytes)} MB`;
 }
 
-/** Pace `m:ss` je km aus km/h; 3600 / Schnitt, auf ganze Sekunden gerundet (RFC-0006). */
+/** Kürzel der Geschwindigkeit: `km/h` oder `mph`. */
+export function speedUnit(): "km/h" | "mph" {
+  return imperial() ? "mph" : "km/h";
+}
+
+/** km/h in der Geschwindigkeitseinheit als Zahl. */
+export function toSpeed(kmh: number): number {
+  return imperial() ? (kmh * 1000) / M_PER_MI : kmh;
+}
+
+/** Kürzel der Pace: `/km` oder `/mi`. */
+export function paceUnit(): "/km" | "/mi" {
+  return imperial() ? "/mi" : "/km";
+}
+
+/** Sekunden je km bzw. Meile aus km/h, auf ganze Sekunden gerundet; `null` ohne Wert. */
+export function paceSeconds(kmh: number | null | undefined): number | null {
+  if (kmh == null || !(kmh > 0)) return null;
+  return Math.round(((imperial() ? M_PER_MI : 1000) * 3.6) / kmh);
+}
+
+/** Pace `m:ss` je km bzw. Meile aus km/h (RFC-0006). */
 export function pace(kmh: number | null | undefined): string {
-  if (kmh == null || !(kmh > 0)) return "–";
-  const s = Math.round(3600 / kmh);
+  const s = paceSeconds(kmh);
+  if (s == null) return "–";
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** Schnitt als Wert und Einheit: Laufen als Pace, sonst km/h mit einer Nachkommastelle. */
+/** Schnitt als Wert und Einheit: Laufen als Pace, sonst km/h bzw. mph mit einer Nachkommastelle. */
 export function speed(kmh: number | null | undefined, running: boolean): { value: string; unit: string } {
-  if (running) return { value: pace(kmh), unit: "/km" };
-  return { value: kmh == null ? "–" : num(kmh, 1), unit: "km/h" };
+  if (running) return { value: pace(kmh), unit: paceUnit() };
+  return { value: kmh == null ? "–" : num(toSpeed(kmh), 1), unit: speedUnit() };
+}
+
+/** Kürzel des Gewichts: `kg` oder `lb` (für Gesundheit #9 und Leistung/kg #17). */
+export function weightUnit(): "kg" | "lb" {
+  return imperial() ? "lb" : "kg";
+}
+
+/** Gramm als kg bzw. lb mit einer Nachkommastelle, ohne Kürzel; `–` bei unbekannt. */
+export function weight(grams: number | null | undefined): string {
+  if (grams == null) return "–";
+  return num(imperial() ? grams / G_PER_LB : grams / 1000, 1);
+}
+
+/** Eingabe in kg bzw. lb zurück in Gramm. */
+export function fromWeight(value: number): number {
+  return Math.round(value * (imperial() ? G_PER_LB : 1000));
+}
+
+/** Kürzel der Temperatur: `°C` oder `°F`. */
+export function temperatureUnit(): "°C" | "°F" {
+  return imperial() ? "°F" : "°C";
+}
+
+/** Grad Celsius als °C bzw. °F, ganzzahlig, ohne Kürzel; `–` bei unbekannt. */
+export function temperature(celsius: number | null | undefined): string {
+  if (celsius == null) return "–";
+  return num(imperial() ? (celsius * 9) / 5 + 32 : celsius);
 }
 
 /** Summe von Stunden als `h:mm` (Kennzahl-Karten). */

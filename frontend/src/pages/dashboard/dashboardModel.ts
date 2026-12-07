@@ -1,6 +1,6 @@
 // Dashboard nach RFC-0018: Woche, Monat und Jahr aus GET /stats/dashboard, Woche mit Plan (E8), ohne React.
 import type { DashboardStatsResponse, PeriodBlock, PeriodSummary, PlannedUnit, SportClass } from "../../api/client";
-import { addDays, dayRange, monthYear, weekdayShort } from "../../utils/format";
+import { addDays, dayRange, monthYear, toDistance, weekdayShort } from "../../utils/format";
 import { SPORT_CLASSES, zeroBySport } from "../../utils/sports";
 
 /** Reihenfolge der Stapel von unten nach oben, wie die Filter-Pills der Liste. */
@@ -46,7 +46,7 @@ export function dayBars(block: PeriodBlock, kind: "week" | "month"): DayBar[] {
   for (const b of block.by_day) {
     const bar = out.find((d) => d.date === b.date);
     if (!bar) continue;
-    bar[b.sport_class] += b.distance_m / 1000;
+    bar[b.sport_class] += toDistance(b.distance_m);
     bar.count += b.count;
   }
   return out;

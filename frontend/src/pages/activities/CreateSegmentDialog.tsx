@@ -19,7 +19,7 @@ import { IconSelect } from "../../components/IconSelect";
 import { Problem, problemText } from "../../components/Problem";
 import { SportIcon } from "../../components/SportIcon";
 import { t, type TextKey } from "../../i18n";
-import { duration, num, segmentTime, speed } from "../../utils/format";
+import { distWithUnit, duration, lengthText, num, segmentTime, shortLength, speed } from "../../utils/format";
 import {
   clamp,
   createProblem,
@@ -41,7 +41,7 @@ import { fetchAll, segmentPath } from "../segments/segmentModel";
 import { SelectionMap } from "./SelectionMap";
 import { preventContextMenu } from "./pointerDrag";
 import { RANKED_CLASSES } from "../../utils/sports";
-import { suggestions, type Suggestion } from "./suggestModel";
+import { SUGGEST_MIN_GRADE_PCT, SUGGEST_MIN_HEIGHT_M, SUGGEST_MIN_LENGTH_M, suggestions, type Suggestion } from "./suggestModel";
 
 interface Props {
   activity: Activity;
@@ -311,7 +311,7 @@ function Editor({
   const message = save.error ? (
     <span className="text-danger">{problemText(save.error)}</span>
   ) : problem ? (
-    <span className="text-muted">{t(problem, { min: num(minLengthM), length: num(stats.lengthM) })}</span>
+    <span className="text-muted">{t(problem, { min: shortLength(minLengthM), length: shortLength(stats.lengthM) })}</span>
   ) : (
     <span className="text-muted">{t(route ? "create.afterRoute" : "create.afterSegment")}</span>
   );
@@ -374,8 +374,8 @@ function Editor({
           <div className="grid grid-cols-2 gap-2">
             <Kpi label={t("create.kpi.length")} value={distanceText(stats.lengthM)} wide={route} />
             {!route && <Kpi label={t("create.kpi.grade")} value={stats.gradePct == null ? "–" : `${num(stats.gradePct, 1)} %`} />}
-            <Kpi label={t("create.kpi.gain")} value={stats.gainM == null ? "–" : `${num(stats.gainM)} m`} />
-            <Kpi label={t("create.kpi.loss")} value={stats.lossM == null ? "–" : `${num(stats.lossM)} m`} />
+            <Kpi label={t("create.kpi.gain")} value={stats.gainM == null ? "–" : shortLength(stats.gainM)} />
+            <Kpi label={t("create.kpi.loss")} value={stats.lossM == null ? "–" : shortLength(stats.lossM)} />
             <Kpi
               wide
               label={t("create.kpi.time")}
@@ -438,7 +438,7 @@ function Editor({
             <span className="text-xs font-medium text-muted">{t("create.description")}</span>
             <textarea className={`${input} min-h-14`} value={form.description} onChange={(ev) => set({ description: ev.target.value })} />
           </label>
-          <p className="text-xs text-muted">{t(route ? "create.fixedRoute" : "create.fixedSegment", { edge: num(routeEdgeM / 1000, 1) })}</p>
+          <p className="text-xs text-muted">{t(route ? "create.fixedRoute" : "create.fixedSegment", { edge: distWithUnit(routeEdgeM, 1) })}</p>
         </div>
       </div>
     </Dialog>
@@ -454,7 +454,7 @@ function SuggestionBar({ list, current, adjusted, onGo }: { list: Suggestion[]; 
   if (list.length === 0) {
     return (
       <p className="text-sm text-muted" data-testid="suggestions-none">
-        {t("create.suggest.none")}
+        {t("create.suggest.none", { length: lengthText(SUGGEST_MIN_LENGTH_M), height: shortLength(SUGGEST_MIN_HEIGHT_M), grade: num(SUGGEST_MIN_GRADE_PCT) })}
       </p>
     );
   }
@@ -481,7 +481,7 @@ function SuggestionBar({ list, current, adjusted, onGo }: { list: Suggestion[]; 
       {x ? (
         <span className="min-w-0" data-testid="suggestions-current">
           <span className="font-medium">{t(x.kind === "climb" ? "create.suggest.climb" : "create.suggest.descent")}</span>
-          <span className="num text-muted">{` · ${distanceText(x.lengthM)} · ${num(x.heightM)} m · ${num(x.gradePct, 1)} %`}</span>
+          <span className="num text-muted">{` · ${distanceText(x.lengthM)} · ${shortLength(x.heightM)} · ${num(x.gradePct, 1)} %`}</span>
           {adjusted && <span className="text-muted">{` · ${t("create.suggest.adjusted")}`}</span>}
         </span>
       ) : (

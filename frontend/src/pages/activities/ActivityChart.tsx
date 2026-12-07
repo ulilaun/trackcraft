@@ -1,8 +1,8 @@
 import { memo, useMemo, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { t, type TextKey } from "../../i18n";
-import { duration, num } from "../../utils/format";
-import { available, chartData, nearest, zoomed, type Channel, type TrackPoint, type XAxisKind } from "./trackModel";
+import { distanceUnit, duration, num, toDistance } from "../../utils/format";
+import { available, channelUnit, chartData, nearest, zoomed, type Channel, type TrackPoint, type XAxisKind } from "./trackModel";
 
 interface Props {
   points: TrackPoint[];
@@ -20,18 +20,14 @@ function channelLabel(c: Channel, running: boolean): string {
   return t(`detail.chart.${c}` as TextKey);
 }
 
-function unit(c: Channel, running: boolean): string {
-  return c === "ele" ? "m" : c === "hr" ? "bpm" : running ? "/km" : "km/h";
-}
-
-/** Achsen- und Tooltipwert; Pace in Minuten je km als `m:ss`. */
+/** Achsen- und Tooltipwert; Pace in Minuten je km bzw. Meile als `m:ss`. */
 function fmt(c: Channel, running: boolean, v: number): string {
   if (c === "speed" && running) return duration(v * 60_000);
   return num(v, c === "speed" ? 1 : 0);
 }
 
 function xFmt(x: XAxisKind, v: number, precise = false): string {
-  return x === "distance" ? `${num(v, precise ? 2 : 0)} km` : duration(v * 1000);
+  return x === "distance" ? `${num(v, precise ? 2 : 0)} ${distanceUnit()}` : duration(v * 1000);
 }
 
 function Select<T extends string>(props: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
@@ -75,7 +71,7 @@ export const ActivityChart = memo(function ActivityChart({ points, running, onHo
   const xAt = (i: number) => {
     const p = points[i];
     if (!p) return null;
-    return xAxis === "distance" ? (p.distM != null ? p.distM / 1000 : null) : p.timeS;
+    return xAxis === "distance" ? (p.distM != null ? toDistance(p.distM) : null) : p.timeS;
   };
   const marked = highlight ? [xAt(highlight[0]), xAt(highlight[1])] : null;
   const xOf = (s: { activeLabel?: string | number | undefined }) => (s.activeLabel == null ? null : Number(s.activeLabel));
@@ -197,7 +193,7 @@ export const ActivityChart = memo(function ActivityChart({ points, running, onHo
               formatter={(value, name) => {
                 const c = name === "a" ? c1 : second;
                 if (c == null || typeof value !== "number") return ["–", ""];
-                return [`${fmt(c, running, value)} ${unit(c, running)}`, channelLabel(c, running)];
+                return [`${fmt(c, running, value)} ${channelUnit(c, running)}`, channelLabel(c, running)];
               }}
             />
             <Area

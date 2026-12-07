@@ -2,7 +2,7 @@ import type { PeriodBlock, PlannedUnit } from "../../api/client";
 import { Card } from "../../components/Card";
 import { SportIcon } from "../../components/SportIcon";
 import { t } from "../../i18n";
-import { hoursMinutes, km, num } from "../../utils/format";
+import { dist, distanceUnit, hoursMinutes, num } from "../../utils/format";
 import { STACK_ORDER, plannedMinutes, totalOf, weekDays, weekRange } from "./dashboardModel";
 
 const BG: Record<string, string> = {
@@ -65,8 +65,8 @@ export function WeekCard({ block, units, today }: { block: PeriodBlock; units: P
         <div className="min-w-0">
           <div className="text-xs text-muted">{t("dashboard.distance")}</div>
           <div className="num text-lg font-semibold">
-            {km(total.distance_m)}
-            <span className="ml-1 text-xs font-normal text-muted">km</span>
+            {dist(total.distance_m)}
+            <span className="ml-1 text-xs font-normal text-muted">{distanceUnit()}</span>
           </div>
         </div>
       </div>

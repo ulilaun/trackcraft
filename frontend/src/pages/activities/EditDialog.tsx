@@ -18,7 +18,7 @@ import { problemText } from "../../components/Problem";
 import { IconSelect } from "../../components/IconSelect";
 import { SportIcon, SubSportIcon } from "../../components/SportIcon";
 import { t, type TextKey } from "../../i18n";
-import { dateTime, duration, num } from "../../utils/format";
+import { dateTime, duration, shortLength, signedShortLength } from "../../utils/format";
 import { subSportEntryLabel } from "../../utils/sports";
 import { formProblem, initialForm, NEW_SUB_SPORT, patchOf, SPORT_CLASSES, subSportOptions, withSportClass, type EditForm } from "./editModel";
 
@@ -41,7 +41,7 @@ function elevationState(a: Activity): string {
   if (c?.method === "dem") return t("edit.elevation.dem");
   if (c?.method === "offset") {
     const o = c.offset_m ?? 0;
-    return t("edit.elevation.offset", { offset: `${o > 0 ? "+" : o < 0 ? "−" : "±"}${num(Math.abs(o), Number.isInteger(o) ? 0 : 1)} m` });
+    return t("edit.elevation.offset", { offset: signedShortLength(o) });
   }
   return t(a.elevation_origin ? "edit.elevation.recorded" : "edit.elevation.none");
 }
@@ -196,7 +196,7 @@ export function EditDialog({
           hint={
             suggested
               ? suggested.source === "own"
-                ? t("edit.location.own", { distance: Math.round(suggested.distance_m ?? 0) })
+                ? t("edit.location.own", { distance: shortLength(suggested.distance_m ?? 0) })
                 : t("edit.location.osm")
               : undefined
           }
