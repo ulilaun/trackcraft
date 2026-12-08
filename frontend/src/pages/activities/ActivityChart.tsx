@@ -1,11 +1,12 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { HrZoneSet } from "../../api/client";
 import { t, type TextKey } from "../../i18n";
 import { distanceUnit, duration, num, toDistance } from "../../utils/format";
 import { available, channelUnit, chartData, nearest, zoomed, type Channel, type TrackPoint, type XAxisKind } from "./trackModel";
 import { ZoneBar, zoneAreas, ZonesToggle } from "./ZoneBar";
-import { loadZonesShown, saveZonesShown, zoneBands, zoneSeconds } from "./zoneModel";
+import { zoneBands, zoneSeconds } from "./zoneModel";
+import { useZonesShown } from "./useZonesShown";
 
 interface Props {
   points: TrackPoint[];
@@ -17,6 +18,8 @@ interface Props {
   zones?: HrZoneSet | null;
   /** Zeit je Zone vom Server für die ganze Aktivität; im Zoom rechnet das Diagramm selbst. */
   zoneTotals?: number[] | null;
+  /** Gezoomter Ausschnitt als Punktindizes (für die Karte), `null` ohne Zoom. */
+  onZoom?: (range: [number, number] | null) => void;
 }
 
 const SECOND = "#f43f5e";
@@ -60,7 +63,7 @@ function Select<T extends string>(props: { label: string; value: T; options: { v
  * Verlauf mit zwei Kurven (RFC-0006): Kurve 1 als Fläche mit Achse links, Kurve 2 als Linie mit Achse rechts,
  * x über Distanz oder Zeit, Zoom durch Ziehen, „Gesamt“ setzt zurück. Hover meldet den Punkt an die Karte.
  */
-export const ActivityChart = memo(function ActivityChart({ points, running, onHover, highlight = null, zones = null, zoneTotals = null }: Props) {
+export const ActivityChart = memo(function ActivityChart({ points, running, onHover, highlight = null, zones = null, zoneTotals = null, onZoom }: Props) {
   const has = useMemo(() => Object.fromEntries(CHANNELS.map((c) => [c, available(points, c)])) as Record<Channel, boolean>, [points]);
   const firstAvailable = CHANNELS.find((c) => has[c]) ?? "ele";
   const [c1, setC1] = useState<Channel>(has.ele ? "ele" : firstAvailable);
@@ -68,7 +71,7 @@ export const ActivityChart = memo(function ActivityChart({ points, running, onHo
   const [xAxis, setXAxis] = useState<XAxisKind>(points.some((p) => p.distM != null) ? "distance" : "time");
   const [zoom, setZoom] = useState<[number, number] | null>(null);
   const [drag, setDrag] = useState<{ a: number; b: number | null } | null>(null);
-  const [zonesOn, setZonesOn] = useState(loadZonesShown);
+  const [zonesOn, setZonesOn] = useZonesShown();
 
   const second = c2 === "none" || c2 === c1 ? null : c2;
   const all = useMemo(() => chartData(points, xAxis, c1, second, running), [points, xAxis, c1, second, running]);
@@ -83,6 +86,12 @@ export const ActivityChart = memo(function ActivityChart({ points, running, onHo
     if (!zoom && zoneTotals) return zoneTotals;
     return zoneSeconds(points, zones, firstI ?? 0, lastI ?? points.length - 1);
   }, [showZones, zones, zoom, zoneTotals, points, firstI, lastI]);
+  const zoomFrom = zoom ? firstI : undefined;
+  const zoomTo = zoom ? lastI : undefined;
+  useEffect(() => {
+    onZoom?.(zoomFrom != null && zoomTo != null ? [zoomFrom, zoomTo] : null);
+  }, [onZoom, zoomFrom, zoomTo]);
+  useEffect(() => () => onZoom?.(null), [onZoom]);
 
   const channelOptions = CHANNELS.filter((c) => has[c]).map((c) => ({ value: c, label: channelLabel(c, running) }));
   const reversed = (c: Channel) => c === "speed" && running;
@@ -143,10 +152,7 @@ export const ActivityChart = memo(function ActivityChart({ points, running, onHo
         {canZones && (
           <ZonesToggle
             on={zonesOn}
-            onChange={(on) => {
-              setZonesOn(on);
-              saveZonesShown(on);
-            }}
+            onChange={setZonesOn}
           />
         )}
         <button

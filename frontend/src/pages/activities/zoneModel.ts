@@ -47,9 +47,34 @@ export function zoneSeconds(pts: TrackPoint[], set: HrZoneSet, from = 0, to = pt
   return counted ? out : null;
 }
 
-const STORAGE_KEY = "trackcraft.chart.zones";
+/** Abschnitt gleicher Zone; `to` ist der erste Punkt des nächsten Abschnitts, damit die Linie ohne Lücke weiterläuft. */
+export interface ZoneRun {
+  /** 1–5, `null` ohne HF */
+  zone: number | null;
+  from: number;
+  to: number;
+}
 
-/** Zonen im Diagramm an/aus, je Browser gemerkt; Vorgabe an. */
+/** Track in Abschnitte gleicher Zone zerlegen (Kartenlinie in Zonenfarben, #122). */
+export function zoneRuns(pts: TrackPoint[], set: HrZoneSet, from = 0, to = pts.length - 1): ZoneRun[] {
+  const out: ZoneRun[] = [];
+  for (let i = Math.max(0, from); i <= Math.min(to, pts.length - 1); i++) {
+    const hr = pts[i]!.hr;
+    const zone = hr == null ? null : zoneIndex(hr, set) + 1;
+    const last = out[out.length - 1];
+    if (last && last.zone === zone) last.to = i;
+    else {
+      if (last) last.to = i;
+      out.push({ zone, from: i, to: i });
+    }
+  }
+  return out.filter((r) => r.to > r.from);
+}
+
+const STORAGE_KEY = "trackcraft.chart.zones";
+const listeners = new Set<() => void>();
+
+/** Zonen in Diagramm und Karte an/aus, je Browser gemerkt; Vorgabe an. */
 export function loadZonesShown(): boolean {
   try {
     return localStorage.getItem(STORAGE_KEY) !== "0";
@@ -64,4 +89,11 @@ export function saveZonesShown(on: boolean): void {
   } catch {
     // ohne Speicher gilt die Wahl nur bis zum Neuladen
   }
+  listeners.forEach((l) => l());
+}
+
+/** Für useSyncExternalStore: Diagramm und Karte teilen den Schalter. */
+export function subscribeZonesShown(l: () => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
 }

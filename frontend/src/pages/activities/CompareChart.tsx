@@ -7,7 +7,8 @@ import { compareChartData, nearestDatum, type CompareDatum } from "./activityCom
 import { available, channelUnit, type Channel, type TrackPoint } from "./trackModel";
 import { COLOR_A, COLOR_B } from "./TwoTrackMap";
 import { ZoneBar, zoneAreas, ZonesToggle } from "./ZoneBar";
-import { loadZonesShown, saveZonesShown, zoneBands, zoneSeconds } from "./zoneModel";
+import { zoneBands, zoneSeconds } from "./zoneModel";
+import { useZonesShown } from "./useZonesShown";
 
 interface Props {
   a: TrackPoint[];
@@ -74,7 +75,7 @@ export const CompareChart = memo(function CompareChart({ a, b, running, onHover,
   const c = options.includes(chosen) ? chosen : (options[0] ?? "speed");
   const data = useMemo(() => compareChartData(a, b, c, running), [a, b, c, running]);
   const [at, setAt] = useState<CompareDatum | null>(null);
-  const [zonesOn, setZonesOn] = useState(loadZonesShown);
+  const [zonesOn, setZonesOn] = useZonesShown();
   const secsA = useMemo(() => secondsOf(loadA, a), [loadA, a]);
   const secsB = useMemo(() => secondsOf(loadB, b), [loadB, b]);
   const canZones = secsA != null || secsB != null;
@@ -124,10 +125,7 @@ export const CompareChart = memo(function CompareChart({ a, b, running, onHover,
         {canZones && (
           <ZonesToggle
             on={zonesOn}
-            onChange={(on) => {
-              setZonesOn(on);
-              saveZonesShown(on);
-            }}
+            onChange={setZonesOn}
           />
         )}
       </div>
