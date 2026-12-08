@@ -22,6 +22,7 @@ import { t, type TextKey } from "../../i18n";
 import { dateOnly, dateTime, dist, distanceUnit, duration, elev, elevationUnit, localDate, num, shortLength, speed } from "../../utils/format";
 import { ActivityChart } from "./ActivityChart";
 import { ActivityMap } from "./ActivityMap";
+import { useZonesShown } from "./useZonesShown";
 import { CompareDialog } from "./CompareDialog";
 import { CreateSegmentDialog } from "./CreateSegmentDialog";
 import { DeleteDialog } from "./DeleteDialog";
@@ -86,6 +87,8 @@ export function ActivityDetailPage() {
   const config = useConfig();
   const cfg = config.data?.data;
   const [hover, setHover] = useState<number | null>(null);
+  const [zoomRange, setZoomRange] = useState<[number, number] | null>(null);
+  const [zonesOn] = useZonesShown();
   const [dialog, setDialog] = useState<"edit" | "elevation" | "trim" | "delete" | "segment" | "route" | "compare" | null>(null);
   const [hoverEffort, setHoverEffort] = useState<Effort | null>(null);
   const flash = useFlash();
@@ -266,7 +269,15 @@ export function ActivityDetailPage() {
           ) : !track.data || !cfg ? (
             <p className="p-3 text-muted">{t("state.loading")}</p>
           ) : hasPosition(points) ? (
-            <ActivityMap points={points} tileUrl={cfg.map.tile_url} attribution={cfg.map.attribution} hoverIndex={hover} highlight={highlight} />
+            <ActivityMap
+              points={points}
+              tileUrl={cfg.map.tile_url}
+              attribution={cfg.map.attribution}
+              hoverIndex={hover}
+              highlight={highlight}
+              zones={zonesOn && points.some((p) => p.hr != null) ? (a.training_load?.zone_set ?? null) : null}
+              focus={zoomRange}
+            />
           ) : (
             <p className="grid min-h-[200px] place-items-center text-sm text-muted">{t("detail.noGps")}</p>
           )}
@@ -283,6 +294,7 @@ export function ActivityDetailPage() {
             highlight={highlight}
             zones={a.training_load?.zone_set ?? null}
             zoneTotals={a.training_load?.method === "samples" ? a.training_load.zone_seconds : null}
+            onZoom={setZoomRange}
           />
         </Card>
       )}

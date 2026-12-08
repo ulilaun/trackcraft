@@ -52,6 +52,7 @@ export function zoneAreas(bands: ZoneBand[], yAxisId?: string) {
       y1={b.from}
       y2={b.to ?? 400}
       ifOverflow="hidden"
+      className="tc-zone-band"
       fill={`var(--color-zone-${b.zone})`}
       fillOpacity={0.13}
       stroke="none"

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { HrZoneSet } from "../../api/client";
 import type { TrackPoint } from "./trackModel";
-import { zoneBands, zoneIndex, zoneSeconds } from "./zoneModel";
+import { zoneBands, zoneIndex, zoneRuns, zoneSeconds } from "./zoneModel";
 
 const set: HrZoneSet = {
   id: "z",
@@ -51,5 +51,16 @@ describe("zoneModel", () => {
 
   it("liefert null ohne HF", () => {
     expect(zoneSeconds([pt(0, null), pt(10, null)], set)).toBeNull();
+  });
+
+  it("zerlegt den Track in lückenlose Abschnitte gleicher Zone", () => {
+    const pts = [pt(0, 100), pt(1, 105), pt(2, 140), pt(3, null), pt(4, 141), pt(5, 141)];
+    expect(zoneRuns(pts, set)).toEqual([
+      { zone: 1, from: 0, to: 2 },
+      { zone: 3, from: 2, to: 3 },
+      { zone: null, from: 3, to: 4 },
+      { zone: 3, from: 4, to: 5 },
+    ]);
+    expect(zoneRuns(pts, set, 1, 2)).toEqual([{ zone: 1, from: 1, to: 2 }]);
   });
 });

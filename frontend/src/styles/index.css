@@ -13,6 +13,8 @@
   --tc-muted: #64748b;
   --tc-accent: #0284c7;
   --tc-accent-strong: #0369a1;
+  /* Deckkraft der HF-Zonenbänder im Diagramm (#122); dunkel kräftiger, sonst kaum sichtbar. */
+  --tc-zone-band: 0.13;
   color-scheme: light;
 }
 :root.dark {
@@ -24,6 +26,7 @@
   --tc-muted: #8b98ad;
   --tc-accent: #38bdf8;
   --tc-accent-strong: #0284c7;
+  --tc-zone-band: 0.3;
   color-scheme: dark;
 }
 
@@ -73,6 +76,12 @@ body {
 .num {
   font-family: ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
   font-variant-numeric: tabular-nums;
+}
+
+/* HF-Zonenbänder (#122): CSS schlägt das fill-opacity-Attribut von Recharts. */
+.tc-zone-band path,
+path.tc-zone-band {
+  fill-opacity: var(--tc-zone-band);
 }
 
 /* Karte der Detailseite (RFC-0006). */
