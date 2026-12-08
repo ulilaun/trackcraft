@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { SegmentKind } from "../../api/client";
 import { t } from "../../i18n";
-import { duration, num } from "../../utils/format";
+import { distanceUnit, distWithUnit, duration, lengthText, num, shortLength, toDistance } from "../../utils/format";
 import {
   GAP_A,
   GAP_W,
@@ -45,8 +45,9 @@ const H = 90;
 const START = "bg-[#16a34a]";
 const END = "bg-[#dc2626]";
 
+/** Länge einer Auswahl: unter 1 km in m, sonst km (imperial ft bzw. mi). */
 export function distanceText(m: number): string {
-  return m < 1000 ? `${num(m)} m` : `${num(m / 1000, 2)} km`;
+  return lengthText(m);
 }
 
 /** Dauerdruck: erst nach 400 ms wiederholen, dann alle 70 ms, nach 20 Schritten in Fünferschritten. */
@@ -117,7 +118,7 @@ function tickText(mode: XMode, v: number, span: number): string {
     const min = Math.round(v / 60);
     return `${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")} h`;
   }
-  return `${num(v / 1000, span < 6000 ? 2 : 1)} km`;
+  return `${num(toDistance(v), span < 6000 ? 2 : 1)} ${distanceUnit()}`;
 }
 
 const pct = (f: number) => Math.min(100, Math.max(0, f * 100));
@@ -306,14 +307,14 @@ export function SelectionBar({ points, axis: distanceAxis, kind, range, onChange
             className="pointer-events-none absolute top-6 text-center text-[10px] leading-tight text-muted"
             style={{ left: `${GAP_A * 100}%`, width: `${GAP_W * 100}%` }}
           >
-            {t("create.gap", { km: num((axis.totalM - 2 * axis.edge) / 1000, 1) })}
+            {t("create.gap", { length: distWithUnit(axis.totalM - 2 * axis.edge, 1) })}
           </div>
         )}
         {cursor != null && hovered && (
           <>
             <div className="pointer-events-none absolute top-0 h-full border-l border-dashed border-text" style={{ left: `${pct(axis.fx(at(cursor)))}%` }} />
             <div className="pointer-events-none absolute top-0 right-0 rounded bg-card px-1.5 text-[11px]">
-              {pointText(hovered, p0)} · {hovered.ele == null ? "–" : `${num(hovered.ele)} m`}
+              {pointText(hovered, p0)} · {hovered.ele == null ? "–" : shortLength(hovered.ele)}
             </div>
           </>
         )}

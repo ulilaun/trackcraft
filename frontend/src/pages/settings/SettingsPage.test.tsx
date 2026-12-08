@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { FORMAT_KEY, LANGUAGE_KEY, resetLocaleForTests, setLocale } from "../../i18n";
+import { FORMAT_KEY, LANGUAGE_KEY, UNITS_KEY, resetLocaleForTests, setLocale } from "../../i18n";
 import { chooseOption } from "../../components/chooseOption.test-helper";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -187,7 +187,16 @@ describe("Einstellungen als Master-Detail", () => {
       fireEvent.change(screen.getByRole("combobox", { name: "Dates and numbers" }), { target: { value: "en-US" } });
     });
     expect(window.localStorage.getItem(FORMAT_KEY)).toBe("en-US");
-    act(() => setLocale({ language: "auto", format: "auto" }));
+    // Einheiten (#110): Automatisch folgt dem amerikanischen Format → imperial, feste Wahl wird gespeichert
+    const units = screen.getByRole("combobox", { name: "Units" });
+    expect(units).toHaveValue("auto");
+    expect(within(units).getByRole("option", { name: "Like the format (Imperial (mi, ft, mph))" })).toBeInTheDocument();
+    act(() => {
+      fireEvent.change(units, { target: { value: "metric" } });
+    });
+    expect(window.localStorage.getItem(UNITS_KEY)).toBe("metric");
+    expect(screen.getByRole("combobox", { name: "Units" })).toHaveValue("metric");
+    act(() => setLocale({ language: "auto", format: "auto", units: "auto" }));
   });
 });
 

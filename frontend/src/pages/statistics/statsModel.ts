@@ -1,7 +1,7 @@
 // Statistikseite nach RFC-0006 „Statistik“: Auswahl, Kachelreihen und Balken, reine Logik ohne React.
 import type { MonthBucket, RecordItem, Season, SportClass, StatisticsSummary, WeekBucket } from "../../api/client";
 import { t } from "../../i18n";
-import { addDays, dayDate, monthLong, monthShort, num, pace } from "../../utils/format";
+import { addDays, dayDate, dist, distanceUnit, elev, elevationUnit, monthLong, monthShort, speed, toDistance } from "../../utils/format";
 import { seasonRange } from "../seasons/seasonModel";
 import { SPORT_CLASSES, zeroBySport } from "../../utils/sports";
 
@@ -150,7 +150,7 @@ export function monthBars(buckets: MonthBucket[], value: "distance" | "time", fr
   }
   for (const b of buckets) {
     const bar = out.find((x) => x.key === b.month);
-    if (bar) bar[b.sport_class] += value === "distance" ? b.distance_m / 1000 : b.total_time_ms / 3_600_000;
+    if (bar) bar[b.sport_class] += value === "distance" ? toDistance(b.distance_m) : b.total_time_ms / 3_600_000;
   }
   return out;
 }
@@ -178,7 +178,7 @@ export function weekBars(buckets: WeekBucket[], value: WeekValue, from?: string 
   }
   for (const b of buckets) {
     const bar = out.find((x) => x.key === b.week_start);
-    if (bar) bar[b.sport_class] += value === "distance" ? b.distance_m / 1000 : value === "time" ? b.total_time_ms / 3_600_000 : b.load;
+    if (bar) bar[b.sport_class] += value === "distance" ? toDistance(b.distance_m) : value === "time" ? b.total_time_ms / 3_600_000 : b.load;
   }
   return out;
 }
@@ -203,18 +203,18 @@ export function shares(bars: StackBar[]): { sport: SportClass; value: number; sh
   return totals.filter((x) => x.value > 0).map((x) => ({ ...x, share: sum > 0 ? x.value / sum : 0 }));
 }
 
-/** Rekordwert zur Anzeige: Distanz km, Aufstieg m, Zeit h:mm:ss, Schnitt km/h bzw. beim Laufen Pace. */
+/** Rekordwert zur Anzeige: Distanz km/mi, Aufstieg m/ft, Zeit h:mm:ss, Schnitt km/h bzw. mph oder beim Laufen Pace. */
 export function recordValue(r: RecordItem): { value: string; unit: string } {
   switch (r.kind) {
     case "distance":
-      return { value: num(Math.round(r.value / 10) / 100, 2), unit: "km" };
+      return { value: dist(r.value), unit: distanceUnit() };
     case "elevation":
-      return { value: num(Math.round(r.value)), unit: "m" };
+      return { value: elev(r.value), unit: elevationUnit() };
     case "time": {
       const s = Math.round(r.value / 1000);
       return { value: `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`, unit: "h" };
     }
     case "speed":
-      return r.sport_class === "running" ? { value: pace(r.value), unit: "/km" } : { value: num(r.value, 1), unit: "km/h" };
+      return speed(r.value, r.sport_class === "running");
   }
 }

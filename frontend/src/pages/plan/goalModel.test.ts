@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlanGoal } from "../../api/client";
-import { goalFacts, goalFormOf, goalInput, goalProblem, hms, nextGoal, parseKm, parseTargetTime } from "./goalModel";
+import { goalFacts, goalFormOf, goalInput, goalProblem, hms, nextGoal, parseDistance, parseTargetTime } from "./goalModel";
 
 const goal: PlanGoal = {
   id: "g1",
@@ -40,7 +40,7 @@ describe("goalModel", () => {
   });
 
   it("Distanz und Zielzeit", () => {
-    expect([parseKm(""), parseKm("120"), parseKm("21,1"), parseKm("0"), parseKm("x")]).toEqual([null, 120000, 21100, undefined, undefined]);
+    expect([parseDistance(""), parseDistance("120"), parseDistance("21,1"), parseDistance("0"), parseDistance("x")]).toEqual([null, 120000, 21100, undefined, undefined]);
     expect([parseTargetTime(""), parseTargetTime("0:45:00"), parseTargetTime("1:75:00")]).toEqual([null, 2700, undefined]);
     expect(hms(2700)).toBe("0:45:00");
     expect(goalFacts(goal)).toBe("42,2 km · 3:05:00");

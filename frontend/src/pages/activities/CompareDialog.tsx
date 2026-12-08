@@ -6,7 +6,10 @@ import { Dialog, secondaryButton } from "../../components/Dialog";
 import { EditedMark } from "../../components/EditedMark";
 import { Problem } from "../../components/Problem";
 import { t } from "../../i18n";
-import { dateTime, duration, km, num } from "../../utils/format";
+import { dateTime, distWithUnit, duration, num, shortLength } from "../../utils/format";
+
+/** Höchstens so weit dürfen die Linien auseinanderliegen (Backend `compare::OVERLAP_TOLERANCE_M`). */
+const COMPARE_MAX_GAP_M = 50;
 
 /**
  * Zweite Aktivität für den Vergleich wählen (#107, #118): nur ähnliche Aktivitäten derselben Sportart, größte
@@ -53,7 +56,7 @@ export function CompareDialog({ activity: a, timeZone, onClose }: { activity: Ac
           <p className="text-muted">{t("compare.pick.searching")}</p>
         ) : list.length === 0 ? (
           <p className="text-muted" data-testid="compare-none">
-            {t("compare.pick.none")}
+            {t("compare.pick.none", { distance: shortLength(COMPARE_MAX_GAP_M) })}
           </p>
         ) : (
           <>
@@ -83,10 +86,10 @@ export function CompareDialog({ activity: a, timeZone, onClose }: { activity: Ac
                         <EditedMark show={!!x.track_edit} />
                       </span>
                       <span className="num text-right text-muted">
-                        {km(x.distance_m)} km · {duration(x.total_time_ms)}
+                        {distWithUnit(x.distance_m)} · {duration(x.total_time_ms)}
                       </span>
                       <span className="truncate text-xs text-muted">{dateTime(x.start_time, timeZone)}</span>
-                      <span className="num text-right text-xs text-muted" title={t("compare.pick.overlapTitle")}>
+                      <span className="num text-right text-xs text-muted" title={t("compare.pick.overlapTitle", { distance: shortLength(COMPARE_MAX_GAP_M) })}>
                         {t("compare.pick.overlap", { value: num(Math.min(overlap.a, overlap.b) * 100) })}
                       </span>
                     </button>

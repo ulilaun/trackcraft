@@ -6,7 +6,7 @@ import { Card, KpiCard } from "../../components/Card";
 import { SportIcon, SubSportIcon } from "../../components/SportIcon";
 import { useConfig, useSubSportLabel } from "../../hooks/useConfig";
 import { errorText, t, type TextKey } from "../../i18n";
-import { dateTime, duration, km, megabytes } from "../../utils/format";
+import { dateTime, distWithUnit, duration, megabytes } from "../../utils/format";
 import { isOpen, type Choice, type DuplicateAction, type FileEntry, type Row, type Summary } from "./model";
 
 export const input = "rounded-lg border border-line bg-card-2 px-2 py-1 text-sm text-text disabled:opacity-60";
@@ -160,7 +160,7 @@ export function ActivityTable({ title, hint, rows, tz }: { title: string; hint: 
                       </span>
                     )}
                   </td>
-                  <td className="num p-2 text-right">{km(s.distance_m)} km</td>
+                  <td className="num p-2 text-right">{distWithUnit(s.distance_m)}</td>
                   <td className="num p-2 text-right">{duration(s.total_time_ms)}</td>
                   <td className="num p-2 text-right">{s.avg_heart_rate_bpm ?? "–"}</td>
                 </tr>
@@ -239,7 +239,7 @@ export function DuplicateCard({ row, c, set, tz }: { row: Row; c: Choice; set: S
                   duration(s.total_time_ms),
                   cand.matched_criteria.includes("total_time"),
                 )}
-                {compare(t("import.col.distance"), `${km(cand.distance_m)} km`, `${km(s.distance_m)} km`, cand.matched_criteria.includes("distance"))}
+                {compare(t("import.col.distance"), distWithUnit(cand.distance_m), distWithUnit(s.distance_m), cand.matched_criteria.includes("distance"))}
               </tbody>
             </table>
           </div>
@@ -357,7 +357,7 @@ export function NotImportable({ rows, rejected, tz }: { rows: Row[]; rejected: F
               {r.session.start_time && (
                 <span className="text-muted">
                   {" "}
-                  · {dateTime(r.session.start_time, tz)} · {km(r.session.distance_m)} km · {duration(r.session.total_time_ms)}
+                  · {dateTime(r.session.start_time, tz)} · {distWithUnit(r.session.distance_m)} · {duration(r.session.total_time_ms)}
                 </span>
               )}
               <div className="text-muted">

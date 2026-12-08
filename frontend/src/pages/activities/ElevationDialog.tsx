@@ -15,20 +15,17 @@ import { Dialog, primaryButton, secondaryButton } from "../../components/Dialog"
 import { useFlash } from "../../components/Flash";
 import { problemText } from "../../components/Problem";
 import { t } from "../../i18n";
-import { num } from "../../utils/format";
+import { num, shortLength, signedShortLength } from "../../utils/format";
 
 /** Quellenangabe nach den Copernicus-Lizenzbedingungen. */
 export const COPERNICUS_ATTRIBUTION =
   "Copernicus GLO-30: © DLR e.V. 2010–2014 und © Airbus Defence and Space GmbH 2014–2018, bereitgestellt im Rahmen von COPERNICUS durch die Europäische Union und die ESA";
 
 function metres(v: number | null | undefined): string {
-  return v == null ? "–" : `${num(Math.round(v))} m`;
+  return v == null ? "–" : shortLength(v);
 }
 
-function signedMetres(v: number): string {
-  const abs = Math.abs(Math.round(v * 10) / 10);
-  return `${v > 0 ? "+" : v < 0 ? "−" : "±"}${num(abs, Number.isInteger(abs) ? 0 : 1)} m`;
-}
+const signedMetres = signedShortLength;
 
 /**
  * Höhe korrigieren (#105, Uli 02.12.2026): Höhe aus Copernicus GLO-30, nur auf Anforderung. Zeigt je passender Methode den
@@ -147,7 +144,7 @@ export function ElevationDialog({ activity: a, onClose }: { activity: Activity; 
               </p>
             )}
             <p className="text-xs text-muted">
-              {t("elevation.details", { smoothing: num(p.smoothing_m), coverage: num(Math.round(p.coverage * 100)) })}
+              {t("elevation.details", { smoothing: shortLength(p.smoothing_m), coverage: num(Math.round(p.coverage * 100)) })}
             </p>
           </>
         )}

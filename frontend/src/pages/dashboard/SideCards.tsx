@@ -5,7 +5,7 @@ import type { FormResponse, PeriodBlock, PlanGoal } from "../../api/client";
 import { Card } from "../../components/Card";
 import { SportIcon } from "../../components/SportIcon";
 import { t, tn, type TextKey } from "../../i18n";
-import { addDays, dayDate, duration, hoursMinutes, km, num } from "../../utils/format";
+import { addDays, dayDate, dist, distanceUnit, duration, hoursMinutes, num } from "../../utils/format";
 import { STATE_CLASS, chartPoints, formState, signed, zeroOffset } from "../form/formModel";
 import { classesIn, dayBars, monthTitle, totalOf } from "./dashboardModel";
 import { DayBars } from "./DayBars";
@@ -107,7 +107,7 @@ export function GoalCard({ goal, today, formOnDay }: { goal: PlanGoal; today: st
         </div>
         <div className="mt-auto grid grid-cols-3 gap-2 pt-2">
           <Kpi label={t("dashboard.goalLeft")} value={left === 0 ? t("dashboard.today") : tn("dashboard.goalDays", left)} />
-          <Kpi label={t("dashboard.distance")} value={goal.distance_m == null ? "–" : km(goal.distance_m)} unit={goal.distance_m == null ? undefined : "km"} />
+          <Kpi label={t("dashboard.distance")} value={dist(goal.distance_m)} unit={goal.distance_m == null ? undefined : distanceUnit()} />
           <Kpi label={t("dashboard.goalForm")} value={formOnDay == null ? "–" : signed(formOnDay)} />
         </div>
       </Card>
@@ -123,7 +123,7 @@ export function MonthCard({ block }: { block: PeriodBlock }) {
       <div className="grid grid-cols-3 gap-2">
         <Kpi label={t("dashboard.count")} value={num(total.count)} />
         <Kpi label={t("dashboard.time")} value={hoursMinutes(total.total_time_ms)} unit="h" />
-        <Kpi label={t("dashboard.distance")} value={km(total.distance_m)} unit="km" />
+        <Kpi label={t("dashboard.distance")} value={dist(total.distance_m)} unit={distanceUnit()} />
       </div>
       <div className="mt-1 min-h-12 flex-1">
         <DayBars bars={dayBars(block, "month")} classes={classesIn(block)} compact />
@@ -140,7 +140,7 @@ export function YearCard({ block }: { block: PeriodBlock }) {
       <div className="mt-auto grid grid-cols-3 gap-2">
         <Kpi label={t("dashboard.count")} value={num(total.count)} />
         <Kpi label={t("dashboard.time")} value={hoursMinutes(total.total_time_ms)} unit="h" />
-        <Kpi label={t("dashboard.distance")} value={km(total.distance_m)} unit="km" />
+        <Kpi label={t("dashboard.distance")} value={dist(total.distance_m)} unit={distanceUnit()} />
       </div>
     </Card>
   );

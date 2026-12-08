@@ -4,7 +4,7 @@ import type { Effort } from "../../api/client";
 import { Card } from "../../components/Card";
 import { CategoryIcon } from "../../components/CategoryIcon";
 import { t, type TextKey } from "../../i18n";
-import { num, segmentTime, speed } from "../../utils/format";
+import { distWithUnit, num, segmentTime, shortLength, speed } from "../../utils/format";
 import { segmentPath } from "../segments/segmentModel";
 import { EditedMark } from "../../components/EditedMark";
 
@@ -141,8 +141,8 @@ function SegmentInfo({ e }: { e: Effort }) {
   const s = e.segment;
   if (!s) return null;
   const parts = [
-    `${num(s.length_m / 1000, 2)} km`,
-    s.elevation_gain_m == null ? null : `${num(s.elevation_gain_m)} m ↑`,
+    distWithUnit(s.length_m),
+    s.elevation_gain_m == null ? null : `${shortLength(s.elevation_gain_m)} ↑`,
     s.kind === "route" || s.average_grade_pct == null ? null : `${num(s.average_grade_pct, 1)} %`,
   ].filter(Boolean);
   return <span className="block text-xs text-muted">{parts.join(" · ")}</span>;

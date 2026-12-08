@@ -26,13 +26,13 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, ref
 export function App() {
   useApplyTheme();
   useApplyLocale();
-  // Texte und Formate werden beim Rendern gelesen: nach einem Wechsel die Oberfläche neu aufbauen
-  const { language, format } = useLocale();
+  // Texte, Formate und Einheiten werden beim Rendern gelesen: nach einem Wechsel die Oberfläche neu aufbauen
+  const { language, format, units } = useLocale();
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <FlashProvider>
-          <Fragment key={`${language}-${format}`}>
+          <Fragment key={`${language}-${format}-${units}`}>
             <DemoBanner />
             <Header />
             <main className="mx-auto max-w-[1400px] p-4">

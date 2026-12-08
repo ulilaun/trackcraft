@@ -1,7 +1,7 @@
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { SportClass } from "../../api/client";
 import { t, type TextKey } from "../../i18n";
-import { num } from "../../utils/format";
+import { distanceUnit, num } from "../../utils/format";
 import type { StackBar } from "./statsModel";
 
 const SWATCH: Record<SportClass, string> = {
@@ -14,11 +14,11 @@ const SWATCH: Record<SportClass, string> = {
   unknown: "bg-unknown",
 };
 
-export type ChartUnit = "km" | "h" | "load";
+export type ChartUnit = "distance" | "h" | "load";
 
-/** Wert mit Einheit: km mit einer Nachkommastelle, Stunden als h:mm, Belastung ganzzahlig ohne Einheit. */
+/** Wert mit Einheit: Distanz (km bzw. mi) mit einer Nachkommastelle, Stunden als h:mm, Belastung ganzzahlig ohne Einheit. */
 export function chartValue(v: number, unit: ChartUnit): string {
-  if (unit === "km") return `${num(v, 1)} km`;
+  if (unit === "distance") return `${num(v, 1)} ${distanceUnit()}`;
   if (unit === "load") return num(Math.round(v));
   const min = Math.round(v * 60);
   return `${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")} h`;

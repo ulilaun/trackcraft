@@ -1,5 +1,6 @@
 // Trackdaten für Karte und Diagramm der Detailseite (RFC-0006 „Aktivitätsdetail“); reine Logik ohne React.
 import type { TrackSection } from "../../api/client";
+import { elevationUnit, paceUnit, speedUnit, toDistance, toElevation, toSpeed } from "../../utils/format";
 
 export interface TrackPoint {
   /** Sekunden seit dem ersten Messpunkt mit Zeit. */
@@ -70,15 +71,22 @@ export function hasPosition(pts: TrackPoint[]): boolean {
   return pts.some((p) => p.lat != null && p.lon != null);
 }
 
-/** Pace in Minuten je km; unter 1 km/h (Stehen) ohne Wert, damit die Achse nicht explodiert. */
+/** Pace in Minuten je km bzw. Meile; unter 1 km/h (Stehen) ohne Wert, damit die Achse nicht explodiert. */
 export function paceMin(kmh: number | null): number | null {
-  return kmh != null && kmh >= 1 ? 60 / kmh : null;
+  return kmh != null && kmh >= 1 ? 60 / toSpeed(kmh) : null;
 }
 
+/** Wert eines Kanals in der Anzeigeeinheit: Höhe m/ft, Schnitt km/h/mph, Pace min je km/mi. */
 export function channelValue(p: TrackPoint, c: Channel, running: boolean): number | null {
-  if (c === "ele") return p.ele;
+  if (c === "ele") return p.ele == null ? null : toElevation(p.ele);
   if (c === "hr") return p.hr;
-  return running ? paceMin(p.kmh) : p.kmh;
+  if (running) return paceMin(p.kmh);
+  return p.kmh == null ? null : toSpeed(p.kmh);
+}
+
+/** Einheit eines Kanals für Achse und Tooltip. */
+export function channelUnit(c: Channel, running: boolean): string {
+  return c === "ele" ? elevationUnit() : c === "hr" ? "bpm" : running ? paceUnit() : speedUnit();
 }
 
 export function available(pts: TrackPoint[], c: Channel): boolean {
@@ -88,7 +96,7 @@ export function available(pts: TrackPoint[], c: Channel): boolean {
 export interface ChartDatum {
   /** Index in der Punktliste, für Karte und Hover. */
   i: number;
-  /** km bzw. Sekunden */
+  /** km bzw. Meilen oder Sekunden */
   x: number;
   a: number | null;
   b: number | null;
@@ -98,7 +106,7 @@ export interface ChartDatum {
 export function chartData(pts: TrackPoint[], xAxis: XAxisKind, c1: Channel, c2: Channel | null, running: boolean): ChartDatum[] {
   const out: ChartDatum[] = [];
   pts.forEach((p, i) => {
-    const x = xAxis === "distance" ? (p.distM != null ? p.distM / 1000 : null) : p.timeS;
+    const x = xAxis === "distance" ? (p.distM != null ? toDistance(p.distM) : null) : p.timeS;
     if (x == null) return;
     out.push({ i, x, a: channelValue(p, c1, running), b: c2 ? channelValue(p, c2, running) : null });
   });

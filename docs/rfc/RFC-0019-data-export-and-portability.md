@@ -85,7 +85,7 @@ Spätere Formatversionen dürfen Felder ergänzen; Entfernen oder Umdeuten erhö
 
 Knopf in der Aktivitätenliste. Exportiert genau die aktuell gefilterte und sortierte Liste über alle Seiten, mit den
 Spalten der Liste plus Titel, Ort, Untertyp und Startzeit. Kopfzeile und Zahlen folgen der eingestellten Sprache bzw.
-dem Format der Oberfläche: deutsches Format mit `;` als Trenner und Dezimalkomma, sonst `,` und Punkt. UTF-8 mit BOM,
+dem Format und den Einheiten der Oberfläche (#110: imperial in mi, mph und ft, Einheit im Spaltenkopf): deutsches Format mit `;` als Trenner und Dezimalkomma, sonst `,` und Punkt. UTF-8 mit BOM,
 Zeilenende CRLF, Felder mit Trenner, Anführungszeichen oder Zeilenumbruch in `"…"`. Dateiname
 `trackcraft-aktivitaeten-JJJJ-MM-TT.csv`.
 

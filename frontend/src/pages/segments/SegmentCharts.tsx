@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { t } from "../../i18n";
-import { dateOnly, num, segmentTime } from "../../utils/format";
+import { dateOnly, distanceUnit, elevationUnit, num, segmentTime, toDistance, toElevation } from "../../utils/format";
 import type { TrackPoint } from "../activities/trackModel";
 import type { ProgressPoint } from "./segmentModel";
 
@@ -13,7 +13,7 @@ const OWN = "#f59e0b";
 
 /** Höhenprofil der Referenz über die Distanz; Hover meldet den Punkt an die Karte. */
 export const ElevationProfile = memo(function ElevationProfile({ points, onHover }: { points: TrackPoint[]; onHover: (index: number | null) => void }) {
-  const data = points.flatMap((p, i) => (p.ele != null && p.distM != null ? [{ x: p.distM / 1000, ele: p.ele, i }] : []));
+  const data = points.flatMap((p, i) => (p.ele != null && p.distM != null ? [{ x: toDistance(p.distM), ele: toElevation(p.ele), i }] : []));
   if (data.length < 2) return <p className="text-sm text-muted">{t("segment.profile.none")}</p>;
   const hoverAt = (index: unknown) => {
     const i = index == null ? null : Number(index);
@@ -39,13 +39,13 @@ export const ElevationProfile = memo(function ElevationProfile({ points, onHover
             </linearGradient>
           </defs>
           <CartesianGrid stroke="var(--tc-line)" vertical={false} />
-          <XAxis dataKey="x" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v: number) => `${num(v, 1)} km`} tick={tick} stroke="var(--tc-line)" />
+          <XAxis dataKey="x" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v: number) => `${num(v, 1)} ${distanceUnit()}`} tick={tick} stroke="var(--tc-line)" />
           <YAxis domain={["auto", "auto"]} tickFormatter={(v: number) => num(v)} tick={{ ...tick, fill: "var(--tc-accent)" }} stroke="var(--tc-line)" width={48} />
           <Tooltip
             isAnimationActive={false}
             contentStyle={tooltipStyle}
-            labelFormatter={(v) => `${num(Number(v), 2)} km`}
-            formatter={(value) => [typeof value === "number" ? `${num(value)} m` : "–", t("detail.chart.ele")]}
+            labelFormatter={(v) => `${num(Number(v), 2)} ${distanceUnit()}`}
+            formatter={(value) => [typeof value === "number" ? `${num(value)} ${elevationUnit()}` : "–", t("detail.chart.ele")]}
           />
           <Area dataKey="ele" type="monotone" stroke="var(--tc-accent)" strokeWidth={1.6} fill="url(#tc-segment-profile)" baseValue="dataMin" isAnimationActive={false} dot={false} activeDot={{ r: 3 }} />
         </AreaChart>

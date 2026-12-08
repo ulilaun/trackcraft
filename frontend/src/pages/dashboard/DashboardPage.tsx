@@ -15,7 +15,7 @@ import { Problem } from "../../components/Problem";
 import { ActivitySportIcon } from "../../components/SportIcon";
 import { useConfig, useSubSportLabel } from "../../hooks/useConfig";
 import { t } from "../../i18n";
-import { addDays, dateTime, duration, km, localDate, num, speed } from "../../utils/format";
+import { addDays, dateTime, dist, distanceUnit, duration, elev, elevationUnit, localDate, num, speed } from "../../utils/format";
 import type { DetailOrigin } from "../activities/ActivityDetailPage";
 import { MiniMap } from "./MiniMap";
 import { FormCard, GoalCard, Kpi, MonthCard, YearCard, nextGoal } from "./SideCards";
@@ -90,10 +90,10 @@ function FeedItem({ a, timeZone, map, plan }: { a: Activity; timeZone?: string; 
         </div>
         {/* Fünf Werte erst bei breiter Karte, sonst drei (Werte sollen nie überlappen) */}
         <div className="grid grid-cols-3 gap-x-3 gap-y-2 xl:grid-cols-5">
-          <Kpi label={t("detail.kpi.distance")} value={km(a.distance_m)} unit="km" />
+          <Kpi label={t("detail.kpi.distance")} value={dist(a.distance_m)} unit={distanceUnit()} />
           <Kpi label={t("detail.kpi.time")} value={duration(a.total_time_ms)} />
           <Kpi label={t(running ? "detail.kpi.pace" : "detail.kpi.avg")} value={avg.value} unit={avg.unit} />
-          <Kpi label={t("detail.kpi.gain")} value={a.elevation_gain_m == null ? "–" : num(a.elevation_gain_m)} unit="m" className="hidden xl:block" />
+          <Kpi label={t("detail.kpi.gain")} value={elev(a.elevation_gain_m)} unit={elevationUnit()} className="hidden xl:block" />
           <Kpi label={t("dashboard.hr")} value={a.avg_heart_rate_bpm == null ? "–" : String(a.avg_heart_rate_bpm)} unit="bpm" className="hidden xl:block" />
         </div>
         {plan && (

@@ -13,13 +13,20 @@ export type LanguageChoice = "auto" | Language;
 /** Gebietsschema für Zahlen und Datum; „auto“ folgt der Sprache. */
 export type FormatChoice = "auto" | "de-DE" | "en-GB" | "en-US";
 
+/** Einheitensystem der Anzeige und Eingaben; intern (API, Datenbank, Exporte) bleibt alles metrisch. */
+export type UnitSystem = "metric" | "imperial";
+/** „auto“ folgt dem Format: amerikanisch → imperial, sonst metrisch. */
+export type UnitChoice = "auto" | UnitSystem;
+
 export const LANGUAGES: Language[] = ["de", "en"];
+export const UNIT_SYSTEMS: UnitSystem[] = ["metric", "imperial"];
 export const FORMATS: Exclude<FormatChoice, "auto">[] = ["de-DE", "en-GB", "en-US"];
 /** Sprachen, die „Automatisch“ wählen darf; ein Test prüft, dass sie alle Schlüssel von `de.json` haben. */
 export const COMPLETE_LANGUAGES: Language[] = ["de", "en"];
 
 export const LANGUAGE_KEY = "trackcraft.language";
 export const FORMAT_KEY = "trackcraft.format";
+export const UNITS_KEY = "trackcraft.units";
 
 const dictionaries: Record<Language, Partial<Record<string, string>>> = { de, en };
 
@@ -28,6 +35,8 @@ interface LocaleState {
   formatChoice: FormatChoice;
   language: Language;
   format: Exclude<FormatChoice, "auto">;
+  unitChoice: UnitChoice;
+  units: UnitSystem;
 }
 
 function storage(): Storage | undefined {
@@ -77,13 +86,26 @@ export function resolveFormat(choice: FormatChoice, language: Language, browser:
   return browser.some((b) => b.toLowerCase() === "en-us") ? "en-US" : "en-GB";
 }
 
+/** Einheitensystem aus der Wahl; „auto“ nimmt imperial nur beim amerikanischen Format (Entscheidung #110). */
+export function resolveUnits(choice: UnitChoice, format: Exclude<FormatChoice, "auto">): UnitSystem {
+  if (choice !== "auto") return choice;
+  return format === "en-US" ? "imperial" : "metric";
+}
+
+function build(languageChoice: LanguageChoice, formatChoice: FormatChoice, unitChoice: UnitChoice): LocaleState {
+  const language = resolveLanguage(languageChoice);
+  const format = resolveFormat(formatChoice, language);
+  return { languageChoice, formatChoice, language, format, unitChoice, units: resolveUnits(unitChoice, format) };
+}
+
 function load(): LocaleState {
   const l = read(LANGUAGE_KEY);
   const f = read(FORMAT_KEY);
+  const u = read(UNITS_KEY);
   const languageChoice: LanguageChoice = l === "de" || l === "en" ? l : "auto";
   const formatChoice: FormatChoice = (FORMATS as string[]).includes(f ?? "") ? (f as FormatChoice) : "auto";
-  const language = resolveLanguage(languageChoice);
-  return { languageChoice, formatChoice, language, format: resolveFormat(formatChoice, language) };
+  const unitChoice: UnitChoice = (UNIT_SYSTEMS as string[]).includes(u ?? "") ? (u as UnitChoice) : "auto";
+  return build(languageChoice, formatChoice, unitChoice);
 }
 
 let state: LocaleState | null = null;
@@ -104,16 +126,17 @@ export function subscribeLocale(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-/** Setzt Sprache und/oder Format, speichert die Wahl im Browser und benachrichtigt die Oberfläche. */
-export function setLocale(patch: { language?: LanguageChoice; format?: FormatChoice }) {
+/** Setzt Sprache, Format und/oder Einheiten, speichert die Wahl im Browser und benachrichtigt die Oberfläche. */
+export function setLocale(patch: { language?: LanguageChoice; format?: FormatChoice; units?: UnitChoice }) {
   const prev = current();
   const languageChoice = patch.language ?? prev.languageChoice;
   const formatChoice = patch.format ?? prev.formatChoice;
+  const unitChoice = patch.units ?? prev.unitChoice;
   write(LANGUAGE_KEY, languageChoice === "auto" ? null : languageChoice);
   write(FORMAT_KEY, formatChoice === "auto" ? null : formatChoice);
-  const language = resolveLanguage(languageChoice);
-  state = { languageChoice, formatChoice, language, format: resolveFormat(formatChoice, language) };
-  if (typeof document !== "undefined") document.documentElement.lang = language;
+  write(UNITS_KEY, unitChoice === "auto" ? null : unitChoice);
+  state = build(languageChoice, formatChoice, unitChoice);
+  if (typeof document !== "undefined") document.documentElement.lang = state.language;
   listeners.forEach((l) => l());
 }
 
@@ -130,6 +153,11 @@ export function language(): Language {
 /** Gebietsschema für Zahlen und Datum (`Intl`). */
 export function formatLocale(): string {
   return current().format;
+}
+
+/** Aktives Einheitensystem der Anzeige. */
+export function unitSystem(): UnitSystem {
+  return current().units;
 }
 
 function lookup(key: string): string | undefined {

@@ -8,11 +8,14 @@ import {
   COMPLETE_LANGUAGES,
   FORMATS,
   LANGUAGES,
+  UNIT_SYSTEMS,
   resolveFormat,
   resolveLanguage,
+  resolveUnits,
   t,
   type FormatChoice,
   type LanguageChoice,
+  type UnitChoice,
   type TextKey,
 } from "../../i18n";
 import type { ThemeChoice } from "../../utils/theme";
@@ -34,10 +37,10 @@ function example(locale: string): string {
   return `${date} · ${number}`;
 }
 
-/** Einstellungen → Darstellung: Design (Hell, Dunkel, Wie System), Sprache und Format von Datum und Zahlen, je Browser. */
+/** Einstellungen → Darstellung: Design (Hell, Dunkel, Wie System), Sprache, Format von Datum und Zahlen und Einheiten (#110), je Browser. */
 export function AppearanceSettings() {
   const { choice, setChoice } = useTheme();
-  const { languageChoice, formatChoice, language, setLocale } = useLocale();
+  const { languageChoice, formatChoice, unitChoice, language, format, setLocale } = useLocale();
   const autoLanguage = resolveLanguage("auto");
   return (
     <div className="grid grid-cols-1 gap-4">
@@ -67,7 +70,7 @@ export function AppearanceSettings() {
 
       <Card title={t("settings.language")}>
         <p className="mb-3 text-sm text-muted">{t("settings.languageIntro")}</p>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="grid content-start gap-1">
             <label className="grid gap-1">
               <span className="text-xs font-medium text-muted">{t("settings.language")}</span>
@@ -82,7 +85,7 @@ export function AppearanceSettings() {
             </label>
             {!COMPLETE_LANGUAGES.includes(language) && <span className="text-xs text-warn">{t("settings.languageIncomplete")}</span>}
           </div>
-          <label className="grid gap-1">
+          <label className="grid content-start gap-1">
             <span className="text-xs font-medium text-muted">{t("settings.format")}</span>
             <select className={select} value={formatChoice} onChange={(e) => setLocale({ format: e.target.value as FormatChoice })}>
               <option value="auto">{t("settings.format.auto", { example: example(resolveFormat("auto", language)) })}</option>
@@ -93,6 +96,20 @@ export function AppearanceSettings() {
               ))}
             </select>
           </label>
+          <div className="grid content-start gap-1">
+            <label className="grid gap-1">
+              <span className="text-xs font-medium text-muted">{t("settings.units")}</span>
+              <select className={select} value={unitChoice} onChange={(e) => setLocale({ units: e.target.value as UnitChoice })}>
+                <option value="auto">{t("settings.units.auto", { system: t(`settings.units.${resolveUnits("auto", format)}`) })}</option>
+                {UNIT_SYSTEMS.map((u) => (
+                  <option key={u} value={u}>
+                    {t(`settings.units.${u}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span className="text-xs text-muted">{t("settings.unitsHint")}</span>
+          </div>
         </div>
       </Card>
     </div>

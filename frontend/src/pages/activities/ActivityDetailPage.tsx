@@ -19,7 +19,7 @@ import { Problem } from "../../components/Problem";
 import { ActivitySportIcon } from "../../components/SportIcon";
 import { useConfig } from "../../hooks/useConfig";
 import { t, type TextKey } from "../../i18n";
-import { dateOnly, dateTime, duration, km, localDate, num, speed } from "../../utils/format";
+import { dateOnly, dateTime, dist, distanceUnit, duration, elev, elevationUnit, localDate, num, shortLength, speed } from "../../utils/format";
 import { ActivityChart } from "./ActivityChart";
 import { ActivityMap } from "./ActivityMap";
 import { CompareDialog } from "./CompareDialog";
@@ -72,7 +72,7 @@ function originText(origin: string | null, key: "elevation" | "distance" | "time
 function elevationText(a: Activity): string | undefined {
   const c = a.elevation_correction;
   if (c?.method === "dem")
-    return t("detail.origin.elevation.dem", { device: a.elevation_gain_device_m == null ? "–" : `${num(a.elevation_gain_device_m)} m` });
+    return t("detail.origin.elevation.dem", { device: a.elevation_gain_device_m == null ? "–" : shortLength(a.elevation_gain_device_m) });
   if (c?.method === "offset") return t("detail.origin.elevation.offset");
   return originText(a.elevation_origin, "elevation");
 }
@@ -225,13 +225,13 @@ export function ActivityDetailPage() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="grid grid-cols-2 content-start gap-4 lg:col-span-5">
-          <KpiCard label={t("detail.kpi.distance")} value={km(a.distance_m)} unit="km" sub={originText(a.distance_origin, "distance")} />
+          <KpiCard label={t("detail.kpi.distance")} value={dist(a.distance_m)} unit={distanceUnit()} sub={originText(a.distance_origin, "distance")} />
           <KpiCard label={t("detail.kpi.time")} value={duration(a.total_time_ms)} sub={originText(a.total_time_origin, "time")} />
           <KpiCard label={t(running ? "detail.kpi.pace" : "detail.kpi.avg")} value={avg.value} unit={avg.unit} />
           <KpiCard
             label={t("detail.kpi.gain")}
-            value={a.elevation_gain_m == null ? "–" : num(a.elevation_gain_m)}
-            unit="m"
+            value={elev(a.elevation_gain_m)}
+            unit={elevationUnit()}
             sub={elevationText(a)}
           />
           <KpiCard label={t("detail.kpi.hr")} value={a.avg_heart_rate_bpm ?? "–"} unit="bpm" />

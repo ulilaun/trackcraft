@@ -3,6 +3,10 @@ import { apiGet, apiPatch, type PlaceSettingsResponse } from "../../api/client";
 import { Card } from "../../components/Card";
 import { Problem } from "../../components/Problem";
 import { t } from "../../i18n";
+import { lengthText } from "../../utils/format";
+
+/** Umkreis für Ortsvorschläge aus eigenen Aktivitäten (Backend `places::OWN_RADIUS_M`). */
+const PLACE_SUGGEST_RADIUS_M = 1500;
 
 /** Einstellungen → Orte (#22): ob der Ortsvorschlag ohne eigenen Treffer OpenStreetMap fragen darf. */
 export function PlaceSettings() {
@@ -17,7 +21,7 @@ export function PlaceSettings() {
   return (
     <Card>
       <div className="grid gap-3 text-sm">
-        <p className="text-muted">{t("places.intro")}</p>
+        <p className="text-muted">{t("places.intro", { distance: lengthText(PLACE_SUGGEST_RADIUS_M) })}</p>
         {settings.error ? (
           <Problem error={settings.error} />
         ) : !s ? (

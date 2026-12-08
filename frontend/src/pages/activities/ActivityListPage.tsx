@@ -20,7 +20,7 @@ import { t, type TextKey } from "../../i18n";
 import { useSeasons } from "../seasons/useSeasons";
 import { seasonRange } from "../seasons/seasonModel";
 import { segmentPath } from "../segments/segmentModel";
-import { dateTime, dayDate, duration, hoursMinutes, km, localDate, num, speed } from "../../utils/format";
+import { dateTime, dayDate, distanceUnit, distWithUnit, duration, elev, elevationUnit, hoursMinutes, localDate, num, shortLength, speed, toDistance } from "../../utils/format";
 import {
   PAGE_SIZE,
   SPORT_CLASSES,
@@ -65,7 +65,7 @@ function avg(kmh: number | null, running: boolean): string {
 }
 
 function gain(m: number | null): string {
-  return m == null ? "–" : `${num(m)} m`;
+  return m == null ? "–" : shortLength(m);
 }
 
 function SumRow({ s, shown, sport }: { s: ActivitySummary; shown: number; sport: Activity["sport_class"] | undefined }) {
@@ -76,7 +76,7 @@ function SumRow({ s, shown, sport }: { s: ActivitySummary; shown: number; sport:
         {s.count > shown && <span className="ml-1 text-xs font-normal text-muted">{t("list.sumShown", { n: num(shown) })}</span>}
       </td>
       <td />
-      <td className="num px-3 py-2.5 text-right">{km(s.distance_m)} km</td>
+      <td className="num px-3 py-2.5 text-right">{distWithUnit(s.distance_m)}</td>
       <td className="num px-3 py-2.5 text-right">{duration(s.total_time_ms)}</td>
       <td className="num px-3 py-2.5 text-right">
         {s.mixed_sport_classes ? <span className="font-normal text-muted">{t("list.mixed")}</span> : avg(s.avg_speed_kmh, sport === "running")}
@@ -196,9 +196,9 @@ export function ActivityListPage() {
       <h1 className="text-2xl font-bold">{t("nav.activities")}</h1>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <KpiCard label={t("list.kpi.count")} value={s ? num(s.count) : "–"} sub={periodText(period, pickedSeason)} />
-        <KpiCard label={t("list.kpi.distance")} value={s ? num(s.distance_m / 1000) : "–"} unit="km" />
+        <KpiCard label={t("list.kpi.distance")} value={s ? num(toDistance(s.distance_m)) : "–"} unit={distanceUnit()} />
         <KpiCard label={t("list.kpi.time")} value={s ? hoursMinutes(s.total_time_ms) : "–"} unit="h" />
-        <KpiCard label={t("list.kpi.gain")} value={s ? num(s.elevation_gain_m) : "–"} unit="m" />
+        <KpiCard label={t("list.kpi.gain")} value={s ? elev(s.elevation_gain_m) : "–"} unit={elevationUnit()} />
       </div>
 
       <Card>
@@ -360,7 +360,7 @@ export function ActivityListPage() {
                       </span>
                     </td>
                     <td className="num px-3 py-2.5 text-right">{dateTime(a.start_time, tz)}</td>
-                    <td className="num px-3 py-2.5 text-right">{a.distance_m == null ? "–" : `${km(a.distance_m)} km`}</td>
+                    <td className="num px-3 py-2.5 text-right">{distWithUnit(a.distance_m)}</td>
                     <td className="num px-3 py-2.5 text-right">{duration(a.total_time_ms)}</td>
                     <td className="num px-3 py-2.5 text-right">{avg(a.avg_speed_kmh, a.sport_class === "running")}</td>
                     <td className="num px-3 py-2.5 text-right">{gain(a.elevation_gain_m)}</td>
