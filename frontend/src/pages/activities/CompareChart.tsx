@@ -1,10 +1,13 @@
 import { memo, useMemo, useState } from "react";
 import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import type { ActivityLoad } from "../../api/client";
 import { t, type TextKey } from "../../i18n";
 import { distanceUnit, duration, num } from "../../utils/format";
 import { compareChartData, nearestDatum, type CompareDatum } from "./activityCompareModel";
 import { available, channelUnit, type Channel, type TrackPoint } from "./trackModel";
 import { COLOR_A, COLOR_B } from "./TwoTrackMap";
+import { ZoneBar, zoneAreas, ZonesToggle } from "./ZoneBar";
+import { loadZonesShown, saveZonesShown, zoneBands, zoneSeconds } from "./zoneModel";
 
 interface Props {
   a: TrackPoint[];
@@ -12,6 +15,16 @@ interface Props {
   running: boolean;
   /** Punkte unter dem Cursor, Indizes in `a` bzw. `b`; null beim Verlassen. */
   onHover: (hover: { a: number | null; b: number | null } | null) => void;
+  /** Belastung von A und B mit Zonensatz (#122); Bänder nach dem Zonensatz von A. */
+  loadA?: ActivityLoad | null;
+  loadB?: ActivityLoad | null;
+}
+
+/** Zeit je Zone: vom Server, sonst aus dem Track mit dem Zonensatz der Aktivität. */
+function secondsOf(load: ActivityLoad | null | undefined, pts: TrackPoint[]): number[] | null {
+  if (!load?.zone_set) return null;
+  if (load.method === "samples" && load.zone_seconds) return load.zone_seconds;
+  return zoneSeconds(pts, load.zone_set);
 }
 
 const CHANNELS: Channel[] = ["speed", "hr", "ele"];
@@ -55,12 +68,18 @@ function Tip({ d, c, running }: { d: CompareDatum; c: Channel; running: boolean 
  * Beide Aktivitäten über der Distanz ab ihrem Start (#118), ein wählbarer Kanal, A blau und B orange. Fährt man darüber,
  * zeigt die Karte die Punkte von A und B an dieser Stelle.
  */
-export const CompareChart = memo(function CompareChart({ a, b, running, onHover }: Props) {
+export const CompareChart = memo(function CompareChart({ a, b, running, onHover, loadA = null, loadB = null }: Props) {
   const options = useMemo(() => CHANNELS.filter((c) => available(a, c) || available(b, c)), [a, b]);
   const [chosen, setChosen] = useState<Channel>("speed");
   const c = options.includes(chosen) ? chosen : (options[0] ?? "speed");
   const data = useMemo(() => compareChartData(a, b, c, running), [a, b, c, running]);
   const [at, setAt] = useState<CompareDatum | null>(null);
+  const [zonesOn, setZonesOn] = useState(loadZonesShown);
+  const secsA = useMemo(() => secondsOf(loadA, a), [loadA, a]);
+  const secsB = useMemo(() => secondsOf(loadB, b), [loadB, b]);
+  const canZones = secsA != null || secsB != null;
+  const showZones = canZones && zonesOn;
+  const bandSet = loadA?.zone_set ?? loadB?.zone_set ?? null;
 
   if (data.length < 2 || options.length === 0) return <p className="text-sm text-muted">{t("detail.chart.empty")}</p>;
 
@@ -102,6 +121,15 @@ export const CompareChart = memo(function CompareChart({ a, b, running, onHover 
             ))}
           </select>
         </label>
+        {canZones && (
+          <ZonesToggle
+            on={zonesOn}
+            onChange={(on) => {
+              setZonesOn(on);
+              saveZonesShown(on);
+            }}
+          />
+        )}
       </div>
       <div className="h-[260px] touch-pan-y select-none" data-testid="compare-chart">
         <ResponsiveContainer width="100%" height="100%">
@@ -114,6 +142,7 @@ export const CompareChart = memo(function CompareChart({ a, b, running, onHover 
             onTouchEnd={leave}
           >
             <CartesianGrid stroke="var(--tc-line)" vertical={false} />
+            {showZones && c === "hr" && bandSet && zoneAreas(zoneBands(bandSet))}
             <XAxis
               dataKey="x"
               type="number"
@@ -136,6 +165,13 @@ export const CompareChart = memo(function CompareChart({ a, b, running, onHover 
           </ComposedChart>
         </ResponsiveContainer>
       </div>
+      {showZones && (
+        <div className="mt-2 grid gap-1" data-testid="compare-zone-bars">
+          <span className="text-xs text-muted">{t("chart.zones.all")}</span>
+          {secsA && <ZoneBar seconds={secsA} label={<Dot color={COLOR_A} />} testId="zone-bar-a" />}
+          {secsB && <ZoneBar seconds={secsB} label={<Dot color={COLOR_B} />} testId="zone-bar-b" />}
+        </div>
+      )}
       <p className="mt-1.5 text-xs text-muted">{t("compare.chart.hint")}</p>
     </div>
   );

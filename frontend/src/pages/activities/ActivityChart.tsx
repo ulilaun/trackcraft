@@ -1,8 +1,11 @@
 import { memo, useMemo, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import type { HrZoneSet } from "../../api/client";
 import { t, type TextKey } from "../../i18n";
 import { distanceUnit, duration, num, toDistance } from "../../utils/format";
 import { available, channelUnit, chartData, nearest, zoomed, type Channel, type TrackPoint, type XAxisKind } from "./trackModel";
+import { ZoneBar, zoneAreas, ZonesToggle } from "./ZoneBar";
+import { loadZonesShown, saveZonesShown, zoneBands, zoneSeconds } from "./zoneModel";
 
 interface Props {
   points: TrackPoint[];
@@ -10,6 +13,10 @@ interface Props {
   onHover: (index: number | null) => void;
   /** Hervorgehobener Abschnitt (Segmentversuch), Indizes in `points`. */
   highlight?: [number, number] | null;
+  /** HF-Zonen der Aktivität (#122); ohne Zonen kein Zonenknopf. */
+  zones?: HrZoneSet | null;
+  /** Zeit je Zone vom Server für die ganze Aktivität; im Zoom rechnet das Diagramm selbst. */
+  zoneTotals?: number[] | null;
 }
 
 const SECOND = "#f43f5e";
@@ -53,7 +60,7 @@ function Select<T extends string>(props: { label: string; value: T; options: { v
  * Verlauf mit zwei Kurven (RFC-0006): Kurve 1 als Fläche mit Achse links, Kurve 2 als Linie mit Achse rechts,
  * x über Distanz oder Zeit, Zoom durch Ziehen, „Gesamt“ setzt zurück. Hover meldet den Punkt an die Karte.
  */
-export const ActivityChart = memo(function ActivityChart({ points, running, onHover, highlight = null }: Props) {
+export const ActivityChart = memo(function ActivityChart({ points, running, onHover, highlight = null, zones = null, zoneTotals = null }: Props) {
   const has = useMemo(() => Object.fromEntries(CHANNELS.map((c) => [c, available(points, c)])) as Record<Channel, boolean>, [points]);
   const firstAvailable = CHANNELS.find((c) => has[c]) ?? "ele";
   const [c1, setC1] = useState<Channel>(has.ele ? "ele" : firstAvailable);
@@ -61,10 +68,21 @@ export const ActivityChart = memo(function ActivityChart({ points, running, onHo
   const [xAxis, setXAxis] = useState<XAxisKind>(points.some((p) => p.distM != null) ? "distance" : "time");
   const [zoom, setZoom] = useState<[number, number] | null>(null);
   const [drag, setDrag] = useState<{ a: number; b: number | null } | null>(null);
+  const [zonesOn, setZonesOn] = useState(loadZonesShown);
 
   const second = c2 === "none" || c2 === c1 ? null : c2;
   const all = useMemo(() => chartData(points, xAxis, c1, second, running), [points, xAxis, c1, second, running]);
   const data = useMemo(() => zoomed(all, zoom), [all, zoom]);
+  const canZones = zones != null && has.hr;
+  const showZones = canZones && zonesOn;
+  const hrAxis = c1 === "hr" ? "a" : second === "hr" ? "b" : null;
+  const firstI = data[0]?.i;
+  const lastI = data[data.length - 1]?.i;
+  const zoneSecs = useMemo(() => {
+    if (!showZones || !zones) return null;
+    if (!zoom && zoneTotals) return zoneTotals;
+    return zoneSeconds(points, zones, firstI ?? 0, lastI ?? points.length - 1);
+  }, [showZones, zones, zoom, zoneTotals, points, firstI, lastI]);
 
   const channelOptions = CHANNELS.filter((c) => has[c]).map((c) => ({ value: c, label: channelLabel(c, running) }));
   const reversed = (c: Channel) => c === "speed" && running;
@@ -122,6 +140,15 @@ export const ActivityChart = memo(function ActivityChart({ points, running, onHo
             setZoom(null);
           }}
         />
+        {canZones && (
+          <ZonesToggle
+            on={zonesOn}
+            onChange={(on) => {
+              setZonesOn(on);
+              saveZonesShown(on);
+            }}
+          />
+        )}
         <button
           type="button"
           className="rounded-lg border border-line bg-card-2 px-3 py-1 text-sm hover:border-accent disabled:opacity-40"
@@ -155,6 +182,7 @@ export const ActivityChart = memo(function ActivityChart({ points, running, onHo
               </linearGradient>
             </defs>
             <CartesianGrid stroke="var(--tc-line)" vertical={false} />
+            {showZones && zones && hrAxis && zoneAreas(zoneBands(zones), hrAxis)}
             <XAxis
               dataKey="x"
               type="number"
@@ -233,6 +261,12 @@ export const ActivityChart = memo(function ActivityChart({ points, running, onHo
           </ComposedChart>
         </ResponsiveContainer>
       </div>
+      {zoneSecs && (
+        <div className="mt-2 grid gap-1">
+          <span className="text-xs text-muted">{t(zoom ? "chart.zones.range" : "chart.zones.all")}</span>
+          <ZoneBar seconds={zoneSecs} testId="chart-zone-bar" />
+        </div>
+      )}
       <p className="mt-1.5 text-xs text-muted">{t(xAxis === "distance" ? "detail.chart.hintDistance" : "detail.chart.hint")}</p>
     </div>
   );

@@ -275,7 +275,15 @@ export function ActivityDetailPage() {
 
       {track.data && points.length > 0 && (
         <Card>
-          <ActivityChart key={a.id} points={points} running={running} onHover={setHover} highlight={highlight} />
+          <ActivityChart
+            key={a.id}
+            points={points}
+            running={running}
+            onHover={setHover}
+            highlight={highlight}
+            zones={a.training_load?.zone_set ?? null}
+            zoneTotals={a.training_load?.method === "samples" ? a.training_load.zone_seconds : null}
+          />
         </Card>
       )}
 

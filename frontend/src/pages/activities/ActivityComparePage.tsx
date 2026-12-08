@@ -247,7 +247,7 @@ export function ActivityComparePage() {
 
       {ta.data && tb.data && (pa.length > 0 || pb.length > 0) && (
         <Card>
-          <CompareChart a={pa} b={pb} running={a.sport_class === "running"} onHover={setHover} />
+          <CompareChart a={pa} b={pb} running={a.sport_class === "running"} onHover={setHover} loadA={a.training_load} loadB={b.training_load} />
         </Card>
       )}
 
