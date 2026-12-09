@@ -37,6 +37,7 @@ import {
   type SortField,
 } from "./listModel";
 import { SportFilterPill } from "../../components/SportFilterPill";
+import { MoreMenu } from "../../components/MoreMenu";
 import { csvFileName, fetchAll, saveFile, toCsv } from "./csvExport";
 import { EditedMark } from "../../components/EditedMark";
 
@@ -193,7 +194,22 @@ export function ActivityListPage() {
 
   return (
     <div className="grid grid-cols-1 gap-4">
-      <h1 className="text-2xl font-bold">{t("nav.activities")}</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">{t("nav.activities")}</h1>
+        <MoreMenu
+          label={t("list.actions")}
+          items={[
+            {
+              key: "csv",
+              label: csvBusy ? t("list.csvBusy") : t("list.csv"),
+              hint: t("list.csvHint"),
+              icon: <Download size={14} />,
+              disabled: csvBusy || !list.data || rows.length === 0,
+              onSelect: () => void downloadCsv(),
+            },
+          ]}
+        />
+      </div>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <KpiCard label={t("list.kpi.count")} value={s ? num(s.count) : "–"} sub={periodText(period, pickedSeason)} />
         <KpiCard label={t("list.kpi.distance")} value={s ? num(toDistance(s.distance_m)) : "–"} unit={distanceUnit()} />
@@ -259,16 +275,6 @@ export function ActivityListPage() {
               aria-label={t("list.search")}
               className="min-w-[240px] max-w-[420px] flex-1 rounded-lg border border-line bg-card-2 px-3 py-1.5 text-sm"
             />
-            <button
-              type="button"
-              onClick={downloadCsv}
-              disabled={csvBusy || !list.data || rows.length === 0}
-              title={t("list.csvTitle")}
-              className="flex items-center gap-1.5 rounded-lg border border-line bg-card-2 px-3 py-1.5 text-sm hover:border-accent disabled:opacity-40 disabled:hover:border-line"
-            >
-              <Download size={14} />
-              {csvBusy ? t("list.csvBusy") : t("list.csv")}
-            </button>
             {filter.route && (
               <span className="flex items-center gap-1.5 rounded-full bg-accent-strong py-1.5 pr-1.5 pl-3 text-sm text-white">
                 <Link to={segmentPath("route", filter.route)} className="max-w-[260px] truncate hover:underline">

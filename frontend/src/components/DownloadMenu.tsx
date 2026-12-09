@@ -1,6 +1,7 @@
 // Knopf „Herunterladen ▾“ mit einem Menü aus Download-Links (RFC-0019). Die Links laden direkt vom Server.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { ChevronDown, Download } from "lucide-react";
+import { useMenuDismiss } from "./useMenuDismiss";
 
 export interface DownloadItem {
   href: string;
@@ -12,21 +13,8 @@ export function DownloadMenu({ label, items, className }: { label: string; items
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [open]);
+  const close = useCallback(() => setOpen(false), []);
+  useMenuDismiss(open, box, close);
 
   return (
     <div ref={box} className="relative">
