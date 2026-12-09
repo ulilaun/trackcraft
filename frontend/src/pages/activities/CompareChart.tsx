@@ -163,14 +163,14 @@ export const CompareChart = memo(function CompareChart({ a, b, running, onHover,
           </ComposedChart>
         </ResponsiveContainer>
       </div>
+      <p className="mt-1.5 text-xs text-muted">{t("compare.chart.hint")}</p>
       {showZones && (
-        <div className="mt-2 grid gap-1" data-testid="compare-zone-bars">
+        <div className="mt-3 grid gap-1" data-testid="compare-zone-bars">
           <span className="text-xs text-muted">{t("chart.zones.all")}</span>
           {secsA && <ZoneBar seconds={secsA} label={<Dot color={COLOR_A} />} testId="zone-bar-a" />}
           {secsB && <ZoneBar seconds={secsB} label={<Dot color={COLOR_B} />} testId="zone-bar-b" />}
         </div>
       )}
-      <p className="mt-1.5 text-xs text-muted">{t("compare.chart.hint")}</p>
     </div>
   );
 });
