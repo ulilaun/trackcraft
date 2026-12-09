@@ -37,6 +37,7 @@ import {
   type SortField,
 } from "./listModel";
 import { SportFilterPill } from "../../components/SportFilterPill";
+import { MoreMenu } from "../../components/MoreMenu";
 import { csvFileName, fetchAll, saveFile, toCsv } from "./csvExport";
 import { EditedMark } from "../../components/EditedMark";
 
@@ -193,7 +194,22 @@ export function ActivityListPage() {
 
   return (
     <div className="grid grid-cols-1 gap-4">
-      <h1 className="text-2xl font-bold">{t("nav.activities")}</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">{t("nav.activities")}</h1>
+        <MoreMenu
+          label={t("list.actions")}
+          items={[
+            {
+              key: "csv",
+              label: csvBusy ? t("list.csvBusy") : t("list.csv"),
+              hint: t("list.csvHint"),
+              icon: <Download size={14} />,
+              disabled: csvBusy || !list.data || rows.length === 0,
+              onSelect: () => void downloadCsv(),
+            },
+          ]}
+        />
+      </div>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <KpiCard label={t("list.kpi.count")} value={s ? num(s.count) : "–"} sub={periodText(period, pickedSeason)} />
         <KpiCard label={t("list.kpi.distance")} value={s ? num(toDistance(s.distance_m)) : "–"} unit={distanceUnit()} />
@@ -275,16 +291,6 @@ export function ActivityListPage() {
                 </button>
               </span>
             )}
-            <button
-              type="button"
-              onClick={downloadCsv}
-              disabled={csvBusy || !list.data || rows.length === 0}
-              title={t("list.csvTitle")}
-              className="ml-auto flex items-center gap-1 rounded-lg border border-line bg-card-2 px-2.5 py-1 text-xs text-muted hover:border-accent hover:text-text disabled:opacity-40 disabled:hover:border-line"
-            >
-              <Download size={12} />
-              {csvBusy ? t("list.csvBusy") : t("list.csv")}
-            </button>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <button

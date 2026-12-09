@@ -72,6 +72,17 @@ describe("Aktivitätenliste", () => {
     expect(screen.getAllByText("312 m").length).toBe(2);
   });
 
+  it("CSV-Export steckt im Menü „Weitere Aktionen“ rechts oben (#126)", async () => {
+    setup();
+    expect(await screen.findByText("Runde 0")).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /CSV/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Weitere Aktionen" }));
+    const item = within(screen.getByRole("menu")).getByRole("menuitem", { name: /Liste als CSV exportieren/ });
+    expect(item).toBeEnabled();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
   it("Summenzeile steht unter den passenden Spalten (#82)", async () => {
     setup();
     await screen.findByText("Runde 0");
