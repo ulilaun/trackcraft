@@ -272,12 +272,6 @@ export const ActivityChart = memo(function ActivityChart({ points, running, onHo
           format={(v) => xFmt(xAxis, v, true)}
         />
       </div>
-      {zoneSecs && (
-        <div className="mt-2 grid gap-1">
-          <span className="text-xs text-muted">{t(zoom ? "chart.zones.range" : "chart.zones.all")}</span>
-          <ZoneBar seconds={zoneSecs} testId="chart-zone-bar" />
-        </div>
-      )}
       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <p className="min-w-0 flex-1 text-xs text-muted">{t(xAxis === "distance" ? "detail.chart.hintDistance" : "detail.chart.hint")}</p>
         {zoom && (
@@ -294,6 +288,12 @@ export const ActivityChart = memo(function ActivityChart({ points, running, onHo
           {t("detail.chart.reset")}
         </button>
       </div>
+      {zoneSecs && (
+        <div className="mt-3 grid gap-1">
+          <span className="text-xs text-muted">{t(zoom ? "chart.zones.range" : "chart.zones.all")}</span>
+          <ZoneBar seconds={zoneSecs} testId="chart-zone-bar" />
+        </div>
+      )}
     </div>
   );
 });
