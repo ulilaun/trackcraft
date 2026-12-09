@@ -4,6 +4,7 @@ import type { HrZoneSet } from "../../api/client";
 import { t, type TextKey } from "../../i18n";
 import { distanceUnit, duration, num, toDistance } from "../../utils/format";
 import { available, channelUnit, chartData, nearest, zoomed, type Channel, type TrackPoint, type XAxisKind } from "./trackModel";
+import { RangeRail } from "./RangeRail";
 import { ZoneBar, zoneAreas, ZonesToggle } from "./ZoneBar";
 import { zoneBands, zoneSeconds } from "./zoneModel";
 import { useZonesShown } from "./useZonesShown";
@@ -23,6 +24,10 @@ interface Props {
 }
 
 const SECOND = "#f43f5e";
+/** Schiene bündig unter der Zeichenfläche: Rand 4 px + Achsenbreite 48 px. */
+const RAIL_LEFT = 52;
+const RAIL_RIGHT = 4;
+const RAIL_RIGHT_AXIS = 52;
 const CHANNELS: Channel[] = ["ele", "speed", "hr"];
 
 function channelLabel(c: Channel, running: boolean): string {
@@ -103,6 +108,9 @@ export const ActivityChart = memo(function ActivityChart({ points, running, onHo
   const marked = highlight ? [xAt(highlight[0]), xAt(highlight[1])] : null;
   const xOf = (s: { activeLabel?: string | number | undefined }) => (s.activeLabel == null ? null : Number(s.activeLabel));
 
+  const xMin = all[0]?.x ?? 0;
+  const xMax = all[all.length - 1]?.x ?? 1;
+
   if (all.length < 2) return <p className="text-sm text-muted">{t("detail.chart.empty")}</p>;
 
   type ChartState = Parameters<typeof xOf>[0];
@@ -155,14 +163,6 @@ export const ActivityChart = memo(function ActivityChart({ points, running, onHo
             onChange={setZonesOn}
           />
         )}
-        <button
-          type="button"
-          className="rounded-lg border border-line bg-card-2 px-3 py-1 text-sm hover:border-accent disabled:opacity-40"
-          disabled={!zoom}
-          onClick={() => setZoom(null)}
-        >
-          {t("detail.chart.reset")}
-        </button>
       </div>
       {/* Finger: waagrecht aufziehen zoomt, senkrecht scrollt die Seite (touch-pan-y) */}
       <div className="h-[260px] touch-pan-y select-none" data-testid="activity-chart">
@@ -174,12 +174,8 @@ export const ActivityChart = memo(function ActivityChart({ points, running, onHo
             onMouseMove={dragMove}
             onMouseUp={dragEnd}
             onMouseLeave={leave}
-            onTouchStart={dragStart}
             onTouchMove={dragMove}
-            onTouchEnd={() => {
-              dragEnd();
-              onHover(null);
-            }}
+            onTouchEnd={leave}
           >
             <defs>
               <linearGradient id="tc-curve1" x1="0" y1="0" x2="0" y2="1">
@@ -267,13 +263,37 @@ export const ActivityChart = memo(function ActivityChart({ points, running, onHo
           </ComposedChart>
         </ResponsiveContainer>
       </div>
+      <div style={{ marginLeft: RAIL_LEFT, marginRight: second ? RAIL_RIGHT_AXIS : RAIL_RIGHT }}>
+        <RangeRail
+          min={xMin}
+          max={xMax}
+          value={zoom ?? [xMin, xMax]}
+          onChange={([a, b]) => setZoom(a <= xMin + (xMax - xMin) * 1e-6 && b >= xMax - (xMax - xMin) * 1e-6 ? null : [a, b])}
+          format={(v) => xFmt(xAxis, v, true)}
+        />
+      </div>
       {zoneSecs && (
         <div className="mt-2 grid gap-1">
           <span className="text-xs text-muted">{t(zoom ? "chart.zones.range" : "chart.zones.all")}</span>
           <ZoneBar seconds={zoneSecs} testId="chart-zone-bar" />
         </div>
       )}
-      <p className="mt-1.5 text-xs text-muted">{t(xAxis === "distance" ? "detail.chart.hintDistance" : "detail.chart.hint")}</p>
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <p className="min-w-0 flex-1 text-xs text-muted">{t(xAxis === "distance" ? "detail.chart.hintDistance" : "detail.chart.hint")}</p>
+        {zoom && (
+          <span className="num text-xs text-muted" data-testid="chart-window">
+            {xFmt(xAxis, zoom[0], true)} – {xFmt(xAxis, zoom[1], true)}
+          </span>
+        )}
+        <button
+          type="button"
+          className="rounded-lg border border-line bg-card-2 px-3 py-1 text-sm hover:border-accent disabled:opacity-40"
+          disabled={!zoom}
+          onClick={() => setZoom(null)}
+        >
+          {t("detail.chart.reset")}
+        </button>
+      </div>
     </div>
   );
 });
