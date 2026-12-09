@@ -1,5 +1,6 @@
 import type { TrackSection } from "../../api/client";
-import { chartData, mergeSections, nearest, paceMin, pointRange, trackStartMs, zoomed } from "./trackModel";
+import type { TrackPoint } from "./trackModel";
+import { channelSeries, chartData, mergeSections, nearest, paceMin, pointRange, trackStartMs, zoomed } from "./trackModel";
 
 /** Gerade Fahrt nach Norden: je Sekunde 10 m (36 km/h). */
 function section(n: number, t0: number, index = 0, d0 = 0): TrackSection {
@@ -90,5 +91,25 @@ describe("Segmentversuch auf Karte und Diagramm", () => {
     expect(pointRange(pts, t0, "2026-11-01T09:00:15Z", "2026-11-01T09:00:35Z")).toEqual([2, 3]);
     expect(pointRange(pts, t0, "2026-11-01T09:00:15Z", "2026-11-01T09:00:22Z")).toBeNull();
     expect(pointRange(pts, t0, null, "2026-11-01T09:00:22Z")).toBeNull();
+  });
+});
+
+describe("Messlücken im Diagramm (Sensor-Aussetzer)", () => {
+  const pt = (timeS: number | null, hr: number | null): TrackPoint => ({ timeS, distM: null, lat: null, lon: null, ele: null, hr, kmh: null });
+
+  it("ergänzt kurze Lücken linear über die Zeit", () => {
+    const pts = [pt(0, 100), pt(10, null), pt(30, null), pt(40, 140)];
+    expect(channelSeries(pts, "hr", false)).toEqual([100, 110, 130, 140]);
+  });
+
+  it("lässt lange Lücken, Anfang und Ende offen", () => {
+    const pts = [pt(0, null), pt(10, 100), pt(100, null), pt(200, 140), pt(210, null)];
+    expect(channelSeries(pts, "hr", false)).toEqual([null, 100, null, 140, null]);
+  });
+
+  it("ändert die Punkte selbst nicht", () => {
+    const pts = [pt(0, 100), pt(10, null), pt(20, 120)];
+    expect(chartData(pts, "time", "hr", null, false).map((d) => d.a)).toEqual([100, 110, 120]);
+    expect(pts[1]!.hr).toBeNull();
   });
 });

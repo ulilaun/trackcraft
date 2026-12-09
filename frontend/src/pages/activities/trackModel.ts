@@ -102,13 +102,46 @@ export interface ChartDatum {
   b: number | null;
 }
 
-/** Datenreihe für das Diagramm; Punkte ohne x-Wert entfallen. */
+/** Längste Messlücke (Sensor-Aussetzer), die das Diagramm überbrückt; längere bleiben als Lücke sichtbar. */
+export const GAP_FILL_S = 120;
+
+/**
+ * Werte eines Kanals je Punkt; fehlende Werte zwischen zwei Messwerten, die höchstens `GAP_FILL_S` auseinanderliegen,
+ * werden über die Zeit linear ergänzt. Sonst reißt jeder einzelne Aussetzer (z. B. HF-Gurt) Fläche und Linie auf.
+ * Nur für die Darstellung; Zonenzeiten und Kennzahlen rechnen mit den echten Werten.
+ */
+export function channelSeries(pts: TrackPoint[], c: Channel, running: boolean): (number | null)[] {
+  const v = pts.map((p) => channelValue(p, c, running));
+  let prev = -1;
+  for (let i = 0; i < v.length; i++) {
+    if (v[i] == null) continue;
+    if (prev >= 0 && i - prev > 1) {
+      const t0 = pts[prev]!.timeS;
+      const t1 = pts[i]!.timeS;
+      if (t0 != null && t1 != null && t1 > t0 && t1 - t0 <= GAP_FILL_S) {
+        const a = v[prev]!;
+        const b = v[i]!;
+        for (let k = prev + 1; k < i; k++) {
+          const t = pts[k]!.timeS;
+          const f = t == null ? (k - prev) / (i - prev) : Math.min(1, Math.max(0, (t - t0) / (t1 - t0)));
+          v[k] = a + (b - a) * f;
+        }
+      }
+    }
+    prev = i;
+  }
+  return v;
+}
+
+/** Datenreihe für das Diagramm; Punkte ohne x-Wert entfallen, kurze Messlücken sind überbrückt. */
 export function chartData(pts: TrackPoint[], xAxis: XAxisKind, c1: Channel, c2: Channel | null, running: boolean): ChartDatum[] {
+  const va = channelSeries(pts, c1, running);
+  const vb = c2 ? channelSeries(pts, c2, running) : null;
   const out: ChartDatum[] = [];
   pts.forEach((p, i) => {
     const x = xAxis === "distance" ? (p.distM != null ? toDistance(p.distM) : null) : p.timeS;
     if (x == null) return;
-    out.push({ i, x, a: channelValue(p, c1, running), b: c2 ? channelValue(p, c2, running) : null });
+    out.push({ i, x, a: va[i] ?? null, b: vb ? (vb[i] ?? null) : null });
   });
   return out;
 }
