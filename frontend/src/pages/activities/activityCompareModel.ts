@@ -4,7 +4,7 @@
 import type { ActivityDetail, Effort, SegmentKind } from "../../api/client";
 import { t, type TextKey } from "../../i18n";
 import { dist, distanceUnit, distWithUnit, duration, elev, elevationUnit, num, paceSeconds, paceUnit, shortLength, speed, speedUnit, toDistance, toSpeed } from "../../utils/format";
-import { channelValue, type Channel, type TrackPoint } from "./trackModel";
+import { channelSeries, type Channel, type TrackPoint } from "./trackModel";
 
 export type Tone = "better" | "worse" | "neutral";
 
@@ -205,6 +205,8 @@ export function compareChartData(pa: TrackPoint[], pb: TrackPoint[], c: Channel,
   const end = Math.max(ia.d[ia.d.length - 1] ?? 0, ib.d[ib.d.length - 1] ?? 0);
   if (end <= 0) return [];
   const step = end / SAMPLES;
+  const va = channelSeries(pa, c, running);
+  const vb = channelSeries(pb, c, running);
   const out: CompareDatum[] = [];
   for (let k = 0; k <= SAMPLES; k++) {
     const m = k * step;
@@ -212,8 +214,8 @@ export function compareChartData(pa: TrackPoint[], pb: TrackPoint[], c: Channel,
     const nb = nearestIndex(ib, m);
     out.push({
       x: toDistance(m),
-      a: na == null ? null : channelValue(pa[na]!, c, running),
-      b: nb == null ? null : channelValue(pb[nb]!, c, running),
+      a: na == null ? null : (va[na] ?? null),
+      b: nb == null ? null : (vb[nb] ?? null),
       ia: na,
       ib: nb,
     });
