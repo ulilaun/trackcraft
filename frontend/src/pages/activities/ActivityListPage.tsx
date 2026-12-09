@@ -259,16 +259,6 @@ export function ActivityListPage() {
               aria-label={t("list.search")}
               className="min-w-[240px] max-w-[420px] flex-1 rounded-lg border border-line bg-card-2 px-3 py-1.5 text-sm"
             />
-            <button
-              type="button"
-              onClick={downloadCsv}
-              disabled={csvBusy || !list.data || rows.length === 0}
-              title={t("list.csvTitle")}
-              className="flex items-center gap-1.5 rounded-lg border border-line bg-card-2 px-3 py-1.5 text-sm hover:border-accent disabled:opacity-40 disabled:hover:border-line"
-            >
-              <Download size={14} />
-              {csvBusy ? t("list.csvBusy") : t("list.csv")}
-            </button>
             {filter.route && (
               <span className="flex items-center gap-1.5 rounded-full bg-accent-strong py-1.5 pr-1.5 pl-3 text-sm text-white">
                 <Link to={segmentPath("route", filter.route)} className="max-w-[260px] truncate hover:underline">
@@ -285,6 +275,16 @@ export function ActivityListPage() {
                 </button>
               </span>
             )}
+            <button
+              type="button"
+              onClick={downloadCsv}
+              disabled={csvBusy || !list.data || rows.length === 0}
+              title={t("list.csvTitle")}
+              className="ml-auto flex items-center gap-1 rounded-lg border border-line bg-card-2 px-2.5 py-1 text-xs text-muted hover:border-accent hover:text-text disabled:opacity-40 disabled:hover:border-line"
+            >
+              <Download size={12} />
+              {csvBusy ? t("list.csvBusy") : t("list.csv")}
+            </button>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <button

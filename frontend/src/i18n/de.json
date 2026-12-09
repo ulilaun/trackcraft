@@ -1290,7 +1290,7 @@
   "export.noSecrets": "Der Garmin-Schlüssel und andere Geheimnisse sind nicht enthalten. Der Export ist keine Sicherung und lässt sich noch nicht wieder einlesen.",
   "export.start": "Alles exportieren (ZIP)",
   "export.hint": "Das ZIP entsteht beim Herunterladen; den Fortschritt zeigt der Browser. Bei vielen Aktivitäten kann es einige Minuten dauern.",
-  "list.csv": "CSV",
+  "list.csv": "Export CSV",
   "list.csvTitle": "Gefilterte Liste als CSV herunterladen",
   "list.csvBusy": "CSV wird erstellt …",
   "csv.col.start": "Start",
