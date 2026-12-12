@@ -58,6 +58,31 @@ export function inPeriod(list: BodyMeasurement[], p: PeriodKey, now: number): Bo
   return from == null ? list : list.filter((m) => Date.parse(m.measured_at) >= from);
 }
 
+/**
+ * Messungen für die Kurve: der Zeitraum plus die Woche davor (für den Trend) und mindestens die letzte Messung vor
+ * dem Zeitraum, damit die Linie vom linken Rand kommt statt mitten im Bild zu beginnen (Uli 12.12.2026). Was vor dem
+ * Zeitraum liegt, schneidet das Diagramm ab.
+ */
+export function chartSource(list: BodyMeasurement[], p: PeriodKey, now: number): BodyMeasurement[] {
+  const from = periodStart(p, now);
+  if (from == null) return list;
+  const first = list.findIndex((m) => Date.parse(m.measured_at) >= from);
+  const start = first < 0 ? list.length : first;
+  let lead = start;
+  while (lead > 0 && (lead === start || Date.parse(list[lead - 1]!.measured_at) >= from - TREND_DAYS * DAY_MS)) lead--;
+  return list.slice(lead);
+}
+
+/** Wertebereich einer Kurve nur aus den Punkten im Zeitraum, mit etwas Luft; `undefined` ohne Werte. */
+export function yDomain(rows: ChartRow[], key: "a" | "b", from: number): [number, number] | undefined {
+  const vals = rows.filter((r) => r.t >= from).flatMap((r) => [r[key], r[`${key}Trend`]].filter((v): v is number => v != null));
+  if (!vals.length) return undefined;
+  const lo = Math.min(...vals);
+  const hi = Math.max(...vals);
+  const pad = Math.max((hi - lo) * 0.08, 0.5);
+  return [Math.floor((lo - pad) * 10) / 10, Math.ceil((hi + pad) * 10) / 10];
+}
+
 /** Zwei Kurven höchstens: Klick schaltet; eine dritte ersetzt die zweite, die letzte bleibt (Uli 12.12.2026). */
 export function toggleMetric(selected: MetricKey[], k: MetricKey): MetricKey[] {
   if (selected.includes(k)) return selected.length > 1 ? selected.filter((x) => x !== k) : selected;

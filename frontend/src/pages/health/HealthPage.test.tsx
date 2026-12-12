@@ -9,6 +9,7 @@ import {
   LIST_FIRST,
   bodyOf,
   chartRows,
+  chartSource,
   formOf,
   formProblem,
   fromLocalInput,
@@ -17,6 +18,7 @@ import {
   tiles,
   toggleMetric,
   trend,
+  yDomain,
 } from "./healthModel";
 
 const DAY = 86_400_000;
@@ -70,6 +72,20 @@ describe("Gesundheit – Modell", () => {
       [80, 18],
       [81, undefined],
     ]);
+  });
+
+  it("Kurve beginnt am linken Rand: Woche davor und letzte Messung vor dem Zeitraum, Achse nur aus dem Zeitraum", () => {
+    const list = [m(60, 99_000), m(45, 98_000), m(33, 90_000), m(20, 82_000), m(1, 80_000)];
+    expect(chartSource(list, "30d", NOW).map((x) => x.id)).toEqual(["m33", "m20", "m1"]);
+    // Nichts in der Woche davor: trotzdem die letzte Messung davor
+    expect(chartSource([m(60, 99_000), m(45, 98_000), m(20, 82_000)], "30d", NOW).map((x) => x.id)).toEqual(["m45", "m20"]);
+    expect(chartSource(list, "all", NOW)).toHaveLength(5);
+    // Nichts vorher: nur der Zeitraum
+    expect(chartSource(list.slice(3), "30d", NOW).map((x) => x.id)).toEqual(["m20", "m1"]);
+    const rows = chartRows(chartSource(list, "30d", NOW), ["weight"]);
+    const [lo, hi] = yDomain(rows, "a", NOW - 30 * DAY)!;
+    expect(lo).toBeGreaterThan(79);
+    expect(hi).toBeLessThan(83);
   });
 
   it("Formular: Pflichtfelder, Zeitzone, Gramm", () => {

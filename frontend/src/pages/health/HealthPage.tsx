@@ -21,6 +21,7 @@ import {
   METRICS,
   PERIODS,
   chartRows,
+  chartSource,
   fmt,
   inPeriod,
   metricOf,
@@ -28,6 +29,7 @@ import {
   sourceText,
   tiles,
   toggleMetric,
+  yDomain,
   type ChartRow,
   type MetricKey,
   type PeriodKey,
@@ -104,7 +106,7 @@ export function HealthPage() {
   const [now] = useState(() => Date.now());
   const inRange = useMemo(() => inPeriod(all, period, now), [all, period, now]);
   const tileList = tiles(all, inRange);
-  const rows = useMemo(() => chartRows(inRange, selected), [inRange, selected]);
+  const rows = useMemo(() => chartRows(chartSource(all, period, now), selected), [all, period, now, selected]);
   const byId = useMemo(() => new Map(all.map((m) => [m.id, m])), [all]);
   const newest = [...inRange].reverse();
 
@@ -240,7 +242,7 @@ export function HealthPage() {
                 </label>
               </div>
               <div className="h-72" data-testid="health-chart">
-                {rows.length === 0 ? (
+                {inRange.length === 0 ? (
                   <p className="grid h-full place-items-center text-sm text-muted">{t("body.noneInPeriod")}</p>
                 ) : (
                   <ResponsiveContainer width="100%" height="100%">
@@ -251,6 +253,7 @@ export function HealthPage() {
                         type="number"
                         scale="time"
                         domain={[t0, now]}
+                        allowDataOverflow
                         tickFormatter={tickOf(spanDays, tz)}
                         minTickGap={32}
                         tick={{ fill: "var(--tc-muted)", fontSize: 11 }}
@@ -259,7 +262,8 @@ export function HealthPage() {
                       />
                       <YAxis
                         yAxisId="a"
-                        domain={["dataMin - 0.5", "dataMax + 0.5"]}
+                        domain={yDomain(rows, "a", t0) ?? ["auto", "auto"]}
+                        allowDataOverflow
                         tickFormatter={(v: number) => num(v, 1)}
                         tick={{ fill: b ? a!.color : "var(--tc-muted)", fontSize: 11 }}
                         stroke="var(--tc-line)"
@@ -270,7 +274,8 @@ export function HealthPage() {
                         <YAxis
                           yAxisId="b"
                           orientation="right"
-                          domain={["dataMin - 0.5", "dataMax + 0.5"]}
+                          domain={yDomain(rows, "b", t0) ?? ["auto", "auto"]}
+                          allowDataOverflow
                           tickFormatter={(v: number) => num(v, 1)}
                           tick={{ fill: b.color, fontSize: 11 }}
                           stroke="var(--tc-line)"

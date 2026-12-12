@@ -127,9 +127,11 @@ interface TileRow {
   week: number | null;
   ahead: number | null;
   digits?: number;
+  /** Zweiter Wert in derselben Zeile (Fitness/Ermüdung), farbig getrennt, damit die Tabelle einzeilig bleibt. */
+  second?: Omit<TileRow, "second">;
 }
 
-/** Kopf mit „Gegenwärtig · Monat · Woche · +1 Woche“, je Zeile ein Wert und drei Änderungen. */
+/** Kopf mit „Gegenwärtig · Monat · Woche · +1 Woche“, je Zeile ein Wert (oder zwei, farbig) und drei Änderungen. */
 function Tiles({ rows, testId }: { rows: TileRow[]; testId: string }) {
   return (
     <div className="grid grid-cols-[auto_repeat(4,minmax(0,1fr))] gap-px overflow-hidden rounded-lg border border-line bg-line text-center" data-testid={testId}>
@@ -139,21 +141,47 @@ function Tiles({ rows, testId }: { rows: TileRow[]; testId: string }) {
           {t(`form.compare.${k}` as TextKey)}
         </div>
       ))}
-      {rows.map((r) => (
-        <div key={r.label} className="contents">
-          <div className={`bg-card px-2 py-2 text-left text-xs font-medium ${r.className ?? ""}`}>{t(r.label)}</div>
-          <div className="num bg-card px-1 py-2 text-lg font-semibold">{r.now}</div>
-          <div className="num bg-card px-1 py-2 text-lg font-semibold">
-            <Delta delta={r.month} digits={r.digits} />
+      {rows.map((r) => {
+        const b = r.second;
+        const cell = (k: "month" | "week" | "ahead") =>
+          b ? (
+            <span className="inline-flex flex-wrap items-center justify-center gap-x-2">
+              <span className={r.className}>
+                <Delta delta={r[k]} digits={r.digits} />
+              </span>
+              <span className={b.className}>
+                <Delta delta={b[k]} digits={b.digits} />
+              </span>
+            </span>
+          ) : (
+            <Delta delta={r[k]} digits={r.digits} />
+          );
+        return (
+          <div key={r.label} className="contents">
+            {b ? (
+              <div className="flex flex-col justify-center bg-card px-2 py-2 text-left text-[11px] font-medium leading-[14px]">
+                <span className={r.className}>{t(r.label)}</span>
+                <span className={b.className}>{t(b.label)}</span>
+              </div>
+            ) : (
+              <div className={`bg-card px-2 py-2 text-left text-xs font-medium ${r.className ?? ""}`}>{t(r.label)}</div>
+            )}
+            <div className="num bg-card px-1 py-2 text-lg font-semibold">
+              {b ? (
+                <span className="inline-flex flex-wrap items-center justify-center gap-x-2">
+                  <span className={r.className}>{r.now}</span>
+                  <span className={b.className}>{b.now}</span>
+                </span>
+              ) : (
+                r.now
+              )}
+            </div>
+            <div className="num bg-card px-1 py-2 text-lg font-semibold">{cell("month")}</div>
+            <div className="num bg-card px-1 py-2 text-lg font-semibold">{cell("week")}</div>
+            <div className="num bg-card px-1 py-2 text-lg font-semibold">{cell("ahead")}</div>
           </div>
-          <div className="num bg-card px-1 py-2 text-lg font-semibold">
-            <Delta delta={r.week} digits={r.digits} />
-          </div>
-          <div className="num bg-card px-1 py-2 text-lg font-semibold">
-            <Delta delta={r.ahead} digits={r.digits} />
-          </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -637,8 +665,13 @@ export function FormPage() {
             <Tiles
               testId="tiles-load"
               rows={[
-                { label: "form.fitness", className: "text-fitness", now: num(c.fitness), ...deltas(c.fitness, cmp, "fitness") },
-                { label: "form.fatigue", className: "text-fatigue", now: num(c.fatigue), ...deltas(c.fatigue, cmp, "fatigue") },
+                {
+                  label: "form.fitness",
+                  className: "text-fitness",
+                  now: num(c.fitness),
+                  ...deltas(c.fitness, cmp, "fitness"),
+                  second: { label: "form.fatigue", className: "text-fatigue", now: num(c.fatigue), ...deltas(c.fatigue, cmp, "fatigue") },
+                },
               ]}
             />
           )}
