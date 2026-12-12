@@ -14,6 +14,7 @@ import {
 import { Card } from "../../components/Card";
 import { Problem, problemText } from "../../components/Problem";
 import { useConfig } from "../../hooks/useConfig";
+import { useModules } from "../../hooks/useModules";
 import { t, type TextKey } from "../../i18n";
 import { dateOnly, dateTime, num } from "../../utils/format";
 import { finishedRun, garminState, intervalOptions, pollInterval, UNSETTLED, unsettledCount } from "./garminModel";
@@ -223,6 +224,7 @@ function Unsettled({ s, tz }: { s: GarminStatus; tz: string | undefined }) {
 export function GarminSettings() {
   const queryClient = useQueryClient();
   const tz = useConfig().data?.data.timezone;
+  const modules = useModules();
   // Angestoßener Lauf: Zeitpunkt und der Laufbeginn davor; ein neuer Laufbeginn zeigt, dass er gestartet ist.
   const [requested, setRequested] = useState<{ at: number; before: string | null } | null>(null);
   const status = useQuery({
@@ -310,6 +312,25 @@ export function GarminSettings() {
               />
               <span className="text-xs text-muted">{t("garmin.startDateHint")}</span>
             </label>
+          </div>
+        )}
+
+        {s.configured && modules.health && (
+          <div className="grid gap-1 text-sm" data-testid="garmin-health">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={s.health.enabled} disabled={busy} onChange={(e) => save.mutate({ health_enabled: e.target.checked })} />
+              <span>{t("garmin.health")}</span>
+            </label>
+            <span className="text-xs text-muted">{t("garmin.healthHint")}</span>
+            {s.health.enabled && (
+              <span className={`text-xs ${s.health.last_error ? "text-danger" : "text-muted"}`}>
+                {s.health.last_error
+                  ? s.health.last_error.message
+                  : s.health.last_success_at
+                    ? t("garmin.healthStatus", { when: dateTime(s.health.last_success_at, tz, true), n: num(s.health.measurements) })
+                    : t("garmin.healthNever")}
+              </span>
+            )}
           </div>
         )}
 

@@ -1,4 +1,4 @@
-//! Benutzerprofil: Spitzname, Vorname, Nachname, Geburtstag, Farbe des Benutzersymbols.
+//! Benutzerprofil: Spitzname, Vorname, Nachname, Geburtstag, Farbe des Benutzersymbols, Körpergröße (#9, für den BMI).
 //! V1 kennt genau einen Benutzer (ADR-0001); die Datenbank ist führend, `[user] display_name` der TOML gilt nur beim
 //! ersten Start.
 
@@ -23,6 +23,7 @@ pub struct Profile {
     pub last_name: Option<String>,
     pub birthday: Option<NaiveDate>,
     pub avatar_color: Option<String>,
+    pub height_cm: Option<i64>,
     pub updated_at_ms: i64,
 }
 
@@ -35,6 +36,7 @@ impl Profile {
             "last_name": self.last_name,
             "birthday": self.birthday.map(|d| d.to_string()),
             "avatar_color": self.avatar_color,
+            "height_cm": self.height_cm,
             "updated_at": crate::import_job::timestamp(self.updated_at_ms),
         })
     }
@@ -55,6 +57,8 @@ pub struct Input {
     pub birthday: Option<Option<String>>,
     #[serde(default, deserialize_with = "nullable")]
     pub avatar_color: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    pub height_cm: Option<Option<i64>>,
 }
 
 #[derive(Debug)]
@@ -73,7 +77,7 @@ fn invalid(field: &'static str, code: &'static str, message: &'static str) -> Er
     Error::Validation { field, code, message }
 }
 
-const COLUMNS: &str = "SELECT id, display_name, first_name, last_name, birthday, avatar_color, updated_at_ms FROM users";
+const COLUMNS: &str = "SELECT id, display_name, first_name, last_name, birthday, avatar_color, height_cm, updated_at_ms FROM users";
 
 fn from_row(r: &sqlx::sqlite::SqliteRow) -> anyhow::Result<Profile> {
     let birthday: Option<String> = r.get("birthday");
@@ -84,6 +88,7 @@ fn from_row(r: &sqlx::sqlite::SqliteRow) -> anyhow::Result<Profile> {
         last_name: r.get("last_name"),
         birthday: birthday.map(|b| b.parse()).transpose()?,
         avatar_color: r.get("avatar_color"),
+        height_cm: r.get("height_cm"),
         updated_at_ms: r.get("updated_at_ms"),
     })
 }
@@ -126,6 +131,13 @@ fn check_birthday(v: &Option<String>, today: NaiveDate) -> Result<Option<NaiveDa
     Ok(Some(d))
 }
 
+fn check_height(v: &Option<i64>) -> Result<Option<i64>, Error> {
+    match v {
+        Some(h) if !(100..=250).contains(h) => Err(invalid("height_cm", "out_of_range", "Height between 100 and 250 cm")),
+        _ => Ok(*v),
+    }
+}
+
 fn check_color(v: &Option<String>) -> Result<Option<String>, Error> {
     match v.as_deref() {
         None => Ok(None),
@@ -141,6 +153,7 @@ pub async fn update(db: &Db, input: &Input, today: NaiveDate) -> Result<Profile,
         && input.last_name.is_none()
         && input.birthday.is_none()
         && input.avatar_color.is_none()
+        && input.height_cm.is_none()
     {
         return Err(invalid("body", "empty", "At least one field is required"));
     }
@@ -149,6 +162,7 @@ pub async fn update(db: &Db, input: &Input, today: NaiveDate) -> Result<Profile,
     let last_name = input.last_name.as_ref().map(|v| check_name("last_name", v)).transpose()?;
     let birthday = input.birthday.as_ref().map(|v| check_birthday(v, today)).transpose()?;
     let avatar_color = input.avatar_color.as_ref().map(check_color).transpose()?;
+    let height_cm = input.height_cm.as_ref().map(check_height).transpose()?;
 
     let mut tx = db.writer.begin().await?;
     let row = sqlx::query(sqlx::AssertSqlSafe(format!("{COLUMNS} LIMIT 1"))).fetch_one(&mut *tx).await?;
@@ -160,6 +174,7 @@ pub async fn update(db: &Db, input: &Input, today: NaiveDate) -> Result<Profile,
         last_name: last_name.unwrap_or_else(|| old.last_name.clone()),
         birthday: birthday.unwrap_or(old.birthday),
         avatar_color: avatar_color.unwrap_or_else(|| old.avatar_color.clone()),
+        height_cm: height_cm.unwrap_or(old.height_cm),
         updated_at_ms: now,
         id: old.id.clone(),
     };
@@ -167,13 +182,15 @@ pub async fn update(db: &Db, input: &Input, today: NaiveDate) -> Result<Profile,
         return Ok(old);
     }
     sqlx::query(
-        "UPDATE users SET display_name = ?, first_name = ?, last_name = ?, birthday = ?, avatar_color = ?, updated_at_ms = ? WHERE id = ?",
+        "UPDATE users SET display_name = ?, first_name = ?, last_name = ?, birthday = ?, avatar_color = ?, height_cm = ?, updated_at_ms = ? \
+         WHERE id = ?",
     )
     .bind(&new.nickname)
     .bind(&new.first_name)
     .bind(&new.last_name)
     .bind(new.birthday.map(|d| d.to_string()))
     .bind(&new.avatar_color)
+    .bind(new.height_cm)
     .bind(now)
     .bind(&new.id)
     .execute(&mut *tx)

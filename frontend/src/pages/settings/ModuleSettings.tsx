@@ -5,13 +5,14 @@ import { Problem } from "../../components/Problem";
 import { useModulesQuery, type ModuleKey } from "../../hooks/useModules";
 import { t, type TextKey } from "../../i18n";
 
-/** Reihenfolge wie in der Kopfzeile. Gesundheit folgt mit #9. */
+/** Reihenfolge wie in der Kopfzeile. */
 const MODULES: { key: ModuleKey; title: TextKey; hint: TextKey }[] = [
   { key: "form", title: "nav.form", hint: "modules.formHint" },
   { key: "plan", title: "nav.plan", hint: "modules.planHint" },
+  { key: "health", title: "nav.health", hint: "modules.healthHint" },
 ];
 
-/** Einstellungen → Wählbare Bereiche (#135): Form und Plan (später Gesundheit) einzeln ein-/ausschalten, für alle Geräte. */
+/** Einstellungen → Wählbare Bereiche (#135): Form, Plan und Gesundheit einzeln ein-/ausschalten, für alle Geräte. */
 export function ModuleSettings() {
   const queryClient = useQueryClient();
   const modules = useModulesQuery();

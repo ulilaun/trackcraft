@@ -15,6 +15,7 @@ import { Problem } from "../../components/Problem";
 import { ActivitySportIcon } from "../../components/SportIcon";
 import { useConfig, useSubSportLabel } from "../../hooks/useConfig";
 import { useModules } from "../../hooks/useModules";
+import { HealthCard } from "./HealthCard";
 import { t } from "../../i18n";
 import { addDays, dateTime, dist, distanceUnit, duration, elev, elevationUnit, localDate, num, speed } from "../../utils/format";
 import type { DetailOrigin } from "../activities/ActivityDetailPage";
@@ -182,6 +183,7 @@ export function DashboardPage() {
   const sideCards = (
     <>
       {goal && fd && <GoalCard goal={goal} today={fd.today} formOnDay={goalForm} />}
+      {modules.loaded && modules.health && <HealthCard timeZone={cfg?.timezone} />}
       {stats.error ? (
         <Card>
           <Problem error={stats.error} />

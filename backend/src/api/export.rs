@@ -229,6 +229,7 @@ async fn document(state: &AppState) -> anyhow::Result<(Value, Vec<Entry>, Vec<St
         "place_settings": crate::places::settings(db).await?,
         "elevation_settings": crate::elevation::settings(db).await?,
         "modules": crate::modules::get(db).await?.to_json(),
+        "health_measurements": crate::health::list(db, None, None).await?,
         // ohne Schlüssel (RFC-0019, #10)
         "garmin": {
             "configured": garmin.api_key.is_some() || garmin.key_unreadable,

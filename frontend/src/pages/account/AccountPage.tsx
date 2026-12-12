@@ -128,6 +128,21 @@ function ProfileEditor({ profile }: { profile: Profile }) {
             <input type="date" className={input} value={form.birthday} min="1900-01-01" max={today} disabled={busy} onChange={(e) => set({ birthday: e.target.value })} />
           </label>
           <p className="self-end text-xs text-muted sm:pb-2">{t("account.birthdayHint")}</p>
+          <label className="grid gap-1">
+            <span className="text-xs font-medium text-muted">{t("account.height")}</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              className={input}
+              value={form.height_cm}
+              min={100}
+              max={250}
+              step={1}
+              disabled={busy}
+              onChange={(e) => set({ height_cm: e.target.value })}
+            />
+          </label>
+          <p className="self-end text-xs text-muted sm:pb-2">{t("account.heightHint")}</p>
         </div>
         {problem ? (
           <p className="mt-3 text-sm text-danger" role="alert">

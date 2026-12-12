@@ -131,7 +131,80 @@ async fn run_inner(
     }
     // Erst wenn alles aus der vollständig gelesenen Liste bearbeitet ist, gilt der Gesamtimport als fertig.
     *backfill_done = list_complete;
+
+    // Gesundheit (#9): eigener Schritt; ein Fehler wird dort vermerkt und bricht den Lauf nicht ab.
+    if settings.health_enabled && crate::modules::get(db).await?.health {
+        runner.update(|p| p.phase = "health");
+        health_step(cfg, db, runner, &client, &token, settings.health_backfill_done).await?;
+    }
     Ok(())
+}
+
+/// Tage, die nach dem ersten vollständigen Abruf erneut gelesen werden (spät synchronisierte oder geänderte Messungen).
+const HEALTH_RECENT_DAYS: i64 = 30;
+
+async fn health_step(
+    cfg: &Arc<Validated>,
+    db: &Db,
+    runner: &Runner,
+    client: &Client,
+    token: &str,
+    backfill_done: bool,
+) -> Result<(), RunError> {
+    let today = chrono::Utc::now().with_timezone(&cfg.timezone).date_naive();
+    let from = if backfill_done {
+        today - chrono::Duration::days(HEALTH_RECENT_DAYS)
+    } else {
+        NaiveDate::from_ymd_opt(2000, 1, 1).expect("Datum")
+    };
+    // Ein Tag Zugabe gegen Zeitzonenränder
+    match client.weight_range(token, from, today + chrono::Duration::days(1)).await {
+        Ok(range) => {
+            let samples = health_samples(&range, cfg.timezone);
+            let applied = crate::health::apply_garmin(db, &samples, now_ms()).await?;
+            runner.update(|p| {
+                p.health_new = applied.new;
+                p.health_updated = applied.updated;
+            });
+            store::health_finished(db, now_ms(), None).await?;
+            tracing::info!(read = samples.len(), new = applied.new, updated = applied.updated, "Garmin-Gesundheitswerte übernommen");
+        }
+        Err(e) => {
+            tracing::warn!(code = e.code(), "Garmin-Gesundheitswerte nicht abrufbar: {}", e.message());
+            store::health_finished(db, now_ms(), Some((e.code(), &e.message()))).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Messungen aus der Garmin-Antwort. Ohne Gewicht oder ohne `date` übergangen; vor 2019 fehlt `timestampGMT`, dann
+/// gilt `date` als Ortszeit der Konfigurationszone.
+pub fn health_samples(range: &client::WeightRange, tz: chrono_tz::Tz) -> Vec<crate::health::GarminSample> {
+    let mut out = vec![];
+    for m in range.days.iter().flat_map(|d| &d.metrics) {
+        let (Some(weight), Some(date)) = (m.weight, m.date) else {
+            continue;
+        };
+        let at = m.timestamp_gmt.or_else(|| {
+            let naive = chrono::DateTime::from_timestamp_millis(date)?.naive_utc();
+            tz.from_local_datetime(&naive).earliest().map(|t| t.timestamp_millis())
+        });
+        let Some(at) = at else {
+            continue;
+        };
+        out.push(crate::health::GarminSample {
+            key: format!("{}:{date}", m.sample_pk.unwrap_or(0)),
+            measured_at_ms: at,
+            weight_g: weight.round() as i64,
+            body_fat_pct: m.body_fat.map(|v| (v * 10.0).round() / 10.0),
+            body_water_pct: m.body_water.map(|v| (v * 10.0).round() / 10.0),
+            muscle_mass_g: m.muscle_mass.map(|v| v.round() as i64),
+            bone_mass_g: m.bone_mass.map(|v| v.round() as i64),
+            bmi: m.bmi.map(|v| (v * 10.0).round() / 10.0),
+            source_type: m.source_type.clone().filter(|s| !s.is_empty()),
+        });
+    }
+    out
 }
 
 /// Noch zu bearbeitende Einträge der Liste (neueste zuerst) und ob die Liste bis zum Ende bzw. bis zum

@@ -64,6 +64,7 @@ Die Einträge verwenden dieselben Darstellungen wie die API (OpenAPI), damit es 
 | `place_settings` | wie `GET /places/settings` |
 | `elevation_settings` | wie `GET /elevation/settings` |
 | `modules` | wie `GET /modules` (#135) |
+| `health_measurements` | alle Messungen wie `GET /body-measurements`, älteste zuerst (#9) |
 | `garmin` | Einstellungen des Garmin-Abrufs (`enabled`, `start_date`, `interval_minutes`, `configured`), **ohne Schlüssel** |
 | `backup_settings` | `daily_time`, `keep` |
 | `missing_originals` | Archivpfade, die beim Export fehlten |

@@ -291,6 +291,13 @@ CREATE TABLE data_state (
 - `module_settings` (0029, #135): genau eine Zeile, `health`, `form`, `plan` (je 0/1, Vorgabe 1): welche wählbaren Bereiche die Oberfläche zeigt; gilt für alle Geräte, Ausschalten blendet nur aus.
 - `elevation_settings`: genau eine Zeile, `download_enabled` (Vorgabe an), ob fehlende Kacheln des Höhenmodells geladen werden dürfen.
 
+### Gesundheit (Schemaversion 30, #9)
+
+- `users.height_cm` (100–250, freiwillig): Körpergröße für den BMI selbst eingetragener Messungen.
+- `body_measurements`: eine Zeile je Messung mit `measured_at_ms`, `weight_g` (Pflicht, Gramm), freiwillig `body_fat_pct`, `body_water_pct` (eine Nachkommastelle), `muscle_mass_g`, `bone_mass_g`, `bmi` (nur von Garmin) und `note`; `source` `manual` oder `garmin`, bei Garmin `garmin_key` (eindeutig, `samplePk:date`) und `garmin_source_type` (z. B. `INDEX_SCALE`, `USER_SETTING`), `edited` = in TrackCraft geändert. Ohne Garmin-BMI berechnet die API den BMI aus `height_cm` (`bmi_source` `computed`).
+- `garmin_deleted_measurements`: Schlüssel gelöschter Garmin-Messungen, damit der Abruf sie nicht zurückholt.
+- `garmin_settings.health_enabled` (Vorgabe 1), `health_backfill_done`, `health_last_success_ms`, `health_last_error_*`: Abruf der Gesundheitswerte (RFC-0008 Abschnitt 10).
+
 ### Track zuschneiden (Schemaversion 28)
 
 - `track_edits`: höchstens eine Zeile je Aktivität (`ON DELETE CASCADE`, RFC-0017 „Track zuschneiden“). `cuts` ist eine JSON-Liste `[[section_index, start_index, end_index], …]` entfernter Punkte (einschließlich, Indizes in `track_sections`), sortiert und ohne Überlappung; dazu `removed_point_count`, `section_count` (Abschnitte danach, eine Lücke teilt einen Abschnitt) und die Werte der Aktivität vor dem ersten Schnitt (`original_start_time_*`, `original_total_time_*`, `original_distance_*`, `original_avg_heart_rate_bpm`, `original_heart_rate_origin`) für „Original wiederherstellen“. `track_sections` bleibt unverändert; wer Punkte liest, wendet die Schnitte an (`calculation::sections`), nur der Schnitt-Dialog liest sie ohne. Ein Ersetzen der Aktivität beim Import löscht die Zeile.

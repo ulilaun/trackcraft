@@ -49,6 +49,9 @@ struct Mock {
     acts: Arc<Mutex<Vec<Act>>>,
     downloads: Arc<AtomicUsize>,
     list_calls: Arc<AtomicUsize>,
+    /// Antwort von weight/range (#9) und die abgerufenen Zeiträume
+    weights: Arc<Mutex<Value>>,
+    weight_calls: Arc<Mutex<Vec<String>>>,
 }
 
 fn fit(start_s: i64, hr: u8) -> Vec<u8> {
@@ -132,11 +135,20 @@ async fn download(State(m): State<Mock>, h: HeaderMap, Path(id): Path<i64>) -> R
     }
 }
 
+async fn weights(State(m): State<Mock>, h: HeaderMap, Path((from, to)): Path<(String, String)>) -> Response {
+    if !authorized(&h) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    m.weight_calls.lock().unwrap().push(format!("{from}/{to}"));
+    axum::Json(m.weights.lock().unwrap().clone()).into_response()
+}
+
 async fn mock_server(m: Mock) -> String {
     let app = Router::new()
         .route("/personalapitoken-service/personal-api/personal-api-key/token", axum::routing::post(token))
         .route("/activitylist-service/activities/search/activities", axum::routing::get(list))
         .route("/download-service/files/activity/{id}", axum::routing::get(download))
+        .route("/weight-service/weight/range/{from}/{to}", axum::routing::get(weights))
         .with_state(m);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -393,4 +405,75 @@ async fn start_date_limits_backfill_and_expired_key_is_reported() {
     let (_, v) = call(&f, Method::GET, "/garmin", None).await;
     assert_eq!(v["data"]["last_error"]["code"], "garmin_key_invalid");
     assert_eq!(v["data"]["running"], false);
+}
+
+/// Garmin-Antwort mit drei Messungen: alt ohne timestampGMT und ohne Körperwerte, Index-Waage, in Connect eingetragen.
+fn weight_doc(index_weight: f64, manual_weight: f64) -> Value {
+    json!({ "dailyWeightSummaries": [
+        { "allWeightMetrics": [{ "samplePk": 7, "date": 1_340_000_000_000_i64, "weight": 84_000.0, "timestampGMT": null, "bmi": 25.4, "sourceType": "UNKNOWN" }] },
+        { "allWeightMetrics": [
+            { "samplePk": 1_764_570_000_123_i64, "date": 1_764_573_000_000_i64, "timestampGMT": 1_764_569_400_000_i64, "weight": index_weight,
+              "bodyFat": 18.24, "bodyWater": 59.1, "muscleMass": 61_200.0, "boneMass": 3_400.0, "bmi": 24.5, "sourceType": "INDEX_SCALE",
+              "visceralFat": null },
+            { "samplePk": 1_764_600_000_000_i64, "date": 1_764_603_600_000_i64, "timestampGMT": 1_764_600_000_000_i64, "weight": manual_weight,
+              "bmi": 24.0, "sourceType": "USER_SETTING" }
+        ]}
+    ]})
+}
+
+#[tokio::test]
+async fn health_backfill_then_recent_days_and_trackcraft_wins() {
+    let f = fixture(vec![]).await;
+    *f.mock.weights.lock().unwrap() = weight_doc(81_300.0, 80_000.0);
+    call(&f, Method::PATCH, "/garmin", Some(json!({ "api_key": KEY }))).await;
+
+    let p = run(&f).await;
+    assert_eq!((p.health_new, p.health_updated), (3, 0), "{p:?}");
+    assert!(f.mock.weight_calls.lock().unwrap()[0].starts_with("2000-01-01/"));
+    let (s, v) = call(&f, Method::GET, "/body-measurements", None).await;
+    assert_eq!(s, StatusCode::OK);
+    let list = v["data"].as_array().unwrap();
+    assert_eq!(list.len(), 3);
+    let index = list.iter().find(|m| m["garmin_source_type"] == "INDEX_SCALE").unwrap();
+    assert_eq!(
+        (&index["weight_g"], &index["body_fat_pct"], &index["muscle_mass_g"], &index["bmi"], &index["bmi_source"], &index["source"]),
+        (&json!(81_300), &json!(18.2), &json!(61_200), &json!(24.5), &json!("garmin"), &json!("garmin"))
+    );
+    assert_eq!(index["measured_at"], "2025-12-01T06:10:00.000Z");
+    let (_, g) = call(&f, Method::GET, "/garmin", None).await;
+    assert_eq!((g["data"]["health"]["backfill_done"].as_bool(), g["data"]["health"]["measurements"].as_i64()), (Some(true), Some(3)));
+
+    // In TrackCraft: Index-Messung ändern, eingetragene löschen
+    let id = index["id"].as_str().unwrap().to_string();
+    let (s, v) =
+        call(&f, Method::PATCH, &format!("/body-measurements/{id}"), Some(json!({ "weight_g": 81_000, "note": "korrigiert" }))).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!((v["data"]["edited"].as_bool(), v["data"]["body_fat_pct"].as_f64()), (Some(true), Some(18.2)));
+    let manual = list.iter().find(|m| m["garmin_source_type"] == "USER_SETTING").unwrap()["id"].as_str().unwrap().to_string();
+    let (s, _) = call(&f, Method::DELETE, &format!("/body-measurements/{manual}"), None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+
+    // Garmin ändert beide und die alte; nur die alte wird nachgezogen, die gelöschte kommt nicht wieder
+    *f.mock.weights.lock().unwrap() = weight_doc(82_000.0, 79_000.0);
+    let doc = f.mock.weights.lock().unwrap().clone();
+    let mut doc = doc;
+    doc["dailyWeightSummaries"][0]["allWeightMetrics"][0]["weight"] = json!(84_500.0);
+    *f.mock.weights.lock().unwrap() = doc;
+    let p = run(&f).await;
+    assert_eq!((p.health_new, p.health_updated), (0, 1), "{p:?}");
+    assert!(!f.mock.weight_calls.lock().unwrap()[1].starts_with("2000-01-01/"), "danach nur die letzten Tage");
+    let (_, v) = call(&f, Method::GET, "/body-measurements", None).await;
+    let weights: Vec<i64> = v["data"].as_array().unwrap().iter().map(|m| m["weight_g"].as_i64().unwrap()).collect();
+    assert_eq!(weights, [84_500, 81_000]);
+
+    // Bereich Gesundheit aus: kein Abruf der Werte
+    call(&f, Method::PATCH, "/modules", Some(json!({ "health": false }))).await;
+    run(&f).await;
+    assert_eq!(f.mock.weight_calls.lock().unwrap().len(), 2);
+    // Schalter im Garmin-Abruf aus: ebenso
+    call(&f, Method::PATCH, "/modules", Some(json!({ "health": true }))).await;
+    let (s, v) = call(&f, Method::PATCH, "/garmin", Some(json!({ "health_enabled": false }))).await;
+    assert_eq!((s, v["data"]["health"]["enabled"].as_bool()), (StatusCode::OK, Some(false)));
+    run(&f).await;
+    assert_eq!(f.mock.weight_calls.lock().unwrap().len(), 2);
 }

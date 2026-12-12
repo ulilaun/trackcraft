@@ -15,14 +15,17 @@ const base = (p: Partial<GarminStatus> = {}): GarminStatus => ({
   interval_minutes: 30,
   backfill_done: false,
   running: false,
-  progress: { phase: "", total: 0, processed: 0, imported: 0, linked: 0, locked: 0, rejected: 0, failed: 0 },
+  progress: { phase: "", total: 0, processed: 0, imported: 0, linked: 0, locked: 0, rejected: 0, failed: 0, health_new: 0, health_updated: 0 },
   last_run_started_at: null,
   last_run_finished_at: null,
   last_success_at: null,
   last_error: null,
   counts: { imported: 0, linked: 0, locked: 0, rejected: 0, failed: 0 },
+  health: { enabled: true, backfill_done: false, last_success_at: null, last_error: null, measurements: 0 },
   ...p,
 });
+
+const AUTO = /^Automatisch abrufen alle/;
 
 describe("Garmin-Modell", () => {
   it("Zustand, Intervalle, Zähler", () => {
@@ -115,14 +118,14 @@ describe("Einstellungen → Garmin Connect", () => {
     fireEvent.click(screen.getByRole("button", { name: "Prüfen und speichern" }));
     expect(await screen.findByText("Verbunden · Schlüssel seit 14.11.2026")).toBeInTheDocument();
     expect(writes.map((w) => w.url)).toEqual(["/api/v1/garmin", "/api/v1/garmin"]);
-    expect(screen.getByRole("checkbox")).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: AUTO })).not.toBeChecked();
     expect(screen.queryByLabelText("Persönlicher API-Schlüssel")).not.toBeInTheDocument();
   });
 
   it("schaltet Automatik, Intervall, Anfangsdatum und stößt einen Abruf an", async () => {
     status = base();
     setup();
-    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(await screen.findByRole("checkbox", { name: AUTO }));
     await waitFor(() => expect(writes).toHaveLength(1));
     fireEvent.change(screen.getByLabelText("Abrufintervall"), { target: { value: "60" } });
     await waitFor(() => expect(writes).toHaveLength(2));
@@ -140,7 +143,7 @@ describe("Einstellungen → Garmin Connect", () => {
   it("zeigt den Fortschritt als Anteil der Gesamtzahl", async () => {
     status = base({
       running: true,
-      progress: { phase: "download", total: 2428, processed: 1214, imported: 1100, linked: 114, locked: 0, rejected: 0, failed: 0 },
+      progress: { phase: "download", total: 2428, processed: 1214, imported: 1100, linked: 114, locked: 0, rejected: 0, failed: 0, health_new: 0, health_updated: 0 },
     });
     setup();
     expect(await screen.findByText(/1\.214 von 2\.428 bearbeitet, 1\.100 neu, 114 verknüpft/)).toBeInTheDocument();
@@ -181,5 +184,15 @@ describe("Einstellungen → Garmin Connect", () => {
     fireEvent.click(screen.getByRole("button", { name: "Entfernen" }));
     await waitFor(() => expect(writes).toEqual([{ method: "PATCH", url: "/api/v1/garmin", body: { api_key: null, enabled: false } }]));
     expect(await screen.findByText("Nicht verbunden")).toBeInTheDocument();
+  });
+
+  it("Gesundheitswerte (#9): Schalter und Stand, nur mit Bereich Gesundheit", async () => {
+    status = base({ health: { enabled: true, backfill_done: true, last_success_at: "2026-12-12T05:12:00Z", last_error: null, measurements: 1242 } });
+    setup();
+    const box = await screen.findByRole("checkbox", { name: "Gewicht und Körperzusammensetzung abrufen" });
+    expect(box).toBeChecked();
+    expect(screen.getByText(/1\.242 Messungen von Garmin/)).toBeInTheDocument();
+    fireEvent.click(box);
+    await waitFor(() => expect(writes.map((w) => w.body)).toEqual([{ health_enabled: false }]));
   });
 });

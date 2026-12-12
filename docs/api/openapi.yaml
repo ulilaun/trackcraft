@@ -41,6 +41,8 @@ tags:
     description: Trainingsplanung – geplante Einheiten, Ziel, Verknüpfen mit Aktivitäten (RFC-0009 „Trainingsplanung“)
   - name: Sports
     description: Sportart-Zuordnung und Untertyp-Katalog in der Datenbank (RFC-0008 Abschnitt 4)
+  - name: Health
+    description: Gesundheit – Gewicht und Körperzusammensetzung (#9), selbst eingetragen oder von Garmin
   - name: Garmin
     description: Abruf aus Garmin Connect über die persönliche Garmin-API (RFC-0008 Abschnitt 10)
   - name: Backup
@@ -449,6 +451,56 @@ paths:
       responses:
         '200': {description: 'Geändert', content: {application/json: {schema: {$ref: '#/components/schemas/ModulesResponse'}}}}
         '400': {$ref: '#/components/responses/BadRequest'}
+  /body-measurements:
+    get:
+      tags: [Health]
+      operationId: listBodyMeasurements
+      summary: Messungen von Gewicht und Körperzusammensetzung
+      description: '#9. Älteste zuerst, ohne Grenzen alle. Massen in Gramm, Anteile in Prozent.'
+      parameters:
+        - {name: from, in: query, schema: {type: string, format: date-time}, description: 'Ab diesem Zeitpunkt (einschließlich)'}
+        - {name: to, in: query, schema: {type: string, format: date-time}, description: 'Bis zu diesem Zeitpunkt (einschließlich)'}
+      responses:
+        '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/BodyMeasurementListResponse'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+    post:
+      tags: [Health]
+      operationId: createBodyMeasurement
+      summary: Messung eintragen
+      description: 'Zeitpunkt und Gewicht Pflicht. Herkunft manual; den BMI rechnet TrackCraft mit der Körpergröße aus dem Profil. Sicherungsrelevant.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BodyMeasurementInput'}
+      responses:
+        '201': {description: 'Angelegt', content: {application/json: {schema: {$ref: '#/components/schemas/BodyMeasurementResponse'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /body-measurements/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    patch:
+      tags: [Health]
+      operationId: updateBodyMeasurement
+      summary: Messung ändern
+      description: 'Fehlende Felder bleiben, null leert ein freiwilliges Feld. Eine Garmin-Messung gilt danach als geändert (`edited`) und wird vom Abruf nicht mehr überschrieben. Sicherungsrelevant.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BodyMeasurementInput'}
+      responses:
+        '200': {description: 'Geändert', content: {application/json: {schema: {$ref: '#/components/schemas/BodyMeasurementResponse'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      tags: [Health]
+      operationId: deleteBodyMeasurement
+      summary: Messung löschen
+      description: 'Eine gelöschte Garmin-Messung bleibt gemerkt und kommt beim Abruf nicht wieder. Sicherungsrelevant.'
+      responses:
+        '204': {description: 'Gelöscht'}
+        '404': {$ref: '#/components/responses/NotFound'}
   /activities/{id}/plan:
     parameters:
       - {$ref: '#/components/parameters/Id'}
@@ -1763,6 +1815,50 @@ components:
           required: [osm_enabled]
           properties:
             osm_enabled: {type: boolean}
+    BodyMeasurement:
+      type: object
+      required: [id, measured_at, weight_g, body_fat_pct, body_water_pct, muscle_mass_g, bone_mass_g, bmi, bmi_source, note, source, garmin_source_type, edited]
+      properties:
+        id: {type: string, format: uuid}
+        measured_at: {type: string, format: date-time}
+        weight_g: {type: integer, minimum: 1000, maximum: 500000}
+        body_fat_pct: {type: [number, 'null'], minimum: 0, maximum: 100}
+        body_water_pct: {type: [number, 'null'], minimum: 0, maximum: 100}
+        muscle_mass_g: {type: [integer, 'null'], minimum: 0}
+        bone_mass_g: {type: [integer, 'null'], minimum: 0}
+        bmi: {type: [number, 'null']}
+        bmi_source: {type: [string, 'null'], enum: [garmin, computed, null], description: 'garmin: Wert von Garmin; computed: aus Gewicht und Körpergröße im Profil; null: ohne Körpergröße'}
+        note: {type: [string, 'null'], maxLength: 500}
+        source: {type: string, enum: [manual, garmin]}
+        garmin_source_type: {type: [string, 'null'], description: 'Bei Garmin: INDEX_SCALE, USER_SETTING (in Garmin Connect eingetragen), UNKNOWN'}
+        edited: {type: boolean, description: 'Garmin-Messung in TrackCraft geändert'}
+    BodyMeasurementInput:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        measured_at: {type: string, format: date-time}
+        weight_g: {type: integer, minimum: 1000, maximum: 500000}
+        body_fat_pct: {type: [number, 'null'], minimum: 0, maximum: 100}
+        body_water_pct: {type: [number, 'null'], minimum: 0, maximum: 100}
+        muscle_mass_g: {type: [integer, 'null'], minimum: 0, maximum: 500000}
+        bone_mass_g: {type: [integer, 'null'], minimum: 0, maximum: 500000}
+        note: {type: [string, 'null'], maxLength: 500}
+    BodyMeasurementResponse:
+      type: object
+      required: [data]
+      properties:
+        data: {$ref: '#/components/schemas/BodyMeasurement'}
+    BodyMeasurementListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: '#/components/schemas/BodyMeasurement'}}
+        meta:
+          type: object
+          required: [total]
+          properties:
+            total: {type: integer, minimum: 0}
     ModulesResponse:
       type: object
       required: [data]
@@ -2741,7 +2837,7 @@ components:
       description: Farbe des Benutzersymbols; ein eigenes Bild folgt später
     Profile:
       type: object
-      required: [id, nickname, first_name, last_name, birthday, avatar_color, updated_at]
+      required: [id, nickname, first_name, last_name, birthday, avatar_color, height_cm, updated_at]
       properties:
         id: {type: string, format: uuid}
         nickname: {type: string, minLength: 1, maxLength: 40, description: 'Spitzname, überall angezeigt; im Symbol ganz bis 3 Zeichen, sonst das erste Zeichen'}
@@ -2749,6 +2845,7 @@ components:
         last_name: {type: [string, 'null'], maxLength: 60}
         birthday: {type: [string, 'null'], format: date, description: 'Freiwillig; Zweck: Alter für spätere HF-Zonen und Auswertungen (B13)'}
         avatar_color: {oneOf: [{$ref: '#/components/schemas/AvatarColor'}, {type: 'null'}]}
+        height_cm: {type: [integer, 'null'], minimum: 100, maximum: 250, description: 'Körpergröße (#9); damit rechnet TrackCraft den BMI selbst eingetragener Messungen'}
         updated_at: {$ref: '#/components/schemas/Timestamp'}
     ProfileResponse:
       type: object
@@ -2765,6 +2862,7 @@ components:
         last_name: {type: [string, 'null'], maxLength: 60}
         birthday: {type: [string, 'null'], format: date, description: 'Zwischen 1900-01-01 und heute'}
         avatar_color: {oneOf: [{$ref: '#/components/schemas/AvatarColor'}, {type: 'null'}]}
+        height_cm: {type: [integer, 'null'], minimum: 100, maximum: 250}
     Season:
       type: object
       required: [id, name, start_date, end_date, state, created_at, updated_at]
@@ -2793,9 +2891,9 @@ components:
         failed: Abruf gescheitert, der nächste Lauf versucht es erneut (höchstens 5 Versuche).
     GarminProgress:
       type: object
-      required: [phase, total, processed, imported, linked, locked, rejected, failed]
+      required: [phase, total, processed, imported, linked, locked, rejected, failed, health_new, health_updated]
       properties:
-        phase: {type: string, enum: ['', token, list, download, import, idle], description: 'Leer vor dem ersten Lauf seit dem Start'}
+        phase: {type: string, enum: ['', token, list, download, import, health, idle], description: 'Leer vor dem ersten Lauf seit dem Start'}
         total: {type: integer, minimum: 0, description: 'Zu bearbeitende Aktivitäten des Laufs; 0, solange die Liste gelesen wird'}
         processed: {type: integer, minimum: 0}
         imported: {type: integer, minimum: 0}
@@ -2803,10 +2901,12 @@ components:
         locked: {type: integer, minimum: 0}
         rejected: {type: integer, minimum: 0}
         failed: {type: integer, minimum: 0}
+        health_new: {type: integer, minimum: 0, description: 'Gesundheitswerte (#9): neu übernommene Messungen'}
+        health_updated: {type: integer, minimum: 0, description: 'Von Garmin geänderte, in TrackCraft nicht bearbeitete Messungen'}
     GarminStatus:
       type: object
       required: [configured, key_unreadable, key_set_at, enabled, start_date, interval_minutes, backfill_done, running, progress,
-                 last_run_started_at, last_run_finished_at, last_success_at, last_error, counts]
+                 last_run_started_at, last_run_finished_at, last_success_at, last_error, counts, health]
       properties:
         configured: {type: boolean, description: 'Nutzbarer Schlüssel gesetzt'}
         key_unreadable: {type: boolean, description: 'Gespeicherter Schlüssel lässt sich nicht entschlüsseln (andere oder fehlende Schlüsseldatei, z. B. nach Wiederherstellung auf einem anderen Rechner); Abruf ruht, bis ein neuer eingetragen ist'}
@@ -2837,6 +2937,23 @@ components:
             locked: {type: integer}
             rejected: {type: integer}
             failed: {type: integer}
+        health:
+          type: object
+          description: 'Abruf von Gewicht und Körperzusammensetzung (#9), eigener Schritt im Lauf; nur bei eingeschaltetem Bereich Gesundheit'
+          required: [enabled, backfill_done, last_success_at, last_error, measurements]
+          properties:
+            enabled: {type: boolean}
+            backfill_done: {type: boolean, description: 'Ganze Historie einmal geholt; danach je Lauf die letzten 30 Tage'}
+            last_success_at: {type: [string, 'null'], format: date-time}
+            last_error:
+              oneOf:
+                - type: 'null'
+                - type: object
+                  required: [code, message]
+                  properties:
+                    code: {type: string}
+                    message: {type: string}
+            measurements: {type: integer, minimum: 0, description: 'Messungen mit Herkunft Garmin'}
     GarminStatusResponse:
       type: object
       required: [data]
@@ -2850,6 +2967,7 @@ components:
         enabled: {type: boolean}
         start_date: {type: [string, 'null'], format: date}
         interval_minutes: {type: integer, minimum: 5, maximum: 1440}
+        health_enabled: {type: boolean, description: 'Gewicht und Körperzusammensetzung mit abrufen (#9)'}
     GarminActivity:
       type: object
       required: [garmin_id, start_time, type_key, status, activity_id, activity_title, reason_code, reason, attempts, updated_at]
