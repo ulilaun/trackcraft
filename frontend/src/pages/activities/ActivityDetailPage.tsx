@@ -18,6 +18,7 @@ import { useFlash } from "../../components/Flash";
 import { Problem } from "../../components/Problem";
 import { ActivitySportIcon } from "../../components/SportIcon";
 import { useConfig } from "../../hooks/useConfig";
+import { useModules } from "../../hooks/useModules";
 import { t, type TextKey } from "../../i18n";
 import { dateOnly, dateTime, dist, distanceUnit, duration, elev, elevationUnit, localDate, num, shortLength, speed } from "../../utils/format";
 import { ActivityChart } from "./ActivityChart";
@@ -86,6 +87,7 @@ export function ActivityDetailPage() {
   const origin = (location.state ?? {}) as DetailOrigin;
   const config = useConfig();
   const cfg = config.data?.data;
+  const modules = useModules();
   const [hover, setHover] = useState<number | null>(null);
   const [zoomRange, setZoomRange] = useState<[number, number] | null>(null);
   const [zonesOn] = useZonesShown();
@@ -299,7 +301,7 @@ export function ActivityDetailPage() {
         </Card>
       )}
 
-      <PlannedUnitCard activityId={a.id} />
+      {modules.plan && <PlannedUnitCard activityId={a.id} />}
 
       <LoadCard load={a.training_load} />
 

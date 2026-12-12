@@ -9,6 +9,7 @@ pub mod garmin;
 pub mod guard;
 pub mod import;
 pub mod load;
+pub mod modules;
 pub mod places;
 pub mod plan;
 pub mod profile;
@@ -92,6 +93,7 @@ pub fn router(state: AppState) -> Router {
         .route("/activities/{id}/elevation-correction/preview", post(elevation::preview))
         .route("/activities/{id}/track-edit", put(track_edit::apply).delete(track_edit::remove))
         .route("/elevation/settings", get(elevation::get_settings).patch(elevation::update_settings))
+        .route("/modules", get(modules::get).patch(modules::update))
         .route("/activities/{id}/plan", get(plan::for_activity))
         .route("/plan", get(plan::list))
         .route("/plan/units", post(plan::create))

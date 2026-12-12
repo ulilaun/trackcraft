@@ -1,22 +1,24 @@
 import type { ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
-import { Activity, ArrowLeft, CalendarRange, ChevronRight, MapPin, Palette, RefreshCw, Server, type LucideIcon } from "lucide-react";
+import { Activity, ArrowLeft, CalendarRange, ChevronRight, LayoutGrid, MapPin, Palette, RefreshCw, Server, type LucideIcon } from "lucide-react";
+import { useModules } from "../../hooks/useModules";
 import { t, type TextKey } from "../../i18n";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { ElevationSettings } from "./ElevationSettings";
 import { GarminSettings } from "./GarminSettings";
+import { ModuleSettings } from "./ModuleSettings";
 import { PlaceSettings } from "./PlaceSettings";
 import { PlanTemplateSettings } from "./PlanTemplateSettings";
 import { SportsSettings } from "./SportsSettings";
 import { SystemPage } from "../SystemPage";
 
-type Section = { slug: string; title: TextKey; hint: TextKey; icon: LucideIcon; render: () => ReactNode };
+type Section = { slug: string; title: TextKey; hint: TextKey; icon: LucideIcon; render: () => ReactNode; module?: "plan" };
 
 /** Abschnitte in der Reihenfolge der Liste; der erste ist die Vorgabe auf großen Bildschirmen. */
 const SECTIONS: Section[] = [
   { slug: "synchronisierung", title: "settings.sync", hint: "settings.syncHint", icon: RefreshCw, render: () => <GarminSettings /> },
   { slug: "sportarten", title: "settings.sports", hint: "settings.sportsHint", icon: Activity, render: () => <SportsSettings /> },
-  { slug: "plan-vorlagen", title: "settings.planTemplates", hint: "settings.planTemplatesHint", icon: CalendarRange, render: () => <PlanTemplateSettings /> },
+  { slug: "plan-vorlagen", title: "settings.planTemplates", hint: "settings.planTemplatesHint", icon: CalendarRange, render: () => <PlanTemplateSettings />, module: "plan" },
   { slug: "orte", title: "settings.places", hint: "settings.placesHint", icon: MapPin, render: () => (
       <div className="grid gap-4">
         <PlaceSettings />
@@ -24,6 +26,7 @@ const SECTIONS: Section[] = [
       </div>
     ),
   },
+  { slug: "bereiche", title: "settings.modules", hint: "settings.modulesHint", icon: LayoutGrid, render: () => <ModuleSettings /> },
   { slug: "darstellung", title: "settings.appearance", hint: "settings.appearanceHint", icon: Palette, render: () => <AppearanceSettings /> },
   { slug: "system", title: "settings.system", hint: "settings.systemHint", icon: Server, render: () => <SystemPage /> },
 ];
@@ -36,9 +39,12 @@ const SECTIONS: Section[] = [
  */
 export function SettingsPage() {
   const { section } = useParams();
-  const current = section ? SECTIONS.find((s) => s.slug === section) : undefined;
+  const modules = useModules();
+  // Abschnitte ausgeschalteter Bereiche (#135) entfallen
+  const sections = SECTIONS.filter((s) => !s.module || modules[s.module]);
+  const current = section ? sections.find((s) => s.slug === section) : undefined;
   if (section && !current) return <Navigate to="/einstellungen" replace />;
-  const shown = current ?? SECTIONS[0]!;
+  const shown = current ?? sections[0]!;
 
   return (
     <div className="grid grid-cols-1 min-w-0 gap-4">
@@ -49,7 +55,7 @@ export function SettingsPage() {
           className={`${current ? "hidden lg:block" : ""} rounded-card border border-line bg-card p-2 shadow-sm lg:sticky lg:top-20`}
         >
           <ul className="grid gap-1">
-            {SECTIONS.map((s) => {
+            {sections.map((s) => {
               const active = s === shown;
               const Icon = s.icon;
               return (

@@ -1343,5 +1343,10 @@
   "compare.chart.hint": "Both measured from their start. Move the mouse over the chart: the map shows A and B at that point.",
   "compare.diff.faster": "{value} faster",
   "compare.diff.slower": "{value} slower",
-  "compare.diff.equal": "same"
+  "compare.diff.equal": "same",
+  "settings.modules": "Optional sections",
+  "settings.modulesHint": "Turn Form and Plan on or off",
+  "modules.intro": "Which additional sections TrackCraft shows. Applies to all devices. A section that is off disappears from the header, the dashboard and the activity page; its data is kept.",
+  "modules.formHint": "Fitness, fatigue and form from training load. Off: the Form page and dashboard card disappear; load and zones on activities stay.",
+  "modules.planHint": "Training plan with sessions and goals. Off: no planned session on activities, no sessions or goals on the dashboard, no plan templates."
 }

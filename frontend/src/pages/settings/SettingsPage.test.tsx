@@ -55,6 +55,7 @@ let subs: SubSport[];
 let writes: { method: string; url: string; body: unknown }[];
 let failNext: unknown;
 let osmEnabled: boolean;
+let modules: { health: boolean; form: boolean; plan: boolean };
 
 beforeEach(() => {
   mappings = [
@@ -66,6 +67,7 @@ beforeEach(() => {
   writes = [];
   failNext = null;
   osmEnabled = true;
+  modules = { health: true, form: true, plan: true };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -77,6 +79,10 @@ beforeEach(() => {
           failNext = null;
           return json(409, f);
         }
+        if (url.endsWith("/modules")) {
+          modules = { ...modules, ...(JSON.parse(String(init?.body)) as Partial<typeof modules>) };
+          return json(200, { data: modules });
+        }
         if (url.endsWith("/places/settings")) {
           osmEnabled = (JSON.parse(String(init?.body)) as { osm_enabled: boolean }).osm_enabled;
           return json(200, { data: { osm_enabled: osmEnabled } });
@@ -86,6 +92,7 @@ beforeEach(() => {
       if (url.endsWith("/sport-mappings")) return json(200, { data: mappings, meta: { total: mappings.length } });
       if (url.endsWith("/sub-sports")) return json(200, { data: subs, meta: { total: subs.length } });
       if (url.endsWith("/places/settings")) return json(200, { data: { osm_enabled: osmEnabled } });
+      if (url.endsWith("/modules")) return json(200, { data: modules });
       return json(404, { error: { code: "not_found", message: "nope" } });
     }),
   );
@@ -115,6 +122,7 @@ describe("Einstellungen als Master-Detail", () => {
       "/einstellungen/sportarten",
       "/einstellungen/plan-vorlagen",
       "/einstellungen/orte",
+      "/einstellungen/bereiche",
       "/einstellungen/darstellung",
       "/einstellungen/system",
     ]);
@@ -287,5 +295,18 @@ describe("Einstellungen → Sportarten", () => {
     setup();
     fireEvent.click(await screen.findByRole("button", { name: "Mountainbike: ursprüngliche Bezeichnung wiederherstellen" }));
     await waitFor(() => expect(writes).toEqual([{ method: "PATCH", url: "/api/v1/sub-sports/cycling/mtb", body: { name: null } }]));
+  });
+
+  it("Wählbare Bereiche (#135): Plan ausschalten blendet die Plan-Vorlagen aus", async () => {
+    setup("/einstellungen/bereiche");
+    expect(screen.getByRole("heading", { level: 2, name: "Wählbare Bereiche" })).toBeInTheDocument();
+    const plan = await screen.findByRole("switch", { name: /^Plan/ });
+    expect(plan).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("link", { name: /Plan-Vorlagen/ })).toBeInTheDocument();
+    fireEvent.click(plan);
+    await waitFor(() => expect(writes).toEqual([{ method: "PATCH", url: "/api/v1/modules", body: { plan: false } }]));
+    await waitFor(() => expect(screen.getByRole("switch", { name: /^Plan/ })).toHaveAttribute("aria-checked", "false"));
+    expect(screen.queryByRole("link", { name: /Plan-Vorlagen/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: /^Form/ })).toHaveAttribute("aria-checked", "true");
   });
 });

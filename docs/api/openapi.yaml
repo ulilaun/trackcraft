@@ -422,6 +422,33 @@ paths:
       responses:
         '200': {description: 'Geändert', content: {application/json: {schema: {$ref: '#/components/schemas/ElevationSettingsResponse'}}}}
         '400': {$ref: '#/components/responses/BadRequest'}
+  /modules:
+    get:
+      tags: [Profile]
+      operationId: getModules
+      summary: Wählbare Bereiche
+      description: '#135. Welche Bereiche die Oberfläche zeigt (Gesundheit, Form, Plan); gilt für alle Geräte. Aktivitäten, Segmente, Strecken und Statistik sind immer an.'
+      responses:
+        '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/ModulesResponse'}}}}
+    patch:
+      tags: [Profile]
+      operationId: updateModules
+      summary: Bereiche ein- oder ausschalten
+      description: 'Fehlende Felder bleiben unverändert. Ausschalten blendet nur aus, Daten bleiben erhalten. Sicherungsrelevant.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                health: {type: boolean}
+                form: {type: boolean}
+                plan: {type: boolean}
+      responses:
+        '200': {description: 'Geändert', content: {application/json: {schema: {$ref: '#/components/schemas/ModulesResponse'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
   /activities/{id}/plan:
     parameters:
       - {$ref: '#/components/parameters/Id'}
@@ -1736,6 +1763,17 @@ components:
           required: [osm_enabled]
           properties:
             osm_enabled: {type: boolean}
+    ModulesResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [health, form, plan]
+          properties:
+            health: {type: boolean}
+            form: {type: boolean}
+            plan: {type: boolean}
     ElevationSettingsResponse:
       type: object
       required: [data]
