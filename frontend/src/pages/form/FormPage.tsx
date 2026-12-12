@@ -21,6 +21,7 @@ import { Card } from "../../components/Card";
 import { PeriodButton, SeasonPill, YearPill, periodSelect } from "../../components/PeriodButton";
 import { Problem } from "../../components/Problem";
 import { useConfig } from "../../hooks/useConfig";
+import { useModules } from "../../hooks/useModules";
 import { t, type TextKey } from "../../i18n";
 import { dayDate, dayMonth, localDate, monthShort, num } from "../../utils/format";
 import { periodDays, rangeFrom, readPeriod, writePeriod, yearChoices, type ListPeriod } from "../activities/listModel";
@@ -468,7 +469,10 @@ function Legend({ items }: { items: [TextKey, string, boolean?][] }) {
 export function FormPage() {
   const [params, setParams] = useSearchParams();
   const period = readPeriod(params);
-  const forecast = readForecast(params);
+  const modules = useModules();
+  // Ohne Plan (#135) keine Vorschau „Plan“
+  const read = readForecast(params);
+  const forecast = read === "plan" && !modules.plan ? "rest" : read;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [parts, setPartsState] = useState(readParts);
   const setParts = (on: boolean) => {
@@ -533,7 +537,7 @@ export function FormPage() {
   // Ohne Vorschau gibt es keinen Wert „in einer Woche“
   const cmp = c && { ...c.compare, week_ahead: forecast ? c.compare.week_ahead : null };
   // „Plan“ nur, wenn es offene Einheiten gibt (oder schon gewählt ist)
-  const hasPlan = d?.plan?.last_date != null || forecast === "plan";
+  const hasPlan = modules.plan && (d?.plan?.last_date != null || forecast === "plan");
   const goals = forecast === "plan" ? (d?.plan?.goals ?? []) : [];
 
   return (

@@ -37,6 +37,7 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
     (26, include_str!("../migrations/0026_import_overrides.sql")),
     (27, include_str!("../migrations/0027_elevation_correction.sql")),
     (28, include_str!("../migrations/0028_track_edit.sql")),
+    (29, include_str!("../migrations/0029_modules.sql")),
 ];
 
 /// Schemaversion dieses Programms.

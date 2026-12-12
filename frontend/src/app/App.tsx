@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { DemoBanner } from "../components/DemoBanner";
 import { FlashProvider } from "../components/Flash";
 import { Header } from "../components/Header";
+import { ModuleRoute } from "../components/ModuleRoute";
 import { useApplyLocale, useLocale } from "../hooks/useLocale";
 import { useApplyTheme } from "../hooks/useTheme";
 import { BackupPage } from "../pages/backup/BackupPage";
@@ -46,8 +47,8 @@ export function App() {
                 <Route path="/strecken" element={<SegmentListPage key="route" kind="route" />} />
                 <Route path="/strecken/:id" element={<SegmentDetailPage />} />
                 <Route path="/statistik" element={<StatisticsPage />} />
-                <Route path="/form" element={<FormPage />} />
-                <Route path="/plan" element={<PlanPage />} />
+                <Route path="/form" element={<ModuleRoute module="form"><FormPage /></ModuleRoute>} />
+                <Route path="/plan" element={<ModuleRoute module="plan"><PlanPage /></ModuleRoute>} />
                 <Route path="/import" element={<ImportPage />} />
                 <Route path="/daten" element={<BackupPage />} />
                 {/* Alte Adressen (bis 26.11.2026): Seite Sicherung und Einstellungen → Export */}

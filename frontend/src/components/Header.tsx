@@ -2,17 +2,18 @@ import { useState } from "react";
 import { NavLink } from "react-router-dom";
 import { Menu, Settings, Upload } from "lucide-react";
 import { brand } from "../brand";
+import { useModules, type ModuleKey } from "../hooks/useModules";
 import { useProfile } from "../pages/account/useProfile";
 import { UserAvatar } from "./UserAvatar";
 import { t, type TextKey } from "../i18n";
 
-const main: { to: string; key: TextKey }[] = [
+const main: { to: string; key: TextKey; module?: ModuleKey }[] = [
   { to: "/aktivitaeten", key: "nav.activities" },
   { to: "/segmente", key: "nav.segments" },
   { to: "/strecken", key: "nav.routes" },
   { to: "/statistik", key: "nav.statistics" },
-  { to: "/form", key: "nav.form" },
-  { to: "/plan", key: "nav.plan" },
+  { to: "/form", key: "nav.form", module: "form" },
+  { to: "/plan", key: "nav.plan", module: "plan" },
 ];
 const side: { to: string; key: TextKey }[] = [
   { to: "/daten", key: "nav.data" },
@@ -31,6 +32,7 @@ function linkClass({ isActive }: { isActive: boolean }) {
 export function Header() {
   const [open, setOpen] = useState(false);
   const profile = useProfile().data?.data;
+  const modules = useModules();
 
   return (
     <header className="sticky top-0 z-[1500] border-b border-line bg-card">
@@ -52,7 +54,7 @@ export function Header() {
           className={`${open ? "flex" : "hidden"} absolute left-0 right-0 top-full flex-col gap-1 border-b border-line bg-card p-3 lg:static lg:flex lg:flex-1 lg:flex-row lg:items-center lg:border-0 lg:bg-transparent lg:p-0`}
           onClick={() => setOpen(false)}
         >
-          {main.map((l) => (
+          {main.filter((l) => !l.module || modules[l.module]).map((l) => (
             <NavLink key={l.to} to={l.to} className={linkClass}>
               {t(l.key)}
             </NavLink>

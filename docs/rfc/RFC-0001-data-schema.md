@@ -288,6 +288,7 @@ CREATE TABLE data_state (
 
 - `track_sections.corrected_data`: korrigierte Punkte des Abschnitts im Format RFC-0022 mit gleicher Punktzahl; nur die Höhe weicht von `data` ab. `data` bleibt unverändert. Wer Punkte für Anzeige, Hysterese, Export oder eine neue Strecke liest, nimmt `coalesce(corrected_data, data)`; das Matching braucht nur Positionen und liest `data`.
 - `elevation_corrections`: höchstens eine Zeile je Aktivität (`ON DELETE CASCADE`) mit `method` (`dem` ersetzt, `offset` verschiebt), `model` (`copernicus_glo30`), `smoothing_m`, `offset_m` und Zeitpunkt. Ein Ersetzen der Aktivität beim Import löscht sie mit den alten Abschnitten.
+- `module_settings` (0029, #135): genau eine Zeile, `health`, `form`, `plan` (je 0/1, Vorgabe 1): welche wählbaren Bereiche die Oberfläche zeigt; gilt für alle Geräte, Ausschalten blendet nur aus.
 - `elevation_settings`: genau eine Zeile, `download_enabled` (Vorgabe an), ob fehlende Kacheln des Höhenmodells geladen werden dürfen.
 
 ### Track zuschneiden (Schemaversion 28)

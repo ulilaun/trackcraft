@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { DashboardPage } from "./DashboardPage";
@@ -89,6 +89,7 @@ const goal = (id: string, date: string, name: string, extra: Record<string, unkn
   ...extra,
 });
 const calls: string[] = [];
+let modules = { health: true, form: true, plan: true };
 
 const unit = (id: string, date: string, title: string, duration_min: number, extra: Record<string, unknown> = {}) => ({
   id,
@@ -110,6 +111,7 @@ const unit = (id: string, date: string, title: string, duration_min: number, ext
 
 beforeEach(() => {
   calls.length = 0;
+  modules = { health: true, form: true, plan: true };
   units = [];
   goals = [];
   feed = [
@@ -121,6 +123,7 @@ beforeEach(() => {
     vi.fn(async (url: string) => {
       calls.push(url);
       if (url.endsWith("/config")) return json(200, config);
+      if (url.endsWith("/modules")) return json(200, { data: modules });
       if (url.endsWith("/stats/dashboard")) {
         return json(200, {
           data: {
@@ -245,6 +248,25 @@ describe("Dashboard", () => {
     setup();
     await screen.findByTestId("dashboard-form");
     expect(screen.queryByTestId("dashboard-goal")).not.toBeInTheDocument();
+  });
+
+  it("Form aus (#135): keine Form-Karte, Ziel weiter da, ohne Form am Tag", async () => {
+    modules = { health: true, form: false, plan: true };
+    goals = [goal("g1", "2026-11-15", "Nikolaus-RTF")];
+    setup();
+    const card = await screen.findByTestId("dashboard-goal");
+    expect(within(card).queryByText("+8")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("dashboard-form")).not.toBeInTheDocument();
+  });
+
+  it("Plan aus (#135): kein Ziel, keine Plan-Abfrage, Vorschau als Ruhe", async () => {
+    modules = { health: true, form: true, plan: false };
+    goals = [goal("g1", "2026-11-15", "Nikolaus-RTF")];
+    setup();
+    await screen.findByTestId("dashboard-form");
+    expect(screen.queryByTestId("dashboard-goal")).not.toBeInTheDocument();
+    expect(calls.some((c) => c.includes("/plan?"))).toBe(false);
+    await waitFor(() => expect(calls.some((c) => c.includes("/form?") && c.includes("forecast=rest"))).toBe(true));
   });
 
   it("ohne Aktivitäten ein Hinweis", async () => {

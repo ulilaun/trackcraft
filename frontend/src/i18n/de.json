@@ -1343,5 +1343,10 @@
   "compare.chart.hint": "Beide ab ihrem Start gemessen. Mit der Maus über das Diagramm fahren: die Karte zeigt A und B an dieser Stelle.",
   "compare.diff.faster": "{value} schneller",
   "compare.diff.slower": "{value} langsamer",
-  "compare.diff.equal": "gleich"
+  "compare.diff.equal": "gleich",
+  "settings.modules": "Wählbare Bereiche",
+  "settings.modulesHint": "Form und Plan ein- oder ausschalten",
+  "modules.intro": "Welche zusätzlichen Bereiche TrackCraft zeigt. Gilt für alle Geräte. Ausgeschaltet verschwindet ein Bereich aus der Kopfzeile, dem Dashboard und der Aktivitätsseite; seine Daten bleiben erhalten.",
+  "modules.formHint": "Fitness, Ermüdung und Form aus der Belastung. Aus: Seite Form und Dashboard-Karte verschwinden; Belastung und Zonen an der Aktivität bleiben.",
+  "modules.planHint": "Trainingsplan mit Einheiten und Zielen. Aus: keine geplante Einheit an Aktivitäten, keine Einheiten und Ziele im Dashboard, keine Plan-Vorlagen."
 }

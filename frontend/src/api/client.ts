@@ -431,6 +431,11 @@ export interface ElevationPreviewResponse {
   data: ElevationPreview;
 }
 
+/** GET/PATCH /modules: wählbare Bereiche (#135). */
+export interface ModulesResponse {
+  data: { health: boolean; form: boolean; plan: boolean };
+}
+
 export interface ElevationSettingsResponse {
   data: { download_enabled: boolean };
 }

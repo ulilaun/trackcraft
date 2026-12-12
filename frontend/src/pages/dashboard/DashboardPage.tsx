@@ -14,6 +14,7 @@ import { Card } from "../../components/Card";
 import { Problem } from "../../components/Problem";
 import { ActivitySportIcon } from "../../components/SportIcon";
 import { useConfig, useSubSportLabel } from "../../hooks/useConfig";
+import { useModules } from "../../hooks/useModules";
 import { t } from "../../i18n";
 import { addDays, dateTime, dist, distanceUnit, duration, elev, elevationUnit, localDate, num, speed } from "../../utils/format";
 import type { DetailOrigin } from "../activities/ActivityDetailPage";
@@ -112,6 +113,7 @@ function FeedItem({ a, timeZone, map, plan }: { a: Activity; timeZone?: string; 
  */
 export function DashboardPage() {
   const config = useConfig();
+  const modules = useModules();
   const cfg = config.data?.data;
   const feed = useQuery({
     queryKey: ["activities", "feed"],
@@ -129,79 +131,93 @@ export function DashboardPage() {
   const plan = useQuery({
     queryKey: ["plan", planFrom, week?.to],
     queryFn: () => apiGet<PlanResponse>(`/plan?from=${planFrom}&to=${week?.to}`),
-    enabled: !!week && !!feed.data,
+    enabled: !!week && !!feed.data && modules.loaded && modules.plan,
   });
-  const units = plan.data?.data.units ?? [];
+  const units = (modules.plan && plan.data?.data.units) || [];
   const planOf = new Map(units.flatMap((u) => (u.activity_id ? [[u.activity_id, u.title] as const] : [])));
   const today = plan.data?.data.today ?? localDate(new Date(), cfg?.timezone);
   // Form: sechs Wochen zurück, Vorschau nach Plan (reicht bis zur letzten geplanten Einheit, sonst zwei Wochen)
   const formFrom = addDays(localDate(new Date(), cfg?.timezone), -FORM_BACK_DAYS);
   const form = useQuery({
-    queryKey: ["form", "dashboard", formFrom],
-    queryFn: () => apiGet<FormResponse>(`/form?from=${formFrom}&forecast=plan&forecast_days=${FORM_AHEAD_DAYS}`),
-    enabled: !!config.data,
+    // Ohne Plan (#135) Vorschau als Ruhe
+    queryKey: ["form", "dashboard", formFrom, modules.plan],
+    queryFn: () => apiGet<FormResponse>(`/form?from=${formFrom}&forecast=${modules.plan ? "plan" : "rest"}&forecast_days=${FORM_AHEAD_DAYS}`),
+    enabled: !!config.data && modules.loaded && (modules.form || modules.plan),
   });
   const fd = form.data?.data;
-  const goal = fd ? nextGoal(fd.plan.goals, fd.today) : undefined;
-  const goalForm = goal ? (fd?.forecast.days.find((d) => d.date === goal.date)?.form ?? (goal.date === fd?.today ? fd.current.form : undefined)) : undefined;
+  const goal = fd && modules.plan ? nextGoal(fd.plan.goals, fd.today) : undefined;
+  const goalForm = goal && modules.form ? (fd?.forecast.days.find((d) => d.date === goal.date)?.form ?? (goal.date === fd?.today ? fd.current.form : undefined)) : undefined;
 
+  const weekCard = week && <WeekCard block={week} units={units.filter((u) => u.date >= week.from && u.date <= week.to)} today={today} />;
+  const formCard = form.error ? (
+    <Card>
+      <Problem error={form.error} />
+    </Card>
+  ) : fd ? (
+    <FormCard data={fd} />
+  ) : null;
+  const feedCard = (
+    <Card title={t("dashboard.feed")}>
+      {feed.error ? (
+        <Problem error={feed.error} />
+      ) : !feed.data ? (
+        <p className="text-muted">{t("state.loading")}</p>
+      ) : list.length === 0 ? (
+        <p className="text-muted">{t("dashboard.empty")}</p>
+      ) : (
+        <>
+          <ul className="grid gap-3">
+            {list.map((a) => (
+              <FeedItem key={a.id} a={a} timeZone={cfg?.timezone} map={cfg?.map} plan={planOf.get(a.id)} />
+            ))}
+          </ul>
+          <Link to="/aktivitaeten" className="mt-3 flex items-center gap-1.5 text-sm font-medium text-accent hover:underline">
+            {t("dashboard.all", { n: num(total) })}
+            <ArrowRight size={14} />
+          </Link>
+        </>
+      )}
+    </Card>
+  );
+  const sideCards = (
+    <>
+      {goal && fd && <GoalCard goal={goal} today={fd.today} formOnDay={goalForm} />}
+      {stats.error ? (
+        <Card>
+          <Problem error={stats.error} />
+        </Card>
+      ) : !stats.data ? (
+        <Card>
+          <p className="text-muted">{t("state.loading")}</p>
+        </Card>
+      ) : (
+        <>
+          <MonthCard block={stats.data.data.month} />
+          <YearCard block={stats.data.data.year} />
+        </>
+      )}
+    </>
+  );
+
+  // Ohne Form (#135) entfällt die Zeile „Woche und Form“: Woche über dem Feed, rechts beginnen die Karten oben
+  if (!modules.form) {
+    return (
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="grid content-start gap-4 lg:col-span-7">
+          {weekCard}
+          {feedCard}
+        </div>
+        <div className="grid content-start gap-4 lg:col-span-5">{sideCards}</div>
+      </div>
+    );
+  }
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
       {/* Woche und Form in einer Zeile, damit beide gleich hoch sind */}
-      <div className="grid lg:col-span-7">
-        {week && <WeekCard block={week} units={units.filter((u) => u.date >= week.from && u.date <= week.to)} today={today} />}
-      </div>
-      <div className="grid lg:col-span-5">
-        {form.error ? (
-          <Card>
-            <Problem error={form.error} />
-          </Card>
-        ) : fd ? (
-          <FormCard data={fd} />
-        ) : null}
-      </div>
-
-      <div className="grid content-start gap-4 lg:col-span-7">
-        <Card title={t("dashboard.feed")}>
-          {feed.error ? (
-            <Problem error={feed.error} />
-          ) : !feed.data ? (
-            <p className="text-muted">{t("state.loading")}</p>
-          ) : list.length === 0 ? (
-            <p className="text-muted">{t("dashboard.empty")}</p>
-          ) : (
-            <>
-              <ul className="grid gap-3">
-                {list.map((a) => (
-                  <FeedItem key={a.id} a={a} timeZone={cfg?.timezone} map={cfg?.map} plan={planOf.get(a.id)} />
-                ))}
-              </ul>
-              <Link to="/aktivitaeten" className="mt-3 flex items-center gap-1.5 text-sm font-medium text-accent hover:underline">
-                {t("dashboard.all", { n: num(total) })}
-                <ArrowRight size={14} />
-              </Link>
-            </>
-          )}
-        </Card>
-      </div>
-
-      <div className="grid content-start gap-4 lg:col-span-5">
-        {goal && fd && <GoalCard goal={goal} today={fd.today} formOnDay={goalForm} />}
-        {stats.error ? (
-          <Card>
-            <Problem error={stats.error} />
-          </Card>
-        ) : !stats.data ? (
-          <Card>
-            <p className="text-muted">{t("state.loading")}</p>
-          </Card>
-        ) : (
-          <>
-            <MonthCard block={stats.data.data.month} />
-            <YearCard block={stats.data.data.year} />
-          </>
-        )}
-      </div>
+      <div className="grid lg:col-span-7">{weekCard}</div>
+      <div className="grid lg:col-span-5">{formCard}</div>
+      <div className="grid content-start gap-4 lg:col-span-7">{feedCard}</div>
+      <div className="grid content-start gap-4 lg:col-span-5">{sideCards}</div>
     </div>
   );
 }
