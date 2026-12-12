@@ -7,6 +7,7 @@ pub mod error;
 pub mod export;
 pub mod garmin;
 pub mod guard;
+pub mod health;
 pub mod import;
 pub mod load;
 pub mod modules;
@@ -94,6 +95,8 @@ pub fn router(state: AppState) -> Router {
         .route("/activities/{id}/track-edit", put(track_edit::apply).delete(track_edit::remove))
         .route("/elevation/settings", get(elevation::get_settings).patch(elevation::update_settings))
         .route("/modules", get(modules::get).patch(modules::update))
+        .route("/body-measurements", get(health::list).post(health::create))
+        .route("/body-measurements/{id}", patch(health::update).delete(health::delete))
         .route("/activities/{id}/plan", get(plan::for_activity))
         .route("/plan", get(plan::list))
         .route("/plan/units", post(plan::create))

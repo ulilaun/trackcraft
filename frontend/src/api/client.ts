@@ -431,6 +431,34 @@ export interface ElevationPreviewResponse {
   data: ElevationPreview;
 }
 
+/** Messung von Gewicht und Körperzusammensetzung (#9); Massen in Gramm. */
+export interface BodyMeasurement {
+  id: string;
+  measured_at: string;
+  weight_g: number;
+  body_fat_pct: number | null;
+  body_water_pct: number | null;
+  muscle_mass_g: number | null;
+  bone_mass_g: number | null;
+  bmi: number | null;
+  /** garmin: Wert von Garmin; computed: aus Körpergröße im Profil */
+  bmi_source: "garmin" | "computed" | null;
+  note: string | null;
+  source: "manual" | "garmin";
+  /** INDEX_SCALE, USER_SETTING, UNKNOWN */
+  garmin_source_type: string | null;
+  edited: boolean;
+}
+
+export interface BodyMeasurementListResponse {
+  data: BodyMeasurement[];
+  meta: { total: number };
+}
+
+export interface BodyMeasurementResponse {
+  data: BodyMeasurement;
+}
+
 /** GET/PATCH /modules: wählbare Bereiche (#135). */
 export interface ModulesResponse {
   data: { health: boolean; form: boolean; plan: boolean };
@@ -676,6 +704,8 @@ export interface Profile {
   /** YYYY-MM-DD */
   birthday: string | null;
   avatar_color: AvatarColor | null;
+  /** Körpergröße für den BMI eigener Messungen (#9) */
+  height_cm: number | null;
   updated_at: string;
 }
 
@@ -689,6 +719,7 @@ export interface ProfileInput {
   last_name?: string | null;
   birthday?: string | null;
   avatar_color?: AvatarColor | null;
+  height_cm?: number | null;
 }
 
 // Saisons (OpenAPI Season, RFC-0009 „Saisons“)
@@ -793,7 +824,7 @@ export interface StatisticsPeriodsResponse {
 export type GarminActivityStatus = "imported" | "linked" | "locked" | "rejected" | "failed";
 
 export interface GarminProgress {
-  phase: "" | "token" | "list" | "download" | "import" | "idle";
+  phase: "" | "token" | "list" | "download" | "import" | "health" | "idle";
   /** Zu bearbeitende Aktivitäten des Laufs; 0, solange die Liste gelesen wird */
   total: number;
   processed: number;
@@ -802,6 +833,8 @@ export interface GarminProgress {
   locked: number;
   rejected: number;
   failed: number;
+  health_new: number;
+  health_updated: number;
 }
 
 export interface GarminStatus {
@@ -821,6 +854,14 @@ export interface GarminStatus {
   last_success_at: string | null;
   last_error: { code: string; message: string } | null;
   counts: Record<GarminActivityStatus, number>;
+  /** Gewicht und Körperzusammensetzung (#9), eigener Schritt im Lauf */
+  health: {
+    enabled: boolean;
+    backfill_done: boolean;
+    last_success_at: string | null;
+    last_error: { code: string; message: string } | null;
+    measurements: number;
+  };
 }
 
 export interface GarminStatusResponse {
@@ -832,6 +873,7 @@ export interface GarminSettingsUpdate {
   enabled?: boolean;
   start_date?: string | null;
   interval_minutes?: number;
+  health_enabled?: boolean;
 }
 
 export interface GarminActivity {

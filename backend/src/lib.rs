@@ -17,6 +17,7 @@ pub mod elevation;
 pub mod export;
 pub mod garmin;
 pub mod geo;
+pub mod health;
 pub mod import;
 pub mod import_job;
 pub mod install;

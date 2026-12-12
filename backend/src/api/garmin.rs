@@ -47,6 +47,13 @@ async fn status(state: &AppState) -> Result<Value, ApiError> {
         "last_success_at": s.last_success_ms.map(timestamp),
         "last_error": error,
         "counts": store::counts(&state.db).await?,
+        "health": {
+            "enabled": s.health_enabled,
+            "backfill_done": s.health_backfill_done,
+            "last_success_at": s.health_last_success_ms.map(timestamp),
+            "last_error": s.health_last_error_code.as_ref().map(|c| json!({ "code": c, "message": s.health_last_error_message.clone().unwrap_or_default() })),
+            "measurements": sqlx::query_scalar::<_, i64>("SELECT count(*) FROM body_measurements WHERE source = 'garmin'").fetch_one(&state.db.reader).await.map_err(anyhow::Error::from)?,
+        },
     }))
 }
 
@@ -77,6 +84,9 @@ fn parse_change(body: &Map<String, Value>) -> Result<Change, ApiError> {
                 })
             }
             "enabled" => c.enabled = Some(v.as_bool().ok_or_else(|| bad("enabled", "invalid_type", "Boolean expected"))?),
+            "health_enabled" => {
+                c.health_enabled = Some(v.as_bool().ok_or_else(|| bad("health_enabled", "invalid_type", "Boolean expected"))?)
+            }
             "start_date" => {
                 c.start_date = Some(match v {
                     Value::Null => None,

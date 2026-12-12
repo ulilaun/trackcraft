@@ -79,9 +79,49 @@ impl ListEntry {
     }
 }
 
+/// Antwort von `weight/range` (#9, an Ulis Konto geprüft 03.12.2026): je Tag alle Messungen.
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct WeightRange {
+    #[serde(rename = "dailyWeightSummaries", default)]
+    pub days: Vec<WeightDay>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct WeightDay {
+    #[serde(rename = "allWeightMetrics", default)]
+    pub metrics: Vec<WeightMetric>,
+}
+
+/// Eine Messung. Massen in Gramm, Anteile in Prozent. `timestamp_gmt` fehlt vor 2019; `date` (Millisekunden) ist
+/// immer da und gilt dann als Ortszeit. `sample_pk` ist bei alten Einträgen nur 1–999, daher Schlüssel mit `date`.
+#[derive(Debug, Clone, Deserialize, Default, PartialEq)]
+pub struct WeightMetric {
+    #[serde(rename = "samplePk", default)]
+    pub sample_pk: Option<i64>,
+    #[serde(default)]
+    pub date: Option<i64>,
+    #[serde(rename = "timestampGMT", default)]
+    pub timestamp_gmt: Option<i64>,
+    #[serde(default)]
+    pub weight: Option<f64>,
+    #[serde(rename = "bodyFat", default)]
+    pub body_fat: Option<f64>,
+    #[serde(rename = "bodyWater", default)]
+    pub body_water: Option<f64>,
+    #[serde(rename = "muscleMass", default)]
+    pub muscle_mass: Option<f64>,
+    #[serde(rename = "boneMass", default)]
+    pub bone_mass: Option<f64>,
+    #[serde(default)]
+    pub bmi: Option<f64>,
+    #[serde(rename = "sourceType", default)]
+    pub source_type: Option<String>,
+}
+
 const TOKEN_PATH: &str = "/personalapitoken-service/personal-api/personal-api-key/token";
 const LIST_PATH: &str = "/activitylist-service/activities/search/activities";
 const DOWNLOAD_PATH: &str = "/download-service/files/activity";
+const WEIGHT_PATH: &str = "/weight-service/weight/range";
 
 pub struct Client {
     http: reqwest::Client,
@@ -156,6 +196,21 @@ impl Client {
         check(resp.status())?;
         let bytes = resp.bytes().await.map_err(network)?;
         serde_json::from_slice(&bytes).map_err(|e| ClientError::Format(format!("Aktivitätenliste: {e}")))
+    }
+
+    /// Gewicht und Körperzusammensetzung von `from` bis `to` (Kalendertage, je einschließlich); die ganze Historie
+    /// kommt in einem Abruf (gut 1 MB für 14 Jahre).
+    pub async fn weight_range(&self, token: &str, from: chrono::NaiveDate, to: chrono::NaiveDate) -> Result<WeightRange, ClientError> {
+        let resp = self
+            .http
+            .get(format!("{}{WEIGHT_PATH}/{from}/{to}?includeAll=true", self.base))
+            .bearer_auth(token)
+            .send()
+            .await
+            .map_err(network)?;
+        check(resp.status())?;
+        let bytes = resp.bytes().await.map_err(network)?;
+        serde_json::from_slice(&bytes).map_err(|e| ClientError::Format(format!("Gewicht: {e}")))
     }
 
     /// Aktivitätsdatei (ZIP mit einer FIT); höchstens `max_bytes`.
@@ -246,6 +301,26 @@ mod tests {
         let mut fit = vec![14u8, 0x10, 0, 0, 0, 0, 0, 0];
         fit.extend_from_slice(b".FIT");
         assert_eq!(extract_fit(&fit, 1000).unwrap(), fit);
+    }
+
+    #[test]
+    fn weight_range_reads_garmin_fields() {
+        let w: WeightRange = serde_json::from_str(
+            r#"{"dailyWeightSummaries":[{"summaryDate":"2026-12-01","numOfWeightEntries":1,"allWeightMetrics":[
+              {"samplePk":1764570000123,"date":1764573000000,"calendarDate":"2026-12-01","weight":81300.0,"bmi":24.5,
+               "bodyFat":18.2,"bodyWater":59.1,"boneMass":3400,"muscleMass":61200,"visceralFat":null,
+               "sourceType":"INDEX_SCALE","timestampGMT":1764569400000,"weightDelta":-200.0}]},
+              {"allWeightMetrics":[{"samplePk":7,"date":1340000000000,"weight":84000.0,"timestampGMT":null,"bodyFat":null}]}],
+             "totalAverage":{}}"#,
+        )
+        .unwrap();
+        let m = &w.days[0].metrics[0];
+        assert_eq!(
+            (m.sample_pk, m.weight, m.muscle_mass, m.source_type.as_deref()),
+            (Some(1764570000123), Some(81300.0), Some(61200.0), Some("INDEX_SCALE"))
+        );
+        let old = &w.days[1].metrics[0];
+        assert_eq!((old.timestamp_gmt, old.body_fat, old.date), (None, None, Some(1340000000000)));
     }
 
     #[test]

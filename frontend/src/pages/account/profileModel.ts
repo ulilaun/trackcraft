@@ -39,6 +39,8 @@ export interface ProfileForm {
   last_name: string;
   birthday: string;
   avatar_color: AvatarColor | null;
+  /** Körpergröße in cm als Text (#9) */
+  height_cm: string;
 }
 
 export function formOf(p: Profile): ProfileForm {
@@ -48,6 +50,7 @@ export function formOf(p: Profile): ProfileForm {
     last_name: p.last_name ?? "",
     birthday: p.birthday ?? "",
     avatar_color: p.avatar_color,
+    height_cm: p.height_cm == null ? "" : String(p.height_cm),
   };
 }
 
@@ -60,13 +63,17 @@ export function inputOf(form: ProfileForm, p: Profile): ProfileInput | null {
   if (opt(form.last_name) !== p.last_name) out.last_name = opt(form.last_name);
   if (opt(form.birthday) !== p.birthday) out.birthday = opt(form.birthday);
   if (form.avatar_color !== p.avatar_color) out.avatar_color = form.avatar_color;
+  const height = form.height_cm.trim() === "" ? null : Number(form.height_cm);
+  if (height !== p.height_cm) out.height_cm = height;
   return Object.keys(out).length ? out : null;
 }
 
-export type FormProblem = "nicknameRequired" | "birthdayFuture" | null;
+export type FormProblem = "nicknameRequired" | "birthdayFuture" | "heightRange" | null;
 
 export function formProblem(form: ProfileForm, today: string): FormProblem {
   if (form.nickname.trim() === "") return "nicknameRequired";
   if (form.birthday && form.birthday > today) return "birthdayFuture";
+  const h = form.height_cm.trim();
+  if (h !== "" && (!/^\d+$/.test(h) || Number(h) < 100 || Number(h) > 250)) return "heightRange";
   return null;
 }

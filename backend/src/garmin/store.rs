@@ -30,6 +30,12 @@ pub struct Settings {
     pub last_success_ms: Option<i64>,
     pub last_error_code: Option<String>,
     pub last_error_message: Option<String>,
+    /// Gesundheitswerte mit abrufen (#9); gilt nur, solange der Bereich Gesundheit an ist.
+    pub health_enabled: bool,
+    pub health_backfill_done: bool,
+    pub health_last_success_ms: Option<i64>,
+    pub health_last_error_code: Option<String>,
+    pub health_last_error_message: Option<String>,
 }
 
 /// Ohne Schlüssel im Klartext (ADR-0013).
@@ -55,7 +61,8 @@ impl std::fmt::Debug for Settings {
 pub async fn load(db: &Db, secrets: &Secrets) -> anyhow::Result<Settings> {
     let r = sqlx::query(
         "SELECT api_key, key_set_at_ms, enabled, start_date, interval_minutes, backfill_done, last_run_started_ms, \
-         last_run_finished_ms, last_success_ms, last_error_code, last_error_message FROM garmin_settings WHERE id = 1",
+         last_run_finished_ms, last_success_ms, last_error_code, last_error_message, health_enabled, health_backfill_done, \
+         health_last_success_ms, health_last_error_code, health_last_error_message FROM garmin_settings WHERE id = 1",
     )
     .fetch_one(&db.reader)
     .await?;
@@ -78,6 +85,11 @@ pub async fn load(db: &Db, secrets: &Secrets) -> anyhow::Result<Settings> {
         last_success_ms: r.get("last_success_ms"),
         last_error_code: r.get("last_error_code"),
         last_error_message: r.get("last_error_message"),
+        health_enabled: r.get::<i64, _>("health_enabled") == 1,
+        health_backfill_done: r.get::<i64, _>("health_backfill_done") == 1,
+        health_last_success_ms: r.get("health_last_success_ms"),
+        health_last_error_code: r.get("health_last_error_code"),
+        health_last_error_message: r.get("health_last_error_message"),
     })
 }
 
@@ -88,6 +100,7 @@ pub struct Change {
     pub enabled: Option<bool>,
     pub start_date: Option<Option<String>>,
     pub interval_minutes: Option<i64>,
+    pub health_enabled: Option<bool>,
 }
 
 /// Ohne Schlüssel im Klartext (ADR-0013).
@@ -98,6 +111,7 @@ impl std::fmt::Debug for Change {
             .field("enabled", &self.enabled)
             .field("start_date", &self.start_date)
             .field("interval_minutes", &self.interval_minutes)
+            .field("health_enabled", &self.health_enabled)
             .finish()
     }
 }
@@ -135,6 +149,9 @@ pub async fn update(db: &Db, secrets: &Secrets, change: &Change, now: i64) -> an
         if earlier {
             sqlx::query("UPDATE garmin_settings SET backfill_done = 0 WHERE id = 1").execute(&mut *tx).await?;
         }
+    }
+    if let Some(h) = change.health_enabled {
+        sqlx::query("UPDATE garmin_settings SET health_enabled = ? WHERE id = 1").bind(h as i64).execute(&mut *tx).await?;
     }
     if let Some(m) = change.interval_minutes {
         sqlx::query("UPDATE garmin_settings SET interval_minutes = ? WHERE id = 1").bind(m).execute(&mut *tx).await?;
@@ -195,6 +212,25 @@ pub async fn run_finished(db: &Db, now: i64, error: Option<(&str, &str)>, backfi
         .bind(code)
         .bind(message)
         .bind(backfill_done as i64),
+    }
+    .execute(&db.writer)
+    .await?;
+    Ok(())
+}
+
+/// Ende des Gesundheitsschritts (#9); `error` = (Code, Meldung) oder Erfolg. Nach dem ersten Erfolg genügen die letzten Tage.
+pub async fn health_finished(db: &Db, now: i64, error: Option<(&str, &str)>) -> anyhow::Result<()> {
+    match error {
+        None => sqlx::query(
+            "UPDATE garmin_settings SET health_last_success_ms = ?, health_backfill_done = 1, health_last_error_code = NULL, \
+             health_last_error_message = NULL WHERE id = 1",
+        )
+        .bind(now),
+        Some((code, message)) => {
+            sqlx::query("UPDATE garmin_settings SET health_last_error_code = ?, health_last_error_message = ? WHERE id = 1")
+                .bind(code)
+                .bind(message)
+        }
     }
     .execute(&db.writer)
     .await?;

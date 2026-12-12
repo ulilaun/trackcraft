@@ -14,6 +14,7 @@ const main: { to: string; key: TextKey; module?: ModuleKey }[] = [
   { to: "/statistik", key: "nav.statistics" },
   { to: "/form", key: "nav.form", module: "form" },
   { to: "/plan", key: "nav.plan", module: "plan" },
+  { to: "/gesundheit", key: "nav.health", module: "health" },
 ];
 const side: { to: string; key: TextKey }[] = [
   { to: "/daten", key: "nav.data" },

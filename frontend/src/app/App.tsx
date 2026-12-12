@@ -18,6 +18,7 @@ import { SegmentListPage } from "../pages/segments/SegmentListPage";
 import { SettingsPage } from "../pages/settings/SettingsPage";
 import { AccountPage } from "../pages/account/AccountPage";
 import { FormPage } from "../pages/form/FormPage";
+import { HealthPage } from "../pages/health/HealthPage";
 import { PlanPage } from "../pages/plan/PlanPage";
 import { StatisticsPage } from "../pages/statistics/StatisticsPage";
 
@@ -49,6 +50,7 @@ export function App() {
                 <Route path="/statistik" element={<StatisticsPage />} />
                 <Route path="/form" element={<ModuleRoute module="form"><FormPage /></ModuleRoute>} />
                 <Route path="/plan" element={<ModuleRoute module="plan"><PlanPage /></ModuleRoute>} />
+                <Route path="/gesundheit" element={<ModuleRoute module="health"><HealthPage /></ModuleRoute>} />
                 <Route path="/import" element={<ImportPage />} />
                 <Route path="/daten" element={<BackupPage />} />
                 {/* Alte Adressen (bis 26.11.2026): Seite Sicherung und Einstellungen → Export */}

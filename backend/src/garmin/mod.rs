@@ -33,6 +33,9 @@ pub struct Progress {
     pub locked: u64,
     pub rejected: u64,
     pub failed: u64,
+    /// Gesundheitswerte (#9): neu übernommen bzw. von Garmin geändert
+    pub health_new: u64,
+    pub health_updated: u64,
 }
 
 /// Gemeinsamer Zustand von Planer und API.
