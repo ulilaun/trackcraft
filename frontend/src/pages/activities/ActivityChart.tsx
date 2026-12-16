@@ -28,10 +28,11 @@ const SECOND = "#f43f5e";
 const RAIL_LEFT = 52;
 const RAIL_RIGHT = 4;
 const RAIL_RIGHT_AXIS = 52;
-const CHANNELS: Channel[] = ["ele", "speed", "hr"];
+const CHANNELS: Channel[] = ["ele", "speed", "hr", "power", "cadence"];
 
 function channelLabel(c: Channel, running: boolean): string {
   if (c === "speed") return t(running ? "detail.chart.pace" : "detail.chart.speed");
+  if (c === "cadence") return t(running ? "detail.chart.steps" : "detail.chart.cadence");
   return t(`detail.chart.${c}` as TextKey);
 }
 

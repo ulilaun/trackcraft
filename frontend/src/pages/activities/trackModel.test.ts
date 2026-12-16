@@ -1,6 +1,6 @@
 import type { TrackSection } from "../../api/client";
 import type { TrackPoint } from "./trackModel";
-import { channelSeries, chartData, mergeSections, nearest, paceMin, pointRange, trackStartMs, zoomed } from "./trackModel";
+import { available, channelSeries, channelUnit, channelValue, chartData, mergeSections, nearest, paceMin, pointRange, smoothByTime, trackStartMs, zoomed } from "./trackModel";
 
 /** Gerade Fahrt nach Norden: je Sekunde 10 m (36 km/h). */
 function section(n: number, t0: number, index = 0, d0 = 0): TrackSection {
@@ -19,6 +19,33 @@ function section(n: number, t0: number, index = 0, d0 = 0): TrackSection {
     dist_m: r.map((i) => d0 + i * 10),
   };
 }
+
+describe("Leistung und Trittfrequenz", () => {
+  it("liest die Spalten nur, wenn es sie gibt; Laufen zeigt Schritte je Minute", () => {
+    const plain = mergeSections([section(3, 0)]);
+    expect(available(plain, "power")).toBe(false);
+    expect(available(plain, "cadence")).toBe(false);
+    const s = { ...section(3, 0), power_w: [200, null, 0], cadence: [88, 89, null] };
+    const pts = mergeSections([s]);
+    expect(available(pts, "power")).toBe(true);
+    expect(pts.map((p) => p.power)).toEqual([200, null, 0]);
+    expect(channelValue(pts[0]!, "cadence", false)).toBe(88);
+    expect(channelValue(pts[0]!, "cadence", true)).toBe(176);
+    expect(channelUnit("cadence", true)).toBe("Schritte/min");
+    expect(channelUnit("power", false)).toBe("W");
+  });
+
+  it("glättet Leistung im Diagramm über ±5 s, andere Kurven nicht", () => {
+    const s = { ...section(21, 0), power_w: Array.from({ length: 21 }, (_, i) => (i === 10 ? 1100 : 100)) };
+    const pts = mergeSections([s]);
+    const smooth = smoothByTime(pts, pts.map((p) => p.power));
+    expect(smooth[10]).toBeCloseTo(100 + 1000 / 11, 5);
+    expect(smooth[0]).toBe(100);
+    const d = chartData(pts, "time", "power", "hr", false);
+    expect(d[10]!.a).toBeCloseTo(smooth[10]!, 5);
+    expect(d[10]!.b).toBe(130);
+  });
+});
 
 describe("Trackdaten für Karte und Diagramm", () => {
   it("Zeit ab Start und Geschwindigkeit im Fenster", () => {
@@ -95,7 +122,7 @@ describe("Segmentversuch auf Karte und Diagramm", () => {
 });
 
 describe("Messlücken im Diagramm (Sensor-Aussetzer)", () => {
-  const pt = (timeS: number | null, hr: number | null): TrackPoint => ({ timeS, distM: null, lat: null, lon: null, ele: null, hr, kmh: null });
+  const pt = (timeS: number | null, hr: number | null): TrackPoint => ({ timeS, distM: null, lat: null, lon: null, ele: null, hr, power: null, cadence: null, kmh: null });
 
   it("ergänzt kurze Lücken linear über die Zeit", () => {
     const pts = [pt(0, 100), pt(10, null), pt(30, null), pt(40, 140)];

@@ -133,8 +133,18 @@ export interface SystemInfo {
   counts: { activities: number; segments: number; efforts: number };
   storage: { data_free_bytes: number; backup_target_free_bytes: number | null };
   calculation: Calculation;
+  /** Einmaliges Nachlesen von Leistung und Trittfrequenz aus den Originalen (Schemaversion 31). */
+  sensor_backfill: SensorBackfill | null;
   jobs: { queued: number; running: number; failed: number };
   warnings: SystemWarning[];
+}
+export interface SensorBackfill {
+  status: "running" | "done";
+  total: number;
+  processed: number;
+  updated: number;
+  missing: number;
+  finished_at: string | null;
 }
 export interface SystemResponse {
   data: SystemInfo;
@@ -325,6 +335,20 @@ export interface Activity {
 export interface ActivityDetail extends Activity {
   /** Nur bei `GET /activities/{id}`; die Antwort auf PATCH enthält sie nicht. */
   training_load?: ActivityLoad | null;
+  /** Leistung und Trittfrequenz; `null`, wenn die Aktivität keine hat. */
+  sensors?: ActivitySensors | null;
+}
+
+/** Kennwerte aus Leistung und Trittfrequenz (Leistungsdaten Stufe 1). Trittfrequenz wie in der Datei (Laufen: Doppelschritte). */
+export interface ActivitySensors {
+  has_power: boolean;
+  has_cadence: boolean;
+  avg_cadence: number | null;
+  max_cadence: number | null;
+  avg_power_w: number | null;
+  max_power_w: number | null;
+  normalized_power_w: number | null;
+  work_kj: number | null;
 }
 
 /** Vorschlag für den Vergleich (#107, #118): ähnliche Aktivität; Anteil von A neben B und umgekehrt. */
@@ -495,6 +519,10 @@ export interface TrackSection {
   ele_m: (number | null)[];
   hr: (number | null)[];
   dist_m: (number | null)[];
+  /** Nur, wenn der Abschnitt Leistung hat. */
+  power_w?: (number | null)[];
+  /** Nur, wenn der Abschnitt Trittfrequenz hat; wie in der Datei (Laufen: Doppelschritte). */
+  cadence?: (number | null)[];
 }
 
 export interface TrackResponse {

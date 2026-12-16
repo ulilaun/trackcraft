@@ -164,6 +164,50 @@ describe("Aktivitätsdetail", () => {
     expect(calls).toContain("/api/v1/activities/a1/track?max_points=2000");
   });
 
+  it("Kacheln für Herzfrequenz, Leistung und Trittfrequenz nur mit Daten (Uli 16.12.2026)", async () => {
+    all = [
+      {
+        ...activity({ id: "pw", title: "Mit Leistung", avg_heart_rate_bpm: null }),
+        sensors: {
+          has_power: true,
+          has_cadence: true,
+          avg_cadence: 88,
+          max_cadence: 121,
+          avg_power_w: 182,
+          max_power_w: 712,
+          normalized_power_w: 214,
+          work_kj: 1310.4,
+        },
+      } as ReturnType<typeof activity>,
+      {
+        ...activity({ id: "lauf", title: "Lauf mit Kadenz", sport_class: "running", avg_speed_kmh: 12 }),
+        sensors: {
+          has_power: false,
+          has_cadence: true,
+          avg_cadence: 84,
+          max_cadence: 91,
+          avg_power_w: null,
+          max_power_w: null,
+          normalized_power_w: null,
+          work_kj: null,
+        },
+      } as ReturnType<typeof activity>,
+    ];
+    const { unmount } = setup("pw", { from: "list" });
+    await screen.findByRole("heading", { name: "Mit Leistung" });
+    expect(screen.queryByText("Ø Herzfrequenz")).toBeNull();
+    expect(screen.getByText("NP 214 W · max 712 W · 1.310 kJ").parentElement).toHaveTextContent(/^Ø Leistung182W/);
+    expect(screen.getByText("max 121").parentElement).toHaveTextContent(/^Ø Trittfrequenz881\/min/);
+    unmount();
+
+    // Laufen: Schritte je Minute (FIT speichert Doppelschritte), keine Leistungskachel
+    setup("lauf", { from: "list" });
+    await screen.findByRole("heading", { name: "Lauf mit Kadenz" });
+    expect(screen.getByText("Ø Herzfrequenz")).toBeInTheDocument();
+    expect(screen.getByText("max 182").parentElement).toHaveTextContent(/^Ø Schrittfrequenz168Schritte\/min/);
+    expect(screen.queryByText("Ø Leistung")).toBeNull();
+  });
+
   it("blättert zu älteren und neueren Aktivitäten, Zurück führt zur Liste", async () => {
     setup("a1", { from: "list" });
     await screen.findByRole("heading", { name: "Runde Wald" });
