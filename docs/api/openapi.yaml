@@ -3096,7 +3096,7 @@ components:
         status: {$ref: '#/components/schemas/GarminActivityStatus'}
         activity_id: {oneOf: [{$ref: '#/components/schemas/Uuid'}, {type: 'null'}], description: 'null, wenn nichts übernommen wurde oder die Aktivität gelöscht ist'}
         activity_title: {type: [string, 'null']}
-        reason_code: {type: [string, 'null']}
+        reason_code: {type: [string, 'null'], description: 'Grund bei locked/rejected/failed; bei imported `gpx_export`, wenn der GPX-Export statt der gesperrten Original-FIT übernommen wurde (#144)'}
         reason: {type: [string, 'null']}
         attempts: {type: integer, minimum: 1}
         updated_at: {type: string, format: date-time}
