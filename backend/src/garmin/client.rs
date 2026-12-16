@@ -82,6 +82,8 @@ impl ListEntry {
 const TOKEN_PATH: &str = "/personalapitoken-service/personal-api/personal-api-key/token";
 const LIST_PATH: &str = "/activitylist-service/activities/search/activities";
 const DOWNLOAD_PATH: &str = "/download-service/files/activity";
+/// GPX, von Garmin bei Anforderung aus dem aktuellen (auch gekürzten) Stand erzeugt (#144)
+const EXPORT_GPX_PATH: &str = "/download-service/export/gpx/activity";
 
 pub struct Client {
     http: reqwest::Client,
@@ -158,10 +160,19 @@ impl Client {
         serde_json::from_slice(&bytes).map_err(|e| ClientError::Format(format!("Aktivitätenliste: {e}")))
     }
 
-    /// Aktivitätsdatei (ZIP mit einer FIT); höchstens `max_bytes`.
+    /// Originaldatei der Aktivität (ZIP mit einer FIT, bei als GPX hochgeladenen Aktivitäten mit einer GPX);
+    /// höchstens `max_bytes`.
     pub async fn download(&self, token: &str, activity_id: i64, max_bytes: u64) -> Result<Vec<u8>, ClientError> {
-        let mut resp =
-            self.http.get(format!("{}{DOWNLOAD_PATH}/{activity_id}", self.base)).bearer_auth(token).send().await.map_err(network)?;
+        self.fetch(token, &format!("{DOWNLOAD_PATH}/{activity_id}"), max_bytes).await
+    }
+
+    /// GPX-Export der Aktivität im Stand von Garmin Connect, also nach einem Kürzen dort; höchstens `max_bytes`.
+    pub async fn export_gpx(&self, token: &str, activity_id: i64, max_bytes: u64) -> Result<Vec<u8>, ClientError> {
+        self.fetch(token, &format!("{EXPORT_GPX_PATH}/{activity_id}"), max_bytes).await
+    }
+
+    async fn fetch(&self, token: &str, path: &str, max_bytes: u64) -> Result<Vec<u8>, ClientError> {
+        let mut resp = self.http.get(format!("{}{path}", self.base)).bearer_auth(token).send().await.map_err(network)?;
         check(resp.status())?;
         if resp.content_length().is_some_and(|n| n > max_bytes) {
             return Err(ClientError::Format("Datei größer als die Importgrenze".into()));
@@ -177,34 +188,68 @@ impl Client {
     }
 }
 
-/// FIT aus dem Download: ZIP mit genau einer `.fit` oder schon eine FIT-Datei.
-pub fn extract_fit(bytes: &[u8], max_bytes: u64) -> Result<Vec<u8>, String> {
-    if bytes.len() >= 12 && &bytes[8..12] == b".FIT" {
-        return Ok(bytes.to_vec());
-    }
-    if !bytes.starts_with(b"PK") {
-        return Err("weder ZIP noch FIT".into());
-    }
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| format!("ZIP unlesbar: {e}"))?;
-    let mut found = None;
-    for i in 0..zip.len() {
-        let f = zip.by_index_raw(i).map_err(|e| format!("ZIP unlesbar: {e}"))?;
-        if f.is_file() && f.name().is_ok_and(|n| n.to_ascii_lowercase().ends_with(".fit")) {
-            if found.is_some() {
-                return Err("ZIP enthält mehr als eine FIT-Datei".into());
-            }
-            found = Some(i);
+/// Art der geladenen Aktivitätsdatei; bestimmt die Endung des Dateinamens beim Import.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileKind {
+    Fit,
+    Gpx,
+}
+
+impl FileKind {
+    pub fn extension(self) -> &'static str {
+        match self {
+            FileKind::Fit => "fit",
+            FileKind::Gpx => "gpx",
         }
     }
-    let i = found.ok_or("ZIP enthält keine FIT-Datei")?;
+}
+
+/// Sieht nach GPX aus: XML mit `<gpx` am Anfang (nach BOM, Leerraum und XML-Kopf).
+fn looks_like_gpx(bytes: &[u8]) -> bool {
+    let head = &bytes[..bytes.len().min(1024)];
+    let text = String::from_utf8_lossy(head);
+    let t = text.trim_start_matches('\u{feff}').trim_start();
+    t.starts_with("<gpx") || (t.starts_with("<?xml") && t.contains("<gpx"))
+}
+
+/// Aktivitätsdatei aus dem Download: schon FIT oder GPX, sonst ZIP mit genau einer `.fit`, ohne FIT mit genau einer
+/// `.gpx` (als GPX zu Garmin hochgeladene Aktivitäten, #144).
+pub fn extract_activity(bytes: &[u8], max_bytes: u64) -> Result<(Vec<u8>, FileKind), String> {
+    if bytes.len() >= 12 && &bytes[8..12] == b".FIT" {
+        return Ok((bytes.to_vec(), FileKind::Fit));
+    }
+    if looks_like_gpx(bytes) {
+        return Ok((bytes.to_vec(), FileKind::Gpx));
+    }
+    if !bytes.starts_with(b"PK") {
+        return Err("weder ZIP noch FIT noch GPX".into());
+    }
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| format!("ZIP unlesbar: {e}"))?;
+    let (mut fits, mut gpxs) = (vec![], vec![]);
+    for i in 0..zip.len() {
+        let f = zip.by_index_raw(i).map_err(|e| format!("ZIP unlesbar: {e}"))?;
+        let name = f.name().map(|n| n.to_ascii_lowercase()).unwrap_or_default();
+        if f.is_file() && name.ends_with(".fit") {
+            fits.push(i);
+        } else if f.is_file() && name.ends_with(".gpx") {
+            gpxs.push(i);
+        }
+    }
+    let (i, kind) = match (fits.as_slice(), gpxs.as_slice()) {
+        ([i], _) => (*i, FileKind::Fit),
+        ([_, _, ..], _) => return Err("ZIP enthält mehr als eine FIT-Datei".into()),
+        ([], [i]) => (*i, FileKind::Gpx),
+        ([], [_, _, ..]) => return Err("ZIP enthält mehr als eine GPX-Datei".into()),
+        ([], []) => return Err("ZIP enthält weder FIT- noch GPX-Datei".into()),
+    };
     let f = zip.by_index(i).map_err(|e| format!("ZIP unlesbar: {e}"))?;
     let mut out = Vec::new();
     // Größe beim Entpacken begrenzen, nicht nur nach Angabe im ZIP.
     f.take(max_bytes + 1).read_to_end(&mut out).map_err(|e| format!("ZIP unlesbar: {e}"))?;
     if out.len() as u64 > max_bytes {
-        return Err("FIT-Datei größer als die Importgrenze".into());
+        return Err("Aktivitätsdatei größer als die Importgrenze".into());
     }
-    Ok(out)
+    Ok((out, kind))
 }
 
 #[cfg(test)]
@@ -230,22 +275,32 @@ mod tests {
     #[test]
     fn extracts_single_fit() {
         let z = zip_of(&[("123_ACTIVITY.fit", b"0123456789abcdef")]);
-        assert_eq!(extract_fit(&z, 1000).unwrap(), b"0123456789abcdef");
+        assert_eq!(extract_activity(&z, 1000).unwrap(), (b"0123456789abcdef".to_vec(), FileKind::Fit));
+    }
+
+    #[test]
+    fn extracts_gpx_without_fit_and_prefers_fit() {
+        let gpx: &[u8] = b"<?xml version=\"1.0\"?><gpx version=\"1.1\"></gpx>";
+        assert_eq!(extract_activity(&zip_of(&[("123.gpx", gpx)]), 1000).unwrap(), (gpx.to_vec(), FileKind::Gpx));
+        let both = zip_of(&[("123.gpx", gpx), ("123_ACTIVITY.fit", b"fit")]);
+        assert_eq!(extract_activity(&both, 1000).unwrap().1, FileKind::Fit);
+        assert_eq!(extract_activity(gpx, 1000).unwrap(), (gpx.to_vec(), FileKind::Gpx), "GPX-Export kommt ohne ZIP");
     }
 
     #[test]
     fn rejects_missing_double_and_oversized() {
-        assert!(extract_fit(&zip_of(&[("a.txt", b"x")]), 1000).unwrap_err().contains("keine FIT"));
-        assert!(extract_fit(&zip_of(&[("a.fit", b"x"), ("b.FIT", b"y")]), 1000).unwrap_err().contains("mehr als eine"));
-        assert!(extract_fit(&zip_of(&[("a.fit", &[0u8; 100])]), 10).unwrap_err().contains("größer"));
-        assert!(extract_fit(b"hello world!", 1000).is_err());
+        assert!(extract_activity(&zip_of(&[("a.txt", b"x")]), 1000).unwrap_err().contains("weder FIT- noch GPX"));
+        assert!(extract_activity(&zip_of(&[("a.fit", b"x"), ("b.FIT", b"y")]), 1000).unwrap_err().contains("mehr als eine FIT"));
+        assert!(extract_activity(&zip_of(&[("a.gpx", b"x"), ("b.gpx", b"y")]), 1000).unwrap_err().contains("mehr als eine GPX"));
+        assert!(extract_activity(&zip_of(&[("a.fit", &[0u8; 100])]), 10).unwrap_err().contains("größer"));
+        assert!(extract_activity(b"hello world!", 1000).is_err());
     }
 
     #[test]
     fn passes_plain_fit() {
         let mut fit = vec![14u8, 0x10, 0, 0, 0, 0, 0, 0];
         fit.extend_from_slice(b".FIT");
-        assert_eq!(extract_fit(&fit, 1000).unwrap(), fit);
+        assert_eq!(extract_activity(&fit, 1000).unwrap(), (fit, FileKind::Fit));
     }
 
     #[test]

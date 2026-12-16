@@ -32,6 +32,10 @@ const T0: i64 = 1_782_892_800; // 2026-07-01T08:00:00Z
 #[derive(Clone)]
 enum Body_ {
     Fit(Vec<u8>),
+    /// Als GPX zu Garmin hochgeladen: der Original-Download ist ein ZIP mit der GPX (#144)
+    GpxZip(String),
+    /// In Garmin Connect gekürzt: Original-FIT mit Autofahrt, GPX-Export ohne sie; `None` = Export nicht abrufbar
+    Trimmed(Vec<u8>, Option<String>),
     Garbage,
     Missing,
 }
@@ -48,6 +52,7 @@ struct Act {
 struct Mock {
     acts: Arc<Mutex<Vec<Act>>>,
     downloads: Arc<AtomicUsize>,
+    exports: Arc<AtomicUsize>,
     list_calls: Arc<AtomicUsize>,
 }
 
@@ -77,6 +82,50 @@ fn fit(start_s: i64, hr: u8) -> Vec<u8> {
     let mut out = embedded_io_adapters::std::FromStd::new(std::io::Cursor::new(Vec::<u8>::new()));
     enc.encode(&mut out, &mut fit).unwrap();
     out.into_inner().into_inner()
+}
+
+/// Rad mit Autofahrt: 5 min mit 18 km/h, dann 10 min mit 90 km/h (über der Fahrzeuggrenze für Radfahren).
+fn fit_with_car(start_s: i64) -> Vec<u8> {
+    let mut file_id = mesgdef::FileId::new();
+    file_id.r#type = typedef::File::ACTIVITY;
+    let mut messages: Vec<Message> = vec![file_id.into()];
+    let mut dist_m = 0.0;
+    for i in 0..=90 {
+        let mut r = mesgdef::Record::new();
+        r.timestamp = DateTime::from_unix_timestamp(start_s + i * 10);
+        r.position_lat = 570_000_000 + (dist_m / 0.00932) as i32;
+        r.position_long = 140_000_000;
+        r.heart_rate = 130;
+        r.distance = (dist_m * 100.0) as u32;
+        messages.push(r.into());
+        dist_m += if i < 30 { 50.0 } else { 250.0 };
+    }
+    let mut s = mesgdef::Session::new();
+    s.start_time = DateTime::from_unix_timestamp(start_s);
+    s.timestamp = DateTime::from_unix_timestamp(start_s + 900);
+    s.total_elapsed_time = 900_000;
+    s.total_timer_time = 900_000;
+    s.sport = typedef::Sport::CYCLING;
+    messages.push(s.into());
+    let mut enc = rustyfit::EncoderBuilder::new().build();
+    let mut fit = FIT { messages, ..Default::default() };
+    let mut out = embedded_io_adapters::std::FromStd::new(std::io::Cursor::new(Vec::<u8>::new()));
+    enc.encode(&mut out, &mut fit).unwrap();
+    out.into_inner().into_inner()
+}
+
+/// GPX mit `n` Punkten zu 10 s und 50 m (18 km/h), wie ein GPX-Export aus Garmin Connect.
+fn gpx(start_s: i64, n: i64) -> String {
+    let mut s = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"Garmin Connect\" \
+         xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><type>cycling</type><trkseg>",
+    );
+    for i in 0..n {
+        let t = chrono::DateTime::from_timestamp(start_s + i * 10, 0).unwrap().format("%Y-%m-%dT%H:%M:%SZ");
+        s.push_str(&format!("<trkpt lat=\"{:.6}\" lon=\"11.734\"><time>{t}</time></trkpt>", 47.0 + i as f64 * 50.0 / 111_195.0));
+    }
+    s.push_str("</trkseg></trk></gpx>");
+    s
 }
 
 fn zip_of(name: &str, data: &[u8]) -> Vec<u8> {
@@ -126,9 +175,23 @@ async fn download(State(m): State<Mock>, h: HeaderMap, Path(id): Path<i64>) -> R
     m.downloads.fetch_add(1, Ordering::SeqCst);
     let act = m.acts.lock().unwrap().iter().find(|a| a.id == id).cloned();
     match act.map(|a| a.body) {
-        Some(Body_::Fit(f)) => zip_of(&format!("{id}_ACTIVITY.fit"), &f).into_response(),
+        Some(Body_::Fit(f) | Body_::Trimmed(f, _)) => zip_of(&format!("{id}_ACTIVITY.fit"), &f).into_response(),
+        Some(Body_::GpxZip(g)) => zip_of(&format!("{id}.gpx"), g.as_bytes()).into_response(),
         Some(Body_::Garbage) => b"PK this is no zip".to_vec().into_response(),
         Some(Body_::Missing) | None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn export_gpx(State(m): State<Mock>, h: HeaderMap, Path(id): Path<i64>) -> Response {
+    if !authorized(&h) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    m.exports.fetch_add(1, Ordering::SeqCst);
+    match m.acts.lock().unwrap().iter().find(|a| a.id == id).map(|a| a.body.clone()) {
+        Some(Body_::Trimmed(_, Some(g))) => g.into_response(),
+        // Export nicht erlaubt: darf den Lauf nicht abbrechen
+        Some(Body_::Trimmed(_, None)) => StatusCode::FORBIDDEN.into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
     }
 }
 
@@ -137,6 +200,7 @@ async fn mock_server(m: Mock) -> String {
         .route("/personalapitoken-service/personal-api/personal-api-key/token", axum::routing::post(token))
         .route("/activitylist-service/activities/search/activities", axum::routing::get(list))
         .route("/download-service/files/activity/{id}", axum::routing::get(download))
+        .route("/download-service/export/gpx/activity/{id}", axum::routing::get(export_gpx))
         .with_state(m);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -162,7 +226,9 @@ async fn fixture_with(acts: Vec<Act>, secrets: Secrets) -> Fixture {
     let mock = Mock { acts: Arc::new(Mutex::new(acts)), ..Default::default() };
     let base = mock_server(mock.clone()).await;
     let dir = common::temp();
-    let extra = format!("[garmin]\napi_base_url = \"{base}\"\nrequest_delay_ms = 0\n");
+    let extra = format!(
+        "[garmin]\napi_base_url = \"{base}\"\nrequest_delay_ms = 0\n\n[processing.vehicle_detection.avg_speed_kmh]\ncycling = 70.0\n"
+    );
     let text = common::config_text(dir.path(), "", &extra);
     let cfg = Arc::new(config::parse(&dir.path().join("t.toml"), &text).unwrap());
     let started = startup::prepare(&cfg).await.unwrap();
@@ -311,7 +377,7 @@ async fn without_key_file_a_key_cannot_be_stored() {
 async fn backfill_imports_links_rejects_and_then_only_fetches_new() {
     let f = fixture(history()).await;
     // Vorhandene Aktivität zur selben Zeit wie 102, aber andere Datei (andere HF): Duplikatkandidat.
-    let pre = garmin::sync::import(&f.cfg, &f.db, 0, fit(T0 + DAY, 150), None).await.unwrap();
+    let pre = garmin::sync::import(&f.cfg, &f.db, 0, fit(T0 + DAY, 150), garmin::client::FileKind::Fit, None).await.unwrap();
     assert_eq!(pre.status, "imported");
     let pre_id = pre.activity_id.unwrap();
 
@@ -368,6 +434,39 @@ async fn backfill_imports_links_rejects_and_then_only_fetches_new() {
     assert_eq!((s, v["data"]["reset"].clone()), (StatusCode::OK, json!(2)));
     let p = run(&f).await;
     assert_eq!((p.total, p.processed, p.rejected), (2, 2, 2));
+}
+
+/// #144: GPX im Original-ZIP wird importiert; eine in Garmin gekürzte Autofahrt kommt über den GPX-Export, und ein
+/// verweigerter Export lässt die Aktivität gesperrt, ohne den Lauf anzuhalten.
+#[tokio::test]
+async fn gpx_originals_and_trimmed_vehicle_rides() {
+    let acts = vec![
+        Act { id: 200, start_s: T0, type_key: "cycling", body: Body_::GpxZip(gpx(T0, 40)) },
+        Act { id: 201, start_s: T0 + DAY, type_key: "cycling", body: Body_::Trimmed(fit_with_car(T0 + DAY), Some(gpx(T0 + DAY, 31))) },
+        Act { id: 202, start_s: T0 + 2 * DAY, type_key: "cycling", body: Body_::Trimmed(fit_with_car(T0 + 2 * DAY), None) },
+    ];
+    let f = fixture(acts).await;
+    let (s, _) = call(&f, Method::PATCH, "/garmin", Some(json!({ "api_key": KEY }))).await;
+    assert_eq!(s, StatusCode::OK);
+    let p = run(&f).await;
+    assert_eq!((p.total, p.processed, p.imported, p.locked, p.failed), (3, 3, 2, 1, 0), "{p:?}");
+    assert_eq!(f.mock.exports.load(Ordering::SeqCst), 2, "Export nur für die gesperrten FIT");
+
+    assert_eq!(scalar(&f.db, "SELECT status FROM garmin_activities WHERE garmin_id = 200").await, json!("imported"));
+    assert_eq!(scalar(&f.db, "SELECT reason_code FROM garmin_activities WHERE garmin_id = 200").await, Value::Null);
+    let file: String = sqlx::query_scalar(
+        "SELECT o.format FROM activities a JOIN original_files o ON o.id = a.original_file_id \
+         JOIN garmin_activities g ON g.activity_id = a.id WHERE g.garmin_id = 200",
+    )
+    .fetch_one(&f.db.reader)
+    .await
+    .unwrap();
+    assert_eq!(file, "gpx");
+
+    assert_eq!(scalar(&f.db, "SELECT status FROM garmin_activities WHERE garmin_id = 201").await, json!("imported"));
+    assert_eq!(scalar(&f.db, "SELECT reason_code FROM garmin_activities WHERE garmin_id = 201").await, json!("gpx_export"));
+    assert_eq!(scalar(&f.db, "SELECT status FROM garmin_activities WHERE garmin_id = 202").await, json!("locked"));
+    assert_eq!(scalar(&f.db, "SELECT reason_code FROM garmin_activities WHERE garmin_id = 202").await, json!("locked_vehicle"));
 }
 
 #[tokio::test]

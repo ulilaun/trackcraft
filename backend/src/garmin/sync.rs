@@ -9,7 +9,7 @@ use std::time::Duration;
 use chrono::{NaiveDate, TimeZone};
 use serde_json::{Value, json};
 
-use super::client::{self, Client, ClientError};
+use super::client::{self, Client, ClientError, FileKind};
 use super::store::{self, Outcome};
 use super::{Progress, Runner};
 use crate::config::Validated;
@@ -206,11 +206,16 @@ impl Ctx<'_> {
             Err(e) => failed(&e),
             Ok(bytes) => {
                 self.network_failures = 0;
-                match client::extract_fit(&bytes, max) {
+                match client::extract_activity(&bytes, max) {
                     Err(msg) => rejected("invalid_archive", msg),
-                    Ok(fit) => {
+                    Ok((data, kind)) => {
                         self.runner.update(|p| p.phase = "import");
-                        import(self.cfg, self.db, garmin_id, fit, type_key).await?
+                        let first = import(self.cfg, self.db, garmin_id, data, kind, type_key).await?;
+                        if kind == FileKind::Fit && first.status == "locked" && first.reason_code.as_deref() == Some("locked_vehicle") {
+                            self.trimmed_fallback(garmin_id, max, type_key, first).await?
+                        } else {
+                            first
+                        }
                     }
                 }
             }
@@ -230,6 +235,38 @@ impl Ctx<'_> {
     }
 }
 
+impl Ctx<'_> {
+    /// Fahrzeug in der Original-FIT (#144): Garmin kürzt nur seine Darstellung, die Originaldatei behält die
+    /// Autofahrt. Der GPX-Export entsteht aus dem gekürzten Stand; ist er sauber, wird er übernommen. Jeder Fehler
+    /// beim Export lässt die Aktivität gesperrt und den Lauf weiterlaufen.
+    async fn trimmed_fallback(&mut self, garmin_id: i64, max: u64, type_key: Option<&str>, locked: Outcome) -> Result<Outcome, RunError> {
+        let delay = self.cfg.raw.garmin.request_delay_ms;
+        if delay > 0 {
+            tokio::time::sleep(Duration::from_millis(delay)).await;
+        }
+        let gpx = match self.client.export_gpx(self.token, garmin_id, max).await {
+            Ok(b) => b,
+            Err(e) => {
+                tracing::info!(garmin_id, error = %e.message(), "GPX-Export von Garmin nicht abrufbar, Aktivität bleibt gesperrt");
+                return Ok(locked);
+            }
+        };
+        let Ok((data, FileKind::Gpx)) = client::extract_activity(&gpx, max) else {
+            tracing::info!(garmin_id, "GPX-Export von Garmin unbrauchbar, Aktivität bleibt gesperrt");
+            return Ok(locked);
+        };
+        let o = import(self.cfg, self.db, garmin_id, data, FileKind::Gpx, type_key).await?;
+        Ok(match o.status {
+            "imported" => Outcome { reason_code: Some("gpx_export".into()), reason: Some(GPX_EXPORT_NOTE.into()), ..o },
+            "linked" => o,
+            _ => locked,
+        })
+    }
+}
+
+/// Vermerk an einer aus dem GPX-Export übernommenen Aktivität
+pub const GPX_EXPORT_NOTE: &str = "Aus dem GPX-Export von Garmin übernommen: Die Originaldatei enthält noch eine Fahrzeugstrecke, die in Garmin Connect gekürzt wurde. GPX hat keine Runden und Geräteangaben.";
+
 fn failed(e: &ClientError) -> Outcome {
     Outcome { status: "failed", activity_id: None, reason_code: Some(e.code().into()), reason: Some(e.message()) }
 }
@@ -238,8 +275,15 @@ fn rejected(code: &str, reason: String) -> Outcome {
     Outcome { status: "rejected", activity_id: None, reason_code: Some(code.into()), reason: Some(reason) }
 }
 
-/// Importiert eine geladene FIT-Datei ohne Rückfrage über die normale Importstrecke.
-pub async fn import(cfg: &Arc<Validated>, db: &Db, garmin_id: i64, fit: Vec<u8>, type_key: Option<&str>) -> anyhow::Result<Outcome> {
+/// Importiert eine geladene FIT- oder GPX-Datei ohne Rückfrage über die normale Importstrecke.
+pub async fn import(
+    cfg: &Arc<Validated>,
+    db: &Db,
+    garmin_id: i64,
+    fit: Vec<u8>,
+    kind: FileKind,
+    type_key: Option<&str>,
+) -> anyhow::Result<Outcome> {
     let id = new_id();
     let dir = import_job::staging_dir(cfg, &id);
     tokio::fs::create_dir_all(&dir).await?;
@@ -249,7 +293,7 @@ pub async fn import(cfg: &Arc<Validated>, db: &Db, garmin_id: i64, fit: Vec<u8>,
         import_job::remove_staging(cfg, &id);
         return Err(e.into());
     }
-    let filename = format!("garmin-{garmin_id}.fit");
+    let filename = format!("garmin-{garmin_id}.{}", kind.extension());
     let overrides = import_job::Overrides { source_sport: type_key.map(str::to_string), ..Default::default() };
     let view = match import_job::create_with(cfg, db, &id, &filename, size, &sha, &overrides).await {
         Ok(v) => v,
