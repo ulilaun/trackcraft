@@ -1152,7 +1152,7 @@ async fn write_activities(
             .bind(new_id())
             .bind(&activity_id)
             .bind(i as i64)
-            .bind(track::FORMAT_VERSION as i64)
+            .bind(track::version_of(&data) as i64)
             .bind(points.len() as i64)
             .bind(points.iter().find_map(|pt| pt.t_ms))
             .bind(points.iter().rev().find_map(|pt| pt.t_ms))

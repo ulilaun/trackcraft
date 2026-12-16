@@ -1,4 +1,5 @@
-//! Binärformat der Messpunkte, Version 1 (RFC-0022): spaltenweise, Zigzag-Delta-Varint, kanonisch und streng geprüft.
+//! Binärformat der Messpunkte, Version 1 und 2 (RFC-0022): spaltenweise, Zigzag-Delta-Varint, kanonisch und streng
+//! geprüft. Version 2 hängt die Spalten Leistung und Trittfrequenz an und wird nur geschrieben, wenn eine davon Werte hat.
 
 /// Ein Messpunkt. Jedes Feld ist optional; Breite und Länge nur gemeinsam (RFC-0022 Abschnitt 2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -11,20 +12,34 @@ pub struct Point {
     pub ele_dm: Option<i32>,
     /// Herzfrequenz in bpm, 1 bis 300
     pub hr: Option<u16>,
+    /// Leistung in Watt, 0 bis 4000 (ab Version 2)
+    pub power: Option<u16>,
+    /// Trittfrequenz in 1/min, 0 bis 255; beim Laufen Doppelschritte wie in FIT (ab Version 2)
+    pub cadence: Option<u16>,
 }
 
 impl Point {
     pub fn is_empty(&self) -> bool {
-        self.t_ms.is_none() && self.pos.is_none() && self.ele_dm.is_none() && self.hr.is_none()
+        self.t_ms.is_none()
+            && self.pos.is_none()
+            && self.ele_dm.is_none()
+            && self.hr.is_none()
+            && self.power.is_none()
+            && self.cadence.is_none()
     }
 }
 
-pub const FORMAT_VERSION: u8 = 1;
+/// Version ohne Leistung und Trittfrequenz
+pub const FORMAT_VERSION_1: u8 = 1;
+/// Version mit den Spalten Leistung und Trittfrequenz
+pub const FORMAT_VERSION_2: u8 = 2;
 pub const MAX_POINTS: usize = 1_000_000;
 pub const LAT_MAX: i32 = 900_000_000;
 pub const LON_MAX: i32 = 1_800_000_000;
 pub const HR_MIN: u16 = 1;
 pub const HR_MAX: u16 = 300;
+pub const POWER_MAX: u16 = 4000;
+pub const CADENCE_MAX: u16 = 255;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum FormatError {
@@ -58,6 +73,12 @@ pub enum FormatError {
     HeartRate,
     #[error("Höhe außerhalb des Wertebereichs")]
     Elevation,
+    #[error("Leistung außerhalb 0 bis 4000")]
+    Power,
+    #[error("Trittfrequenz außerhalb 0 bis 255")]
+    Cadence,
+    #[error("Version 2 ohne Leistung und Trittfrequenz")]
+    NonCanonicalVersion,
 }
 
 /// Fehler beim Kodieren: nur unzulässige Eingaben (der Aufrufer prüft vorher).
@@ -71,6 +92,10 @@ pub enum EncodeError {
     Coordinate(usize),
     #[error("Punkt {0}: Herzfrequenz außerhalb 1 bis 300")]
     HeartRate(usize),
+    #[error("Punkt {0}: Leistung außerhalb 0 bis 4000")]
+    Power(usize),
+    #[error("Punkt {0}: Trittfrequenz außerhalb 0 bis 255")]
+    Cadence(usize),
 }
 
 fn put_uvarint(out: &mut Vec<u8>, mut v: u64) {
@@ -113,14 +138,25 @@ pub fn encode(points: &[Point]) -> Result<Vec<u8>, EncodeError> {
         {
             return Err(EncodeError::HeartRate(i));
         }
+        if p.power.is_some_and(|w| w > POWER_MAX) {
+            return Err(EncodeError::Power(i));
+        }
+        if p.cadence.is_some_and(|c| c > CADENCE_MAX) {
+            return Err(EncodeError::Cadence(i));
+        }
     }
+    let v2 = points.iter().any(|p| p.power.is_some() || p.cadence.is_some());
     let mut out = Vec::with_capacity(8 * n + 16);
-    out.push(FORMAT_VERSION);
+    out.push(if v2 { FORMAT_VERSION_2 } else { FORMAT_VERSION_1 });
     put_uvarint(&mut out, n as u64);
     column(&mut out, n, points.iter().map(|p| p.t_ms.map(|t| [t, 0])), 1);
     column(&mut out, n, points.iter().map(|p| p.pos.map(|(a, b)| [a as i64, b as i64])), 2);
     column(&mut out, n, points.iter().map(|p| p.ele_dm.map(|e| [e as i64, 0])), 1);
     column(&mut out, n, points.iter().map(|p| p.hr.map(|h| [h as i64, 0])), 1);
+    if v2 {
+        column(&mut out, n, points.iter().map(|p| p.power.map(|w| [w as i64, 0])), 1);
+        column(&mut out, n, points.iter().map(|p| p.cadence.map(|c| [c as i64, 0])), 1);
+    }
     Ok(out)
 }
 
@@ -249,11 +285,16 @@ fn read_column(r: &mut Reader, n: usize, streams: usize) -> Result<Vec<Option<[i
     Ok(res)
 }
 
+/// Formatversion eines kodierten Abschnitts (erstes Byte), für `format_version` in der Datenbank.
+pub fn version_of(blob: &[u8]) -> u8 {
+    blob.first().copied().unwrap_or(FORMAT_VERSION_1)
+}
+
 /// Dekodiert und prüft streng (RFC-0022 Abschnitt 5). `expected` ist `point_count` aus der Tabelle.
 pub fn decode(b: &[u8], expected: Option<usize>) -> Result<Vec<Point>, FormatError> {
     let mut r = Reader { b, pos: 0, end: b.len() };
     let version = r.u8()?;
-    if version != FORMAT_VERSION {
+    if version != FORMAT_VERSION_1 && version != FORMAT_VERSION_2 {
         return Err(FormatError::Version(version));
     }
     let n64 = r.uvarint()?;
@@ -270,6 +311,11 @@ pub fn decode(b: &[u8], expected: Option<usize>) -> Result<Vec<Point>, FormatErr
     let pos = read_column(&mut r, n, 2)?;
     let ele = read_column(&mut r, n, 1)?;
     let hr = read_column(&mut r, n, 1)?;
+    let (power, cadence) =
+        if version == FORMAT_VERSION_2 { (read_column(&mut r, n, 1)?, read_column(&mut r, n, 1)?) } else { (vec![None; n], vec![None; n]) };
+    if version == FORMAT_VERSION_2 && power.iter().chain(&cadence).all(Option::is_none) {
+        return Err(FormatError::NonCanonicalVersion);
+    }
     if r.pos != r.end {
         return Err(FormatError::Trailing);
     }
@@ -297,7 +343,15 @@ pub fn decode(b: &[u8], expected: Option<usize>) -> Result<Vec<Point>, FormatErr
             Some([e, _]) => Some(i32::try_from(e).map_err(|_| FormatError::Elevation)?),
             None => None,
         };
-        out.push(Point { t_ms: t[i].map(|v| v[0]), pos, ele_dm, hr });
+        let power = match power[i] {
+            Some([w, _]) => Some(u16::try_from(w).ok().filter(|w| *w <= POWER_MAX).ok_or(FormatError::Power)?),
+            None => None,
+        };
+        let cadence = match cadence[i] {
+            Some([c, _]) => Some(u16::try_from(c).ok().filter(|c| *c <= CADENCE_MAX).ok_or(FormatError::Cadence)?),
+            None => None,
+        };
+        out.push(Point { t_ms: t[i].map(|v| v[0]), pos, ele_dm, hr, power, cadence });
     }
     Ok(out)
 }

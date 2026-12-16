@@ -34,7 +34,7 @@ Unter Docker müssen Reverse Proxy und Nginx im Frontend-Container mindestens di
 - **FIT**: eine Aktivität je gewählter Session. Gewählte Sessions werden gemeinsam gespeichert oder gemeinsam zurückgenommen. Eine Datei mit gleichem Hash ist eine identische Datei: Fehlende Sessions werden ergänzt, vorhandene sind gesperrt und bleiben unverändert, das Original wird nur einmal referenziert.
 - **GPX**: eine Aktivität je Datei. Die Abschnitte bleiben getrennte `track_sections`. Es gibt keine Geometrie-, Höhen- oder Matchingverbindung über Abschnittsgrenzen.
   - Gelesen werden nur `<trk>`/`<trkseg>`/`<trkpt>` mit `<time>` und `<ele>`. Routen (`<rte>`) und Wegpunkte (`<wpt>`) werden ignoriert.
-  - Herzfrequenz kommt aus der Garmin-TrackPointExtension (`<extensions>` → `TrackPointExtension` → `hr`, Version 1 und 2, erkannt am lokalen Namen unabhängig vom Präfix). Andere Extensions werden ignoriert.
+  - Herzfrequenz und Trittfrequenz kommen aus der Garmin-TrackPointExtension (`<extensions>` → `TrackPointExtension` → `hr` bzw. `cad`, Version 1 und 2, erkannt am lokalen Namen unabhängig vom Präfix). Leistung steht als `<extensions>` → `power` (Strava, Export von TrackCraft) oder `TrackPointExtension` → `power`. Andere Extensions werden ignoriert.
   - Hat kein `<trkpt>` ein `<time>`, ist die Datei eine geplante Route (z. B. Komoot) und keine Aktivität. Sie wird mit `gpx_without_time` abgewiesen (Abschnitt 2). Punkte ohne `<time>` in einer Datei mit Zeitangaben werden gespeichert (Abschnitt 5).
 - Dateien ohne GPS oder mit positionslosen Sensorwerten sind importierbar. Fehlende Werte bleiben unbekannt und werden nie als 0 eingetragen.
 
@@ -59,6 +59,8 @@ Die Kennzahlen (Abschnitt 6) kommen aus der Session-Message, die Messpunkte aus 
 | `lat_e7`, `lon_e7` | `position_lat`, `position_long` | Semicircles, Grad = Wert · 180 / 2³¹ |
 | `ele_dm` | `enhanced_altitude`, sonst `altitude` | Rohwert / 5 − 500 m |
 | `hr` | `heart_rate` | bpm |
+| `power` (ab Formatversion 2) | `power` | Watt; über 4.000 W gilt als fehlend |
+| `cad` (ab Formatversion 2) | `cadence` + `fractional_cadence` | 1/min, gerundet; beim Laufen Doppelschritte wie in FIT |
 
 Nur für die Fahrzeugerkennung (Abschnitt 5.1) und nicht gespeichert: `enhanced_speed`, sonst `speed` (mm/s, Skalierung 1000), und `distance` (cm, Skalierung 100) aus den Records.
 

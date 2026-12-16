@@ -640,7 +640,7 @@ fn section_json(index: usize, points: &[Point], max: Option<usize>) -> Value {
     }
     let idx = thin_indices(points.len(), max);
     let pick = |f: &dyn Fn(&Point) -> Value| idx.iter().map(|&i| f(&points[i])).collect::<Vec<_>>();
-    json!({
+    let mut out = json!({
         "section_index": index,
         "point_count": points.len(),
         "returned_point_count": idx.len(),
@@ -652,7 +652,15 @@ fn section_json(index: usize, points: &[Point], max: Option<usize>) -> Value {
         "ele_m": pick(&|p| json!(p.ele_dm.map(|d| d as f64 / 10.0))),
         "hr": pick(&|p| json!(p.hr)),
         "dist_m": idx.iter().map(|&i| json!(dist[i])).collect::<Vec<_>>(),
-    })
+    });
+    // Leistung und Trittfrequenz nur, wenn der Abschnitt sie hat (Formatversion 2)
+    if points.iter().any(|p| p.power.is_some()) {
+        out["power_w"] = json!(pick(&|p| json!(p.power)));
+    }
+    if points.iter().any(|p| p.cadence.is_some()) {
+        out["cadence"] = json!(pick(&|p| json!(p.cadence)));
+    }
+    out
 }
 
 /// Messpunkte, wie sie gelten; mit `original` ohne die Schnitte (#106), Indizes dann wie in `track_sections`.

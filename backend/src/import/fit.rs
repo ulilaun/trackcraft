@@ -8,7 +8,7 @@ use rustyfit::profile::typedef::{self, DateTime};
 use rustyfit::{Decoder, DecoderBuilder, DecoderError};
 
 use super::{FileValues, ImportError, ParsedSession, RawPoint};
-use crate::domain::track::{HR_MAX, HR_MIN, LAT_MAX, LON_MAX, Point, deg_to_e7};
+use crate::domain::track::{CADENCE_MAX, HR_MAX, HR_MIN, LAT_MAX, LON_MAX, POWER_MAX, Point, deg_to_e7, round_half_away};
 
 /// Zeitpunkte unter diesem Wert sind Gerätezeit seit dem Einschalten, keine Uhrzeit.
 const DATETIME_MIN: u32 = 0x1000_0000;
@@ -74,6 +74,16 @@ fn record_point(r: &mesgdef::Record) -> RawPoint {
         None
     };
     let hr = (r.heart_rate != u8::MAX).then_some(r.heart_rate as u16).filter(|h| (HR_MIN..=HR_MAX).contains(h));
+    // Leistung über 4000 W ist ein Messfehler und wird verworfen (RFC-0022 Abschnitt 2).
+    let power = (r.power != u16::MAX).then_some(r.power).filter(|w| *w <= POWER_MAX);
+    // Trittfrequenz mit Nachkommateil (1/128) auf ganze Umdrehungen gerundet; beim Laufen Doppelschritte wie in FIT.
+    let cadence = (r.cadence != u8::MAX)
+        .then(|| {
+            let frac = if r.fractional_cadence != u8::MAX { r.fractional_cadence as f64 / 128.0 } else { 0.0 };
+            round_half_away(r.cadence as f64 + frac)
+        })
+        .filter(|c| (0..=CADENCE_MAX as i64).contains(c))
+        .map(|c| c as u16);
     let speed_mps = if r.enhanced_speed != u32::MAX {
         Some(r.enhanced_speed as f64 / 1000.0)
     } else if r.speed != u16::MAX {
@@ -82,7 +92,7 @@ fn record_point(r: &mesgdef::Record) -> RawPoint {
         None
     };
     RawPoint {
-        point: Point { t_ms: time_ms(r.timestamp), pos, ele_dm, hr },
+        point: Point { t_ms: time_ms(r.timestamp), pos, ele_dm, hr, power, cadence },
         speed_mps,
         distance_m: (r.distance != u32::MAX).then(|| r.distance as f64 / 100.0),
     }

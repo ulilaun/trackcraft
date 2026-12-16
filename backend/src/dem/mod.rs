@@ -281,7 +281,13 @@ mod tests {
     use crate::domain::track::deg_to_e7;
 
     fn pt(lat: f64, lon: f64, ele_m: Option<f64>) -> Point {
-        Point { t_ms: Some(0), pos: Some((deg_to_e7(lat), deg_to_e7(lon))), ele_dm: ele_m.map(|e| (e * 10.0) as i32), hr: None }
+        Point {
+            t_ms: Some(0),
+            pos: Some((deg_to_e7(lat), deg_to_e7(lon))),
+            ele_dm: ele_m.map(|e| (e * 10.0) as i32),
+            hr: None,
+            ..Default::default()
+        }
     }
 
     #[test]

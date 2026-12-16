@@ -163,7 +163,7 @@ mod tests {
     use super::*;
 
     fn pt(lat: i32, lon: i32) -> Point {
-        Point { t_ms: None, pos: Some((lat, lon)), ele_dm: None, hr: None }
+        Point { t_ms: None, pos: Some((lat, lon)), ele_dm: None, hr: None, ..Default::default() }
     }
 
     #[test]

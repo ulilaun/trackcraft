@@ -103,6 +103,26 @@ fn single_session_values_and_conversions() {
 }
 
 #[test]
+fn power_and_cadence_with_fraction_and_invalid_values() {
+    let with = |t: i64, power: u16, cadence: u8, fraction: u8| {
+        let mut r = mesgdef::Record::from(&record(t, 0, Some(120), None));
+        r.power = power;
+        r.cadence = cadence;
+        r.fractional_cadence = fraction;
+        Message::from(r)
+    };
+    let mut msgs = vec![file_id()];
+    msgs.push(with(T0, 230, 85, 64)); // 85,5 -> 86
+    msgs.push(with(T0 + 1, 0, 0, 0xFF)); // Rollen: 0 W und 0/min sind Werte
+    msgs.push(with(T0 + 2, 0xFFFF, 0xFF, 0xFF)); // ungültig = fehlt
+    msgs.push(with(T0 + 3, 4001, 90, 0)); // über 4000 W: Messfehler
+    msgs.push(session(T0, 4, typedef::Sport::RUNNING, typedef::SubSport::GENERIC));
+    let f = import::parse(&encode(msgs, false, false)).unwrap();
+    let got: Vec<_> = f.sessions[0].sections[0].iter().map(|r| (r.point.power, r.point.cadence)).collect();
+    assert_eq!(got, vec![(Some(230), Some(86)), (Some(0), Some(0)), (None, None), (None, Some(90))]);
+}
+
+#[test]
 fn records_follow_session_start_times() {
     let mut msgs = vec![file_id()];
     msgs.extend(records(T0 - 5, 3)); // vor der ersten Session -> erste Session

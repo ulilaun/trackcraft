@@ -1,10 +1,10 @@
-//! Messpunktformat Version 1 (RFC-0022): Testvektor, Pflichtfälle aus Abschnitt 10, Fehlerfälle aus Abschnitt 5
+//! Messpunktformat Version 1 und 2 (RFC-0022): Testvektor, Pflichtfälle aus Abschnitt 10, Fehlerfälle aus Abschnitt 5
 //! und Abgleich mit der Python-Referenzimplementierung aus dem RFC als Orakel.
 
 use trackcraft::domain::track::{self, FormatError, Point};
 
 fn p(t: Option<i64>, pos: Option<(i32, i32)>, ele: Option<i32>, hr: Option<u16>) -> Point {
-    Point { t_ms: t, pos, ele_dm: ele, hr }
+    Point { t_ms: t, pos, ele_dm: ele, hr, ..Default::default() }
 }
 
 fn hex(b: &[u8]) -> String {
@@ -26,6 +26,38 @@ fn vector() -> Vec<Point> {
 
 const VECTOR_HEX: &str =
     "01 03 01 0a 809ac3c5c666 d00f d00f 01 11 808badc803 8407 8407 e0f9f46f d804 c404 01 04 d05a 02 04 01 04 f001 02 00";
+
+const VECTOR_V2_HEX: &str = "02 03 01 0a 809ac3c5c666 d00f d00f 01 11 808badc803 8407 8407 e0f9f46f d804 c404 01 04 d05a 02 04 \
+     01 04 f001 02 00 01 04 9003 0a 0b 01 04 b401 02 00";
+
+fn vector_v2() -> Vec<Point> {
+    vector()
+        .into_iter()
+        .zip([(200, 90), (205, 91), (199, 91)])
+        .map(|(pt, (w, c))| Point { power: Some(w), cadence: Some(c), ..pt })
+        .collect()
+}
+
+#[test]
+fn test_vector_v2_encodes_to_57_bytes() {
+    let b = track::encode(&vector_v2()).unwrap();
+    assert_eq!(b.len(), 57);
+    assert_eq!(hex(&b), hex(&unhex(VECTOR_V2_HEX)));
+    assert_eq!(track::version_of(&b), 2);
+    assert_eq!(track::decode(&b, Some(3)).unwrap(), vector_v2());
+    // ohne Leistung und Trittfrequenz bleibt es bei Version 1
+    assert_eq!(track::version_of(&track::encode(&vector()).unwrap()), 1);
+}
+
+#[test]
+fn v2_cases_roundtrip() {
+    let w = |power: Option<u16>, cadence: Option<u16>, t: i64| Point { t_ms: Some(t), power, cadence, ..Default::default() };
+    // Grenzen, 0 als echter Wert, nur eine der beiden Spalten, Punkt nur mit Leistung
+    roundtrip(&[w(Some(0), None, 0), w(Some(4000), None, 1)]);
+    roundtrip(&[w(None, Some(0), 0), w(None, Some(255), 1), w(None, None, 2)]);
+    roundtrip(&[Point { power: Some(150), ..Default::default() }]);
+    roundtrip(&[Point { cadence: Some(80), ..Default::default() }, w(Some(10), Some(1), 5)]);
+}
 
 #[test]
 fn test_vector_encodes_to_45_bytes() {
@@ -85,6 +117,8 @@ fn encoder_rejects_invalid_input() {
     assert!(track::encode(&[p(None, Some((0, -1_800_000_001)), None, None)]).is_err());
     assert!(track::encode(&[p(None, None, None, Some(0))]).is_err());
     assert!(track::encode(&[p(None, None, None, Some(301))]).is_err());
+    assert!(track::encode(&[Point { power: Some(4001), ..Default::default() }]).is_err());
+    assert!(track::encode(&[Point { cadence: Some(256), ..Default::default() }]).is_err());
 }
 
 #[test]
@@ -95,10 +129,10 @@ fn decoder_rejects_all_error_cases() {
             "Version",
             {
                 let mut b = good.clone();
-                b[0] = 2;
+                b[0] = 3;
                 b
             },
-            FormatError::Version(2),
+            FormatError::Version(3),
         ),
         ("Punktzahl 0", vec![1, 0], FormatError::Count(0)),
         ("Punktzahl zu groß", vec![1, 0xC1, 0x84, 0x3D, 0, 0, 0, 0], FormatError::Count(1_000_001)),
@@ -126,6 +160,13 @@ fn decoder_rejects_all_error_cases() {
         // HF 0 per Hand kodiert: Spalten 0,0,0, HF Modus 1 Länge 1 Wert 0
         ("HF 0", vec![1, 1, 0, 0, 0, 1, 1, 0], FormatError::HeartRate),
         ("HF 301", vec![1, 1, 0, 0, 0, 1, 2, 0xDA, 0x04], FormatError::HeartRate),
+        // Version 2: Spalten Zeit bis HF leer (0, 0, 0, 0), dann Leistung und Trittfrequenz
+        ("V2 ohne neue Spalten", vec![2, 1, 0, 0, 0, 0, 0, 0], FormatError::NonCanonicalVersion),
+        ("V2 abgeschnitten", vec![2, 1, 0, 0, 0, 0, 0], FormatError::Truncated),
+        ("Leistung 4001", vec![2, 1, 0, 0, 0, 0, 1, 2, 0xC2, 0x3E, 0], FormatError::Power),
+        ("Leistung negativ", vec![2, 1, 0, 0, 0, 0, 1, 1, 1, 0], FormatError::Power),
+        ("Trittfrequenz 256", vec![2, 1, 0, 0, 0, 0, 0, 1, 2, 0x80, 0x04], FormatError::Cadence),
+        ("V1 mit Leistungsspalte", vec![1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 0], FormatError::Trailing),
     ];
     for (name, bytes, expected) in cases {
         // Für „Koordinate“ wird die Breite auf 900.000.001 erhöht.
@@ -167,6 +208,7 @@ fn random_case(rng: &mut Rng) -> Vec<Point> {
     let mut t = rng.range(1_500_000_000_000, 1_800_000_000_000);
     let mut la = rng.range(-900_000_000, 900_000_000);
     let mut lo = rng.range(-1_800_000_000, 1_800_000_000);
+    let v2 = rng.chance(33);
     (0..n)
         .map(|i| {
             t += rng.range(-3000, 5000);
@@ -178,7 +220,17 @@ fn random_case(rng: &mut Rng) -> Vec<Point> {
                 rng.chance(pe).then_some(rng.range(-5000, 90000) as i32),
                 rng.chance(ph).then_some(rng.range(1, 300) as u16),
             );
-            if pt.is_empty() { p(Some(i as i64), None, None, None) } else { pt }
+            let pt = if pt.is_empty() { p(Some(i as i64), None, None, None) } else { pt };
+            // Etwa jeder dritte Fall mit Leistung/Trittfrequenz (Version 2)
+            if v2 {
+                Point {
+                    power: rng.chance(60).then(|| rng.range(0, 4000) as u16),
+                    cadence: rng.chance(60).then(|| rng.range(0, 255) as u16),
+                    ..pt
+                }
+            } else {
+                pt
+            }
         })
         .collect()
 }
@@ -217,6 +269,12 @@ fn matches_python_reference() {
                 }
                 if let Some(h) = pt.hr {
                     f.push(format!("\"hr\":{h}"));
+                }
+                if let Some(w) = pt.power {
+                    f.push(format!("\"power\":{w}"));
+                }
+                if let Some(c) = pt.cadence {
+                    f.push(format!("\"cad\":{c}"));
                 }
                 format!("{{{}}}", f.join(","))
             })

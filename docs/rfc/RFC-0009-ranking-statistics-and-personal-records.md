@@ -80,7 +80,7 @@ Keine globalen Leaderboards/Clubs/Challenges/Achievements, FTP-Analysen als V1-Z
 
 ## Belastung und Form
 
-Seit Schemaversion 11 (Entscheidungen Uli 22.11.2026). Leistung (Watt) liegt kaum vor, daher rechnet TrackCraft die Belastung für alle Sportarten aus der Herzfrequenz.
+Seit Schemaversion 11 (Entscheidungen Uli 22.11.2026). Leistung (Watt) liegt kaum vor, daher rechnet TrackCraft die Belastung für alle Sportarten aus der Herzfrequenz. Seit Schemaversion 31 werden Leistung und Trittfrequenz gespeichert und angezeigt (Stufe 1); Belastung aus Leistung (FTP, TSS) folgt erst mit echten Leistungsdaten.
 
 **HF-Zonen** (`hr_zone_sets`, Kontoseite „Herzfrequenz“): maximale HF, Ruhepuls, optional Schwellen-HF; Zonenmodell % der max. HF, % der HF-Reserve (Karvonen, Vorgabe) oder % der Schwellen-HF (Friel, nur mit Schwellen-HF); fünf untere Grenzen in Prozent, aufsteigend, Vorgaben je Modell. Jeder Satz gilt ab einem lokalen Datum. Ein allgemeiner Satz gilt für alle Sportklassen; eine Sportklasse kann eigene Sätze haben, die ab ihrem Datum vorgehen. Vor dem ältesten allgemeinen Satz gilt dieser rückwirkend. Vorschlag für die maximale HF aus dem Geburtstag nach Tanaka (208 − 0,7 × Alter). Anaerob zählt ab der Schwellen-HF, ohne sie ab Beginn von Zone 4.
 
