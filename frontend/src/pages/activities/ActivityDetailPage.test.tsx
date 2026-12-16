@@ -177,6 +177,7 @@ describe("Aktivitätsdetail", () => {
           max_power_w: 712,
           normalized_power_w: 214,
           work_kj: 1310.4,
+          power: { ftp_w: 250, intensity: 0.86, tss: 92, zone_seconds: [600, 1200, 900, 300, 120, 60, 20], zone_set: null },
         },
       } as ReturnType<typeof activity>,
       {
@@ -198,6 +199,8 @@ describe("Aktivitätsdetail", () => {
     expect(screen.queryByText("Ø Herzfrequenz")).toBeNull();
     expect(screen.getByText("NP 214 W · max 712 W · 1.310 kJ").parentElement).toHaveTextContent(/^Ø Leistung182W/);
     expect(screen.getByText("max 121").parentElement).toHaveTextContent(/^Ø Trittfrequenz881\/min/);
+    // TSS mit IF und FTP, sobald ein Leistungszonensatz gilt (#141)
+    expect(screen.getByText("IF 0,86 · FTP 250 W").parentElement).toHaveTextContent(/^TSS92/);
     unmount();
 
     // Laufen: Schritte je Minute (FIT speichert Doppelschritte), keine Leistungskachel
@@ -206,6 +209,7 @@ describe("Aktivitätsdetail", () => {
     expect(screen.getByText("Ø Herzfrequenz")).toBeInTheDocument();
     expect(screen.getByText("max 182").parentElement).toHaveTextContent(/^Ø Schrittfrequenz168Schritte\/min/);
     expect(screen.queryByText("Ø Leistung")).toBeNull();
+    expect(screen.queryByText("TSS")).toBeNull();
   });
 
   it("blättert zu älteren und neueren Aktivitäten, Zurück führt zur Liste", async () => {

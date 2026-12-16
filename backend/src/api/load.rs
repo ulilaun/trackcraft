@@ -1,4 +1,4 @@
-//! Belastung und Form (E7, OpenAPI „Load“): `/hr-zones`, `/form`, `/form/settings`.
+//! Belastung und Form (E7, OpenAPI „Load“): `/hr-zones`, `/power-zones` (#141), `/form`, `/form/settings`.
 
 use std::collections::HashMap;
 
@@ -14,6 +14,7 @@ use super::error::ApiError;
 use super::import::parse_json;
 use crate::activities;
 use crate::load::{self, Error, Forecast, FormQuery, SettingsInput, ZoneSetInput};
+use crate::power::{self, PowerZoneSetInput};
 
 fn error(e: Error) -> Response {
     match e {
@@ -61,6 +62,50 @@ pub async fn delete_zone_set(State(state): State<AppState>, Path(id): Path<Strin
     match load::delete_set(&state.db, &id).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => error(e),
+    }
+}
+
+fn power_error(e: Error) -> Response {
+    match e {
+        Error::NotFound => ApiError::POWER_ZONE_SET_NOT_FOUND.into_response(),
+        Error::Conflict => ApiError::POWER_ZONE_SET_DATE_TAKEN
+            .field("valid_from", "taken", "Another power zone set of this sport class starts on this date")
+            .into_response(),
+        e => error(e),
+    }
+}
+
+pub async fn list_power_zones(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
+    let sets = power::zone_sets(&state.db).await?;
+    Ok(Json(json!({ "data": sets.iter().map(|s| s.to_json()).collect::<Vec<_>>() })))
+}
+
+pub async fn create_power_zone_set(State(state): State<AppState>, body: Bytes) -> Response {
+    let input: PowerZoneSetInput = match parse_json(&body) {
+        Ok(i) => i,
+        Err(e) => return e.into_response(),
+    };
+    match power::create_set(&state.db, &input).await {
+        Ok(s) => (StatusCode::CREATED, Json(json!({ "data": s.to_json() }))).into_response(),
+        Err(e) => power_error(e),
+    }
+}
+
+pub async fn update_power_zone_set(State(state): State<AppState>, Path(id): Path<String>, body: Bytes) -> Response {
+    let input: PowerZoneSetInput = match parse_json(&body) {
+        Ok(i) => i,
+        Err(e) => return e.into_response(),
+    };
+    match power::update_set(&state.db, &id, &input).await {
+        Ok(s) => Json(json!({ "data": s.to_json() })).into_response(),
+        Err(e) => power_error(e),
+    }
+}
+
+pub async fn delete_power_zone_set(State(state): State<AppState>, Path(id): Path<String>) -> Response {
+    match power::delete_set(&state.db, &id).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => power_error(e),
     }
 }
 

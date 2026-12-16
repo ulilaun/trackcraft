@@ -59,6 +59,7 @@ Die Einträge verwenden dieselben Darstellungen wie die API (OpenAPI), damit es 
 | `segment_efforts` | alle Versuche des veröffentlichten Berechnungsstands (Segment, Aktivität, Position, Status, Zeiten, HF); Ränge und Bestzeiten sind daraus abgeleitet |
 | `seasons` | wie `GET /seasons` |
 | `hr_zone_sets`, `form_settings` | wie `GET /hr-zones` bzw. `GET /form/settings` |
+| `power_zone_sets` | wie `GET /power-zones` (#141) |
 | `plan` | `units` (alle Einheiten), `goals`, `templates` wie in `GET /plan` bzw. `GET /plan/templates` |
 | `sport_mappings`, `sub_sports` | wie `GET /sport-mappings` bzw. `GET /sub-sports` |
 | `place_settings` | wie `GET /places/settings` |

@@ -11,6 +11,7 @@ import { useConfig } from "../../hooks/useConfig";
 import { t, type TextKey } from "../../i18n";
 import { localDate } from "../../utils/format";
 import { HeartRateZones } from "./HeartRateZones";
+import { PowerZones } from "./PowerZones";
 import { AVATAR_CLASS, AVATAR_COLORS, age, formOf, formProblem, inputOf, type ProfileForm } from "./profileModel";
 import { useProfile } from "./useProfile";
 
@@ -32,6 +33,7 @@ export function AccountPage() {
         <p className="text-muted">{t("account.loading")}</p>
       )}
       <HeartRateZones today={today} />
+      <PowerZones today={today} />
     </div>
   );
 }

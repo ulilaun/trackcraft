@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { HrZoneSet } from "../../api/client";
+import type { HrZoneSet, PowerZoneSet } from "../../api/client";
 import type { TrackPoint } from "./trackModel";
-import { zoneBands, zoneIndex, zoneRuns, zoneSeconds } from "./zoneModel";
+import { powerZoneBands, powerZoneIndex, powerZoneSeconds, zoneBands, zoneIndex, zoneRuns, zoneSeconds } from "./zoneModel";
 
 const set: HrZoneSet = {
   id: "z",
@@ -62,5 +62,50 @@ describe("zoneModel", () => {
       { zone: 3, from: 4, to: 5 },
     ]);
     expect(zoneRuns(pts, set, 1, 2)).toEqual([{ zone: 1, from: 1, to: 2 }]);
+  });
+});
+
+describe("Leistungszonen (#141)", () => {
+  const set: PowerZoneSet = {
+    id: "p",
+    sport_class: null,
+    valid_from: "2026-01-01",
+    ftp_w: 200,
+    bounds: [55, 75, 90, 105, 120, 150],
+    zones_w: [
+      [0, 109],
+      [110, 149],
+      [150, 179],
+      [180, 209],
+      [210, 239],
+      [240, 299],
+      [300, null],
+    ],
+  };
+  const pp = (timeS: number, power: number | null): TrackPoint => ({
+    timeS,
+    distM: null,
+    lat: null,
+    lon: null,
+    ele: null,
+    hr: null,
+    power,
+    cadence: null,
+    kmh: null,
+  });
+
+  it("Zonen wie im Server, Bänder mit offener Zone 7", () => {
+    expect(powerZoneIndex(0, set)).toBe(0);
+    expect(powerZoneIndex(110, set)).toBe(1);
+    expect(powerZoneIndex(200, set)).toBe(3);
+    expect(powerZoneIndex(900, set)).toBe(6);
+    expect(powerZoneBands(set)).toHaveLength(7);
+    expect(powerZoneBands(set)[6]).toEqual({ zone: 7, from: 300, to: null });
+  });
+
+  it("Sekunden je Zone: Wert gilt bis zum nächsten Punkt, Pausen über 60 s zählen nicht", () => {
+    const pts = [pp(0, 200), pp(10, 320), pp(15, null), pp(20, 100), pp(200, 100), pp(201, 0)];
+    expect(powerZoneSeconds(pts, set)).toEqual([1, 0, 0, 10, 0, 0, 5]);
+    expect(powerZoneSeconds([pp(0, null), pp(1, null)], set)).toBeNull();
   });
 });

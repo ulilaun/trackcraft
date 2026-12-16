@@ -11,7 +11,9 @@ export type SortField =
   | "avg_speed_kmh"
   | "elevation_gain_m"
   | "avg_heart_rate_bpm"
-  | "load";
+  | "load"
+  | "avg_power_w"
+  | "tss";
 
 /**
  * Zeitraum der Liste: Knopfreihe Gesamt · Letzte 12 Wochen · Jahr · Saison · Von–Bis.
@@ -63,7 +65,7 @@ export function readFilter(p: URLSearchParams): ListFilter {
   const sortRaw = p.get("sort") ?? "-start_time";
   const desc = sortRaw.startsWith("-");
   const field = sortRaw.replace(/^-/, "");
-  const fields: SortField[] = ["title", "start_time", "distance_m", "total_time_ms", "avg_speed_kmh", "elevation_gain_m", "avg_heart_rate_bpm", "load"];
+  const fields: SortField[] = ["title", "start_time", "distance_m", "total_time_ms", "avg_speed_kmh", "elevation_gain_m", "avg_heart_rate_bpm", "load", "avg_power_w", "tss"];
   return {
     period: readPeriod(p),
     q: p.get("q") ?? "",

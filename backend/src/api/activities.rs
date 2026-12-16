@@ -68,7 +68,7 @@ pub async fn get_one(State(state): State<AppState>, Path(id): Path<String>) -> R
     match activities::get(&state.db, &id).await? {
         Some(mut a) => {
             a["training_load"] = crate::load::activity_load(&state.db, &id).await?;
-            a["sensors"] = crate::sensors::activity_sensors(&state.db, &id).await?;
+            a["sensors"] = crate::sensors::activity_sensors(&state.cfg, &state.db, &id).await?;
             Ok(Json(json!({ "data": a })))
         }
         None => Err(ApiError::ACTIVITY_NOT_FOUND),

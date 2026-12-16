@@ -103,6 +103,7 @@ where
 
     // Leistung und Trittfrequenz einmalig aus den Originalen nachlesen (Migration 31); endet, wenn alles erledigt ist.
     let sensor_task = tokio::spawn(crate::sensors::backfill_worker(cfg.clone(), db.clone()));
+    let power_task = tokio::spawn(crate::power::worker(cfg.clone(), db.clone()));
 
     // Abruf aus Garmin Connect
     let garmin_task = tokio::spawn(crate::garmin::scheduler(cfg.clone(), db.clone(), garmin, secrets.clone()));
@@ -157,9 +158,10 @@ where
     load_task.abort();
     garmin_task.abort();
     sensor_task.abort();
+    power_task.abort();
     backup_task.abort();
     // Abgebrochene Aufgaben geben ihre Verbindungen frei, bevor die Datenbank geschlossen wird.
-    for t in [maintenance, worker, load_task, garmin_task, sensor_task, backup_task] {
+    for t in [maintenance, worker, load_task, garmin_task, sensor_task, power_task, backup_task] {
         let _ = t.await;
     }
     db.close().await;

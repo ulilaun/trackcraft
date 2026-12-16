@@ -1,12 +1,12 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import type { HrZoneSet } from "../../api/client";
+import type { HrZoneSet, PowerZoneSet } from "../../api/client";
 import { t, type TextKey } from "../../i18n";
 import { distanceUnit, duration, num, toDistance } from "../../utils/format";
 import { available, channelUnit, chartData, nearest, zoomed, type Channel, type TrackPoint, type XAxisKind } from "./trackModel";
 import { RangeRail } from "./RangeRail";
 import { ZoneBar, zoneAreas, ZonesToggle } from "./ZoneBar";
-import { zoneBands, zoneSeconds } from "./zoneModel";
+import { powerZoneBands, powerZoneSeconds, zoneBands, zoneSeconds } from "./zoneModel";
 import { useZonesShown } from "./useZonesShown";
 
 interface Props {
@@ -19,6 +19,10 @@ interface Props {
   zones?: HrZoneSet | null;
   /** Zeit je Zone vom Server für die ganze Aktivität; im Zoom rechnet das Diagramm selbst. */
   zoneTotals?: number[] | null;
+  /** Leistungszonen (#141): gelten statt der HF-Zonen, sobald eine Kurve Leistung zeigt. */
+  powerZones?: PowerZoneSet | null;
+  /** Zeit je Leistungszone vom Server für die ganze Aktivität */
+  powerZoneTotals?: number[] | null;
   /** Gezoomter Ausschnitt als Punktindizes (für die Karte), `null` ohne Zoom. */
   onZoom?: (range: [number, number] | null) => void;
 }
@@ -69,7 +73,17 @@ function Select<T extends string>(props: { label: string; value: T; options: { v
  * Verlauf mit zwei Kurven (RFC-0006): Kurve 1 als Fläche mit Achse links, Kurve 2 als Linie mit Achse rechts,
  * x über Distanz oder Zeit, Zoom durch Ziehen, „Gesamt“ setzt zurück. Hover meldet den Punkt an die Karte.
  */
-export const ActivityChart = memo(function ActivityChart({ points, running, onHover, highlight = null, zones = null, zoneTotals = null, onZoom }: Props) {
+export const ActivityChart = memo(function ActivityChart({
+  points,
+  running,
+  onHover,
+  highlight = null,
+  zones = null,
+  zoneTotals = null,
+  powerZones = null,
+  powerZoneTotals = null,
+  onZoom,
+}: Props) {
   const has = useMemo(() => Object.fromEntries(CHANNELS.map((c) => [c, available(points, c)])) as Record<Channel, boolean>, [points]);
   const firstAvailable = CHANNELS.find((c) => has[c]) ?? "ele";
   const [c1, setC1] = useState<Channel>(has.ele ? "ele" : firstAvailable);
@@ -82,16 +96,23 @@ export const ActivityChart = memo(function ActivityChart({ points, running, onHo
   const second = c2 === "none" || c2 === c1 ? null : c2;
   const all = useMemo(() => chartData(points, xAxis, c1, second, running), [points, xAxis, c1, second, running]);
   const data = useMemo(() => zoomed(all, zoom), [all, zoom]);
-  const canZones = zones != null && has.hr;
-  const showZones = canZones && zonesOn;
   const hrAxis = c1 === "hr" ? "a" : second === "hr" ? "b" : null;
+  const powerAxis = c1 === "power" ? "a" : second === "power" ? "b" : null;
+  // Leistungszonen, sobald Leistung zu sehen ist (#141); sonst HF-Zonen
+  const zoneKind = powerZones != null && powerAxis != null ? "power" : "hr";
+  const canZones = zoneKind === "power" || (zones != null && has.hr);
+  const showZones = canZones && zonesOn;
   const firstI = data[0]?.i;
   const lastI = data[data.length - 1]?.i;
   const zoneSecs = useMemo(() => {
-    if (!showZones || !zones) return null;
+    if (!showZones) return null;
+    const from = firstI ?? 0;
+    const to = lastI ?? points.length - 1;
+    if (zoneKind === "power" && powerZones) return !zoom && powerZoneTotals ? powerZoneTotals : powerZoneSeconds(points, powerZones, from, to);
+    if (!zones) return null;
     if (!zoom && zoneTotals) return zoneTotals;
-    return zoneSeconds(points, zones, firstI ?? 0, lastI ?? points.length - 1);
-  }, [showZones, zones, zoom, zoneTotals, points, firstI, lastI]);
+    return zoneSeconds(points, zones, from, to);
+  }, [showZones, zoneKind, powerZones, powerZoneTotals, zones, zoom, zoneTotals, points, firstI, lastI]);
   const zoomFrom = zoom ? firstI : undefined;
   const zoomTo = zoom ? lastI : undefined;
   useEffect(() => {
@@ -185,7 +206,8 @@ export const ActivityChart = memo(function ActivityChart({ points, running, onHo
               </linearGradient>
             </defs>
             <CartesianGrid stroke="var(--tc-line)" vertical={false} />
-            {showZones && zones && hrAxis && zoneAreas(zoneBands(zones), hrAxis)}
+            {showZones && zoneKind === "power" && powerZones && powerAxis && zoneAreas(powerZoneBands(powerZones), powerAxis, "power")}
+            {showZones && zoneKind === "hr" && zones && hrAxis && zoneAreas(zoneBands(zones), hrAxis)}
             <XAxis
               dataKey="x"
               type="number"
@@ -292,7 +314,7 @@ export const ActivityChart = memo(function ActivityChart({ points, running, onHo
       {zoneSecs && (
         <div className="mt-3 grid gap-1">
           <span className="text-xs text-muted">{t(zoom ? "chart.zones.range" : "chart.zones.all")}</span>
-          <ZoneBar seconds={zoneSecs} testId="chart-zone-bar" />
+          <ZoneBar seconds={zoneSecs} testId="chart-zone-bar" kind={zoneKind} />
         </div>
       )}
     </div>

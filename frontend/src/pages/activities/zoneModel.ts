@@ -1,5 +1,5 @@
 // HF-Zonen in Diagrammen (#122): Bänder hinter der HF-Kurve und Zeit je Zone für einen Ausschnitt; reine Logik ohne React.
-import type { HrZoneSet } from "../../api/client";
+import type { HrZoneSet, PowerZoneSet } from "../../api/client";
 import type { TrackPoint } from "./trackModel";
 
 export const ZONE_COUNT = 5;
@@ -69,6 +69,40 @@ export function zoneRuns(pts: TrackPoint[], set: HrZoneSet, from = 0, to = pts.l
     }
   }
   return out.filter((r) => r.to > r.from);
+}
+
+/** Leistungszonen nach Coggan (#141) */
+export const POWER_ZONE_COUNT = 7;
+
+export function powerZoneBands(set: PowerZoneSet): ZoneBand[] {
+  return set.zones_w.slice(0, POWER_ZONE_COUNT).map(([from, to], i) => ({ zone: i + 1, from, to }));
+}
+
+/** Zone (0-basiert) einer Leistung, wie im Server (`power::PowerZoneSet::zone_of`). */
+export function powerZoneIndex(w: number, set: PowerZoneSet): number {
+  for (let i = Math.min(set.zones_w.length, POWER_ZONE_COUNT) - 1; i > 0; i--) {
+    if (w >= set.zones_w[i]![0]) return i;
+  }
+  return 0;
+}
+
+/**
+ * Sekunden je Leistungszone zwischen `from` und `to`, wie im Server: jeder Wert gilt bis zum nächsten Punkt,
+ * Lücken über 60 s entfallen. `null`, wenn der Ausschnitt keine Leistung hat.
+ */
+export function powerZoneSeconds(pts: TrackPoint[], set: PowerZoneSet, from = 0, to = pts.length - 1): number[] | null {
+  const out = new Array<number>(POWER_ZONE_COUNT).fill(0);
+  let counted = false;
+  for (let i = Math.max(0, from); i < Math.min(to, pts.length - 1); i++) {
+    const a = pts[i]!;
+    const b = pts[i + 1]!;
+    if (a.timeS == null || b.timeS == null || a.power == null) continue;
+    const dt = b.timeS - a.timeS;
+    if (dt <= 0 || dt > MAX_GAP_S) continue;
+    out[powerZoneIndex(a.power, set)]! += dt;
+    counted = true;
+  }
+  return counted ? out : null;
 }
 
 const STORAGE_KEY = "trackcraft.chart.zones";

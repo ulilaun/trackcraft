@@ -107,7 +107,7 @@ paths:
           schema:
             type: string
             default: -start_time
-            enum: [-start_time, start_time, -distance_m, distance_m, -total_time_ms, total_time_ms, -elevation_gain_m, elevation_gain_m, -load, load, title, -title, -avg_speed_kmh, avg_speed_kmh, -avg_heart_rate_bpm, avg_heart_rate_bpm]
+            enum: [-start_time, start_time, -distance_m, distance_m, -total_time_ms, total_time_ms, -elevation_gain_m, elevation_gain_m, -load, load, title, -title, -avg_speed_kmh, avg_speed_kmh, -avg_heart_rate_bpm, avg_heart_rate_bpm, -avg_power_w, avg_power_w, -tss, tss]
         - {$ref: '#/components/parameters/Limit'}
         - {$ref: '#/components/parameters/Offset'}
       responses:
@@ -1054,6 +1054,53 @@ paths:
       responses:
         '204': {description: 'Gelöscht'}
         '404': {$ref: '#/components/responses/NotFound'}
+  /power-zones:
+    get:
+      tags: [Load]
+      operationId: listPowerZoneSets
+      summary: Alle Leistungszonensätze (#141)
+      description: Sortiert nach Sportklasse (allgemein zuerst) und Datum.
+      responses:
+        '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/PowerZoneSetListResponse'}}}}
+    post:
+      tags: [Load]
+      operationId: createPowerZoneSet
+      summary: Leistungszonensatz anlegen
+      description: Gilt wie ein HF-Zonensatz ab `valid_from` für die Sportklasse (`null` = allgemein). Ohne `bounds` gelten die sieben Zonen nach Coggan. Sicherungsrelevant; IF, TSS und Zeit in Zonen werden im Hintergrund neu berechnet. TSS geht nicht in Belastung und Form ein.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PowerZoneSetInput'}
+      responses:
+        '201': {description: 'Angelegt', content: {application/json: {schema: {$ref: '#/components/schemas/PowerZoneSetResponse'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /power-zones/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    patch:
+      tags: [Load]
+      operationId: updatePowerZoneSet
+      summary: Leistungszonensatz ändern
+      description: Fehlende Felder bleiben.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PowerZoneSetInput'}
+      responses:
+        '200': {description: 'Geändert', content: {application/json: {schema: {$ref: '#/components/schemas/PowerZoneSetResponse'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    delete:
+      tags: [Load]
+      operationId: deletePowerZoneSet
+      summary: Leistungszonensatz löschen
+      responses:
+        '204': {description: 'Gelöscht'}
+        '404': {$ref: '#/components/responses/NotFound'}
   /form:
     get:
       tags: [Load]
@@ -1493,7 +1540,7 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/ErrorResponse'}
     Conflict:
-      description: Zustandskonflikt (zum Beispiel `season_overlap` mit `details.season`, `season_name_taken`, `hr_zone_set_date_taken`, `sub_sport_name_taken`, `sub_sport_in_use` mit `details.activity_count` und `details.mapping_count`, `route_already_matched`, `import_state_changed`, `import_not_confirmable`, `operation_running`, `restore_preview_stale`, `acknowledgement_required` (400), `job_not_retryable`, `garmin_not_configured`, `garmin_sync_running`, `activity_without_position`, `elevation_tiles_missing` mit `details.tiles`, `elevation_model_not_covering` mit `details.coverage`).
+      description: Zustandskonflikt (zum Beispiel `season_overlap` mit `details.season`, `season_name_taken`, `hr_zone_set_date_taken`, `power_zone_set_date_taken`, `sub_sport_name_taken`, `sub_sport_in_use` mit `details.activity_count` und `details.mapping_count`, `route_already_matched`, `import_state_changed`, `import_not_confirmable`, `operation_running`, `restore_preview_stale`, `acknowledgement_required` (400), `job_not_retryable`, `garmin_not_configured`, `garmin_sync_running`, `activity_without_position`, `elevation_tiles_missing` mit `details.tiles`, `elevation_model_not_covering` mit `details.coverage`).
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -1609,7 +1656,7 @@ components:
         end_index: {type: integer, minimum: 0}
     Activity:
       type: object
-      required: [id, title, description, location, sport_class, source_sport, sub_sport, start_time, start_time_origin, start_time_original, total_time_ms, total_time_origin, total_time_original_ms, distance_m, distance_origin, elevation_gain_m, elevation_origin, elevation_gain_device_m, elevation_correction, track_edit, avg_speed_kmh, avg_heart_rate_bpm, heart_rate_origin, filtered_outliers_count, max_speed_threshold_kmh, section_count, point_count, has_position, session_index, processing_status, segment_success_count, load, load_method, created_at, updated_at, revision]
+      required: [id, title, description, location, sport_class, source_sport, sub_sport, start_time, start_time_origin, start_time_original, total_time_ms, total_time_origin, total_time_original_ms, distance_m, distance_origin, elevation_gain_m, elevation_origin, elevation_gain_device_m, elevation_correction, track_edit, avg_speed_kmh, avg_heart_rate_bpm, heart_rate_origin, filtered_outliers_count, max_speed_threshold_kmh, section_count, point_count, has_position, session_index, processing_status, segment_success_count, load, load_method, avg_power_w, tss, created_at, updated_at, revision]
       properties:
         id: {$ref: '#/components/schemas/Uuid'}
         title: {type: string, minLength: 1}
@@ -1666,6 +1713,8 @@ components:
         segment_success_count: {type: integer, minimum: 0, description: 'Versuche der Aktivität mit erster Bestzeit oder Verbesserung'}
         load: {type: [number, 'null'], minimum: 0, description: 'Belastung (TRIMP), abgeleitet; null, solange nicht berechnet'}
         load_method: {oneOf: [{$ref: '#/components/schemas/LoadMethod'}, {type: 'null'}]}
+        avg_power_w: {type: [number, 'null'], minimum: 0, description: 'Ø Leistung (#141), abgeleitet; null ohne Leistung oder solange nicht berechnet'}
+        tss: {type: [number, 'null'], minimum: 0, description: 'Training Stress Score, nur mit Leistungszonensatz; nur Kennzahl, geht nicht in die Form ein'}
         created_at: {$ref: '#/components/schemas/Timestamp'}
         updated_at: {$ref: '#/components/schemas/Timestamp'}
         revision: {type: integer, minimum: 1}
@@ -1737,6 +1786,8 @@ components:
             segment_success_count: 3
             load: 182.4
             load_method: samples
+            avg_power_w: null
+            tss: null
             created_at: '2026-10-22T19:02:11.412Z'
             updated_at: '2026-10-22T19:02:11.412Z'
             revision: 1
@@ -1758,7 +1809,7 @@ components:
     ActivityListSummary:
       type: object
       description: Summenzeile über alle gefilterten Aktivitäten, nicht nur die gelieferte Seite (RFC-0006). Summen zählen nur vorhandene Werte.
-      required: [count, distance_m, total_time_ms, elevation_gain_m, activities_without_distance, activities_without_elevation, mixed_sport_classes, avg_speed_kmh, avg_heart_rate_bpm, segment_success_count, load]
+      required: [count, distance_m, total_time_ms, elevation_gain_m, activities_without_distance, activities_without_elevation, mixed_sport_classes, avg_speed_kmh, avg_heart_rate_bpm, segment_success_count, load, avg_power_w, tss]
       properties:
         count: {type: integer, minimum: 0}
         distance_m: {type: number, minimum: 0}
@@ -1771,6 +1822,8 @@ components:
         avg_heart_rate_bpm: {type: [integer, 'null'], minimum: 1, description: 'Zeitgewichtet über Aktivitäten mit Herzfrequenz'}
         segment_success_count: {type: integer, minimum: 0}
         load: {type: [number, 'null'], description: 'Summe der berechneten Belastungen (TRIMP), gerundet'}
+        avg_power_w: {type: [number, 'null'], minimum: 0, description: 'Zeitgewichtet über Aktivitäten mit Leistung'}
+        tss: {type: [number, 'null'], minimum: 0, description: 'Summe der TSS, gerundet'}
     ActivityUpdate:
       type: object
       minProperties: 1
@@ -2709,6 +2762,49 @@ components:
               properties:
                 age: {type: [integer, 'null']}
                 max_hr: {type: [integer, 'null']}
+    PowerZoneSet:
+      type: object
+      required: [id, sport_class, valid_from, ftp_w, bounds, zones_w]
+      properties:
+        id: {$ref: '#/components/schemas/Uuid'}
+        sport_class: {oneOf: [{$ref: '#/components/schemas/SportClass'}, {type: 'null'}], description: 'null = allgemeiner Satz'}
+        valid_from: {type: string, format: date, description: 'Gilt ab diesem lokalen Tag; der älteste allgemeine Satz gilt auch davor'}
+        ftp_w: {type: integer, minimum: 50, maximum: 1000, description: 'Functional Threshold Power'}
+        bounds: {type: array, items: {type: integer, minimum: 20, maximum: 300}, minItems: 6, maxItems: 6, description: 'Untere Grenzen der Zonen 2–7 in Prozent der FTP, aufsteigend (Vorgabe Coggan 55, 75, 90, 105, 120, 150)'}
+        zones_w:
+          type: array
+          minItems: 7
+          maxItems: 7
+          items: {type: array, items: {type: [integer, 'null']}, minItems: 2, maxItems: 2}
+          description: 'Je Zone [von, bis] in Watt; die letzte ist nach oben offen'
+    PowerZoneSetInput:
+      type: object
+      additionalProperties: false
+      properties:
+        sport_class: {oneOf: [{$ref: '#/components/schemas/SportClass'}, {type: 'null'}]}
+        valid_from: {type: string, format: date}
+        ftp_w: {type: integer}
+        bounds: {type: array, items: {type: integer}, minItems: 6, maxItems: 6}
+    PowerZoneSetResponse:
+      type: object
+      required: [data]
+      properties:
+        data: {$ref: '#/components/schemas/PowerZoneSet'}
+    PowerZoneSetListResponse:
+      type: object
+      required: [data]
+      properties:
+        data: {type: array, items: {$ref: '#/components/schemas/PowerZoneSet'}}
+    ActivityPower:
+      type: object
+      description: 'IF, TSS und Zeit in Leistungszonen (#141); ohne gültigen Leistungszonensatz sind alle Werte null.'
+      required: [ftp_w, intensity, tss, zone_seconds, zone_set]
+      properties:
+        ftp_w: {type: [integer, 'null']}
+        intensity: {type: [number, 'null'], minimum: 0, description: 'Intensity Factor = NP / FTP, zwei Nachkommastellen'}
+        tss: {type: [number, 'null'], minimum: 0, description: 'Sekunden mit Leistung × NP × IF / (FTP × 3600) × 100; nur Kennzahl'}
+        zone_seconds: {type: [array, 'null'], items: {type: integer, minimum: 0}, minItems: 7, maxItems: 7}
+        zone_set: {oneOf: [{$ref: '#/components/schemas/PowerZoneSet'}, {type: 'null'}]}
     ActivitySensors:
       type: object
       description: >-
@@ -2725,6 +2821,7 @@ components:
         max_power_w: {type: [integer, 'null'], minimum: 0, maximum: 4000}
         normalized_power_w: {type: [number, 'null'], minimum: 0, description: 'Normalized Power (gleitendes 30-s-Mittel hoch 4), erst ab 30 s Leistung'}
         work_kj: {type: [number, 'null'], minimum: 0}
+        power: {oneOf: [{$ref: '#/components/schemas/ActivityPower'}, {type: 'null'}], description: 'Nur bei `has_power`'}
       examples:
         - {has_power: true, has_cadence: true, avg_cadence: 88, max_cadence: 121, avg_power_w: 182, max_power_w: 712, normalized_power_w: 214, work_kj: 1310.4}
     ActivityLoad:

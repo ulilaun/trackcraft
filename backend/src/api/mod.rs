@@ -125,6 +125,8 @@ pub fn router(state: AppState) -> Router {
         .route("/segments/{id}/name-transfer", get(segments::name_transfer_preview).post(segments::name_transfer))
         .route("/hr-zones", get(load::list_zones).post(load::create_zone_set))
         .route("/hr-zones/{id}", patch(load::update_zone_set).delete(load::delete_zone_set))
+        .route("/power-zones", get(load::list_power_zones).post(load::create_power_zone_set))
+        .route("/power-zones/{id}", patch(load::update_power_zone_set).delete(load::delete_power_zone_set))
         .route("/form", get(load::form))
         .route("/form/settings", get(load::get_settings).patch(load::update_settings))
         .route("/seasons", get(seasons::list).post(seasons::create))

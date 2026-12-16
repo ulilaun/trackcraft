@@ -30,6 +30,7 @@ pub mod places;
 pub mod plan;
 pub mod plan_assist;
 pub mod platform;
+pub mod power;
 pub mod profile;
 pub mod seasons;
 pub mod secrets;

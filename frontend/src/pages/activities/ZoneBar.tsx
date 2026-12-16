@@ -4,15 +4,22 @@ import { t, type TextKey } from "../../i18n";
 import { duration, num } from "../../utils/format";
 import type { ZoneBand } from "./zoneModel";
 
-function zoneTitle(i: number): string {
-  return `Z${i + 1} ${t(`zones.name.${i + 1}` as TextKey)}`;
+/** HF-Zonen (5) oder Leistungszonen nach Coggan (7, #141): Namen und Farben */
+export type ZoneKind = "hr" | "power";
+
+export function zoneColor(kind: ZoneKind, zone: number): string {
+  return kind === "power" ? `var(--color-power-zone-${zone})` : `var(--color-zone-${zone})`;
+}
+
+export function zoneTitle(i: number, kind: ZoneKind = "hr"): string {
+  return `Z${i + 1} ${t(`${kind === "power" ? "powerZones" : "zones"}.name.${i + 1}` as TextKey)}`;
 }
 
 /**
  * Zeit je HF-Zone als gestapelter Balken (#122); jede Zone zeigt Dauer und Anteil, ohne Maus im Tooltip lesbar.
  * `label` steht vor dem Balken (beim Vergleich A bzw. B).
  */
-export function ZoneBar({ seconds, label, testId }: { seconds: number[]; label?: ReactNode; testId?: string }) {
+export function ZoneBar({ seconds, label, testId, kind = "hr" }: { seconds: number[]; label?: ReactNode; testId?: string; kind?: ZoneKind }) {
   const total = seconds.reduce((s, v) => s + v, 0);
   if (total <= 0) return null;
   return (
@@ -22,12 +29,12 @@ export function ZoneBar({ seconds, label, testId }: { seconds: number[]; label?:
         {seconds.map((s, i) => {
           const pct = (s / total) * 100;
           if (pct <= 0) return null;
-          const text = `${zoneTitle(i)}: ${duration(s * 1000)} (${num(pct)} %)`;
+          const text = `${zoneTitle(i, kind)}: ${duration(s * 1000)} (${num(pct)} %)`;
           return (
             <span
               key={i}
               className="flex h-full items-center justify-center overflow-hidden whitespace-nowrap text-[10px] font-semibold text-white"
-              style={{ width: `${pct}%`, background: `var(--color-zone-${i + 1})` }}
+              style={{ width: `${pct}%`, background: zoneColor(kind, i + 1) }}
               title={text}
               data-zone={i + 1}
             >
@@ -44,16 +51,16 @@ export function ZoneBar({ seconds, label, testId }: { seconds: number[]; label?:
  * Zonenbänder als waagrechte Streifen auf der HF-Achse; als Funktion statt Komponente, damit die Bereiche direkte
  * Kinder des Diagramms bleiben.
  */
-export function zoneAreas(bands: ZoneBand[], yAxisId?: string) {
+export function zoneAreas(bands: ZoneBand[], yAxisId?: string, kind: ZoneKind = "hr") {
   return bands.map((b) => (
     <ReferenceArea
       key={`zone-${b.zone}`}
       yAxisId={yAxisId}
       y1={b.from}
-      y2={b.to ?? 400}
+      y2={b.to ?? (kind === "power" ? 5000 : 400)}
       ifOverflow="hidden"
       className="tc-zone-band"
-      fill={`var(--color-zone-${b.zone})`}
+      fill={zoneColor(kind, b.zone)}
       fillOpacity={0.13}
       stroke="none"
       label={{ value: `Z${b.zone}`, position: "insideBottomRight", fill: "var(--tc-muted)", fontSize: 10 }}
