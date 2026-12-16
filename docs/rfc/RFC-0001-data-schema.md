@@ -298,6 +298,12 @@ CREATE TABLE data_state (
 - `garmin_deleted_measurements`: Schlüssel gelöschter Garmin-Messungen, damit der Abruf sie nicht zurückholt.
 - `garmin_settings.health_enabled` (Vorgabe 1), `health_backfill_done`, `health_last_success_ms`, `health_last_error_*`: Abruf der Gesundheitswerte (RFC-0008 Abschnitt 10).
 
+### Leistung und Trittfrequenz (Schemaversion 31)
+
+- `track_sections.format_version` kann 2 sein: Messpunkte mit Leistung und Trittfrequenz (RFC-0022). Abschnitte ohne diese Werte bleiben Version 1.
+- `sensor_backfill`: eine Zeile (`id = 1`) für das einmalige Nachlesen aus den Originaldateien nach der Migration: `before_ms` (nur Aktivitäten, die vorher angelegt wurden), `total`, `processed`, `updated` (Aktivitäten mit neuen Werten), `missing` (Original fehlt oder ist nicht lesbar), `cursor` (zuletzt erledigte Aktivitäts-ID, Fortsetzen nach Neustart) und `finished_at_ms`. Die Werte werden über die Zeitstempel in die gespeicherten Punkte eingetragen; Punktzahl und alle anderen Werte bleiben, Schnitte und Höhenkorrektur bleiben gültig. Stand unter `GET /system` (`sensor_backfill`).
+- Kennwerte (Ø/max. Trittfrequenz, Ø/max. Leistung, Normalized Power, Arbeit) werden nicht gespeichert, sondern beim Lesen aus den geltenden Punkten gerechnet (`GET /activities/{id}`, `sensors`).
+
 ### Track zuschneiden (Schemaversion 28)
 
 - `track_edits`: höchstens eine Zeile je Aktivität (`ON DELETE CASCADE`, RFC-0017 „Track zuschneiden“). `cuts` ist eine JSON-Liste `[[section_index, start_index, end_index], …]` entfernter Punkte (einschließlich, Indizes in `track_sections`), sortiert und ohne Überlappung; dazu `removed_point_count`, `section_count` (Abschnitte danach, eine Lücke teilt einen Abschnitt) und die Werte der Aktivität vor dem ersten Schnitt (`original_start_time_*`, `original_total_time_*`, `original_distance_*`, `original_avg_heart_rate_bpm`, `original_heart_rate_origin`) für „Original wiederherstellen“. `track_sections` bleibt unverändert; wer Punkte liest, wendet die Schnitte an (`calculation::sections`), nur der Schnitt-Dialog liest sie ohne. Ein Ersetzen der Aktivität beim Import löscht die Zeile.

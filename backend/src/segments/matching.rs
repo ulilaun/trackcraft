@@ -961,7 +961,13 @@ mod tests {
         xyt.iter()
             .map(|&(x, y, s)| {
                 let (lat, lon) = deg(x, y);
-                Point { t_ms: Some((s * 1000.0).round() as i64), pos: Some((deg_to_e7(lat), deg_to_e7(lon))), ele_dm: None, hr: Some(120) }
+                Point {
+                    t_ms: Some((s * 1000.0).round() as i64),
+                    pos: Some((deg_to_e7(lat), deg_to_e7(lon))),
+                    ele_dm: None,
+                    hr: Some(120),
+                    ..Default::default()
+                }
             })
             .collect()
     }
@@ -1238,7 +1244,7 @@ mod tests {
     fn heart_rate_is_time_weighted() {
         let pts: Vec<Point> = [(0, 100), (10_000, 160), (20_000, 100)]
             .iter()
-            .map(|&(t, hr)| Point { t_ms: Some(t), pos: None, ele_dm: None, hr: Some(hr) })
+            .map(|&(t, hr)| Point { t_ms: Some(t), pos: None, ele_dm: None, hr: Some(hr), ..Default::default() })
             .collect();
         // 0–10 s 100, 10–15 s 160: (100*10 + 160*5) / 15 = 120
         assert_eq!(heart_rate(&pts, 0, 15_000), (Some(120), Some(160)));

@@ -1691,12 +1691,13 @@ components:
       required: [data]
       properties:
         data:
-          description: '`GET /activities/{id}` ergänzt `training_load`; die Antwort auf PATCH enthält es nicht.'
+          description: '`GET /activities/{id}` ergänzt `training_load` und `sensors`; die Antwort auf PATCH enthält sie nicht.'
           allOf:
             - {$ref: '#/components/schemas/Activity'}
             - type: object
               properties:
                 training_load: {oneOf: [{$ref: '#/components/schemas/ActivityLoad'}, {type: 'null'}]}
+                sensors: {oneOf: [{$ref: '#/components/schemas/ActivitySensors'}, {type: 'null'}]}
         meta:
           type: object
           properties:
@@ -2130,6 +2131,8 @@ components:
         ele_m: {type: array, items: {type: [number, 'null']}}
         hr: {type: array, items: {type: [integer, 'null'], minimum: 1, maximum: 300}}
         dist_m: {type: array, items: {type: [number, 'null'], minimum: 0}, description: 'Kumulierte Strecke im Abschnitt (WGS84 ohne Höhe), null bei Punkten ohne Position'}
+        power_w: {type: array, items: {type: [integer, 'null'], minimum: 0, maximum: 4000}, description: 'Leistung; nur vorhanden, wenn der Abschnitt Leistung hat'}
+        cadence: {type: array, items: {type: [integer, 'null'], minimum: 0, maximum: 255}, description: 'Trittfrequenz wie in der Datei; nur vorhanden, wenn der Abschnitt sie hat'}
     ActivityTrackResponse:
       type: object
       required: [data]
@@ -2706,6 +2709,24 @@ components:
               properties:
                 age: {type: [integer, 'null']}
                 max_hr: {type: [integer, 'null']}
+    ActivitySensors:
+      type: object
+      description: >-
+        Kennwerte aus Leistung und Trittfrequenz (Leistungsdaten Stufe 1), gerechnet aus den geltenden Punkten (mit
+        Schnitten). `null` statt des Objekts, wenn die Aktivität weder Leistung noch Trittfrequenz hat. Pausen über 60 s
+        zählen nicht. Trittfrequenz wie in der Datei: beim Laufen Doppelschritte je Minute (die Oberfläche verdoppelt).
+      required: [has_power, has_cadence, avg_cadence, max_cadence, avg_power_w, max_power_w, normalized_power_w, work_kj]
+      properties:
+        has_power: {type: boolean}
+        has_cadence: {type: boolean}
+        avg_cadence: {type: [number, 'null'], minimum: 0, description: 'Mittel über Punkte mit Tritt (0 = Rollen zählt nicht)'}
+        max_cadence: {type: [integer, 'null'], minimum: 0, maximum: 255}
+        avg_power_w: {type: [number, 'null'], minimum: 0, description: 'Zeitgewichtetes Mittel einschließlich 0 W'}
+        max_power_w: {type: [integer, 'null'], minimum: 0, maximum: 4000}
+        normalized_power_w: {type: [number, 'null'], minimum: 0, description: 'Normalized Power (gleitendes 30-s-Mittel hoch 4), erst ab 30 s Leistung'}
+        work_kj: {type: [number, 'null'], minimum: 0}
+      examples:
+        - {has_power: true, has_cadence: true, avg_cadence: 88, max_cadence: 121, avg_power_w: 182, max_power_w: 712, normalized_power_w: 214, work_kj: 1310.4}
     ActivityLoad:
       type: object
       required: [trimp, aerobic, anaerobic, method, zone_seconds, zone_set]
@@ -3430,7 +3451,7 @@ components:
       properties:
         data:
           type: object
-          required: [uptime_s, started_at, platform, tzdata_version, tls_certificate_expires_at, counts, storage, calculation, jobs, warnings]
+          required: [uptime_s, started_at, platform, tzdata_version, tls_certificate_expires_at, counts, storage, calculation, sensor_backfill, jobs, warnings]
           properties:
             uptime_s: {type: integer, minimum: 0}
             started_at: {$ref: '#/components/schemas/Timestamp'}
@@ -3455,6 +3476,19 @@ components:
                 data_free_bytes: {type: integer, minimum: 0}
                 backup_target_free_bytes: {type: [integer, 'null'], minimum: 0}
             calculation: {$ref: '#/components/schemas/Calculation'}
+            sensor_backfill:
+              description: 'Einmaliges Nachlesen von Leistung und Trittfrequenz aus den Originaldateien (Migration 31)'
+              oneOf:
+                - type: object
+                  required: [status, total, processed, updated, missing, finished_at]
+                  properties:
+                    status: {type: string, enum: [running, done]}
+                    total: {type: integer, minimum: 0}
+                    processed: {type: integer, minimum: 0}
+                    updated: {type: integer, minimum: 0, description: 'Aktivitäten, die neue Werte bekamen'}
+                    missing: {type: integer, minimum: 0, description: 'Originaldatei fehlt oder ist nicht lesbar'}
+                    finished_at: {oneOf: [{$ref: '#/components/schemas/Timestamp'}, {type: 'null'}]}
+                - {type: 'null'}
             jobs:
               type: object
               required: [queued, running, failed]

@@ -200,7 +200,10 @@ fn selection(pts: &[Point], start_index: i64, end_index: i64) -> Result<(usize, 
 
 /// Referenz: Position und Höhe, ohne Zeit und Herzfrequenz (keine Bindung an die Quellaktivität)
 fn reference_of(pts: &[Point], start: usize, end: usize) -> Vec<Point> {
-    pts[start..=end].iter().filter_map(|p| p.pos.map(|pos| Point { t_ms: None, pos: Some(pos), ele_dm: p.ele_dm, hr: None })).collect()
+    pts[start..=end]
+        .iter()
+        .filter_map(|p| p.pos.map(|pos| Point { t_ms: None, pos: Some(pos), ele_dm: p.ele_dm, hr: None, ..Default::default() }))
+        .collect()
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -326,7 +329,7 @@ pub async fn create(cfg: &Validated, db: &Db, c: &Create) -> Result<Value, Creat
     .bind(s0.1)
     .bind(s1.0)
     .bind(s1.1)
-    .bind(track::FORMAT_VERSION as i64)
+    .bind(track::version_of(&blob) as i64)
     .bind(reference.len() as i64)
     .bind(blob)
     .bind(now)
@@ -1033,7 +1036,7 @@ mod tests {
                 t_ms: None,
                 pos: Some((deg_to_e7(48.0 + y / 110_574.0), deg_to_e7(8.0 + x / k))),
                 ele_dm: Some((h * 10.0) as i32),
-                hr: None,
+                ..Default::default()
             })
             .collect()
     }

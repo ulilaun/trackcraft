@@ -154,6 +154,7 @@ async fn system(state: &AppState) -> anyhow::Result<Value> {
             "counts": { "activities": activities, "segments": segments, "efforts": efforts },
             "storage": { "data_free_bytes": data_free.unwrap_or(0), "backup_target_free_bytes": target_free },
             "calculation": crate::calculation::meta(db).await?,
+            "sensor_backfill": crate::sensors::backfill_status(db).await?,
             "jobs": { "queued": queued, "running": running, "failed": failed },
             "warnings": warnings,
     }))

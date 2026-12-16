@@ -382,7 +382,13 @@ mod tests {
     use super::*;
 
     fn p(t: i64, hr: u16) -> Point {
-        Point { t_ms: Some(t * 1000), pos: Some((480_000_000 + t as i32 * 1000, 90_000_000)), ele_dm: Some(4000), hr: Some(hr) }
+        Point {
+            t_ms: Some(t * 1000),
+            pos: Some((480_000_000 + t as i32 * 1000, 90_000_000)),
+            ele_dm: Some(4000),
+            hr: Some(hr),
+            ..Default::default()
+        }
     }
 
     fn sec(from: i64, n: i64) -> Vec<Point> {

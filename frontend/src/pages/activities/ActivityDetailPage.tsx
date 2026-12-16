@@ -9,6 +9,7 @@ import {
   type Activity,
   type ActivityListResponse,
   type ActivityResponse,
+  type ActivitySensors,
   type Effort,
   type EffortListResponse,
   type TrackResponse,
@@ -35,7 +36,7 @@ import { TrimDialog } from "./TrimDialog";
 import { LoadCard } from "./LoadCard";
 import { PlannedUnitCard } from "./PlannedUnitCard";
 import { EffortTable, isRoute, TopResults } from "./SegmentEfforts";
-import { hasPosition, mergeSections, pointRange, trackStartMs } from "./trackModel";
+import { cadenceUnit, cadenceValue, hasPosition, mergeSections, pointRange, trackStartMs } from "./trackModel";
 
 /** Woher die Detailseite geöffnet wurde (RFC-0006 „Navigation“). */
 export interface DetailOrigin {
@@ -61,6 +62,12 @@ function useNeighbours(a: Activity | undefined, timeZone: string | undefined) {
     return i >= 0 ? list[i + 1] : undefined;
   };
   return { older: after(older.data), newer: after(newer.data) };
+}
+
+/** Unterzeile der Leistungskachel: NP, Spitze und Arbeit, soweit vorhanden. */
+function powerSub(s: ActivitySensors): string {
+  const v = (x: number | null, digits = 0) => (x != null ? num(x, digits) : "–");
+  return t("detail.kpi.powerSub", { np: v(s.normalized_power_w), max: v(s.max_power_w), kj: v(s.work_kj) });
 }
 
 function originText(origin: string | null, key: "elevation" | "distance" | "time"): string | undefined {
@@ -239,7 +246,8 @@ export function ActivityDetailPage() {
             unit={elevationUnit()}
             sub={elevationText(a)}
           />
-          <KpiCard label={t("detail.kpi.hr")} value={a.avg_heart_rate_bpm ?? "–"} unit="bpm" />
+          {/* Kacheln für Sensorwerte nur, wenn es Daten gibt (Uli 16.12.2026) */}
+          {a.avg_heart_rate_bpm != null && <KpiCard label={t("detail.kpi.hr")} value={a.avg_heart_rate_bpm} unit="bpm" />}
           <KpiCard
             label={t("detail.kpi.load")}
             value={a.training_load ? num(a.training_load.trimp) : "–"}
@@ -250,6 +258,22 @@ export function ActivityDetailPage() {
                 : t("detail.kpi.loadSub", { aerobic: num(a.training_load.aerobic), anaerobic: num(a.training_load.anaerobic) }))
             }
           />
+          {a.sensors?.has_power && (
+            <KpiCard
+              label={t("detail.kpi.power")}
+              value={a.sensors.avg_power_w != null ? num(a.sensors.avg_power_w) : "–"}
+              unit="W"
+              sub={powerSub(a.sensors)}
+            />
+          )}
+          {a.sensors?.has_cadence && (
+            <KpiCard
+              label={t(running ? "detail.kpi.steps" : "detail.kpi.cadence")}
+              value={a.sensors.avg_cadence != null ? num(cadenceValue(a.sensors.avg_cadence, running) ?? 0) : "–"}
+              unit={cadenceUnit(running)}
+              sub={a.sensors.max_cadence != null ? t("detail.kpi.max", { value: num(cadenceValue(a.sensors.max_cadence, running) ?? 0) }) : undefined}
+            />
+          )}
           {/* Segmente flach über beide Spalten (Uli 22.11.2026) */}
           <section className="col-span-2 flex items-baseline gap-3 rounded-card border border-line bg-card px-4 py-2.5 shadow-sm" data-testid="kpi-segments">
             <span className="text-xs font-medium text-muted">{t("detail.kpi.segments")}</span>

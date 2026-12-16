@@ -34,7 +34,7 @@ fn tz() -> chrono_tz::Tz {
 /// Punkt in Nord-Richtung: `m` Meter vom Start (1 m ≈ 89,9 Einheiten 1e-7 Grad Breite).
 fn pt(t_s: i64, north_m: f64) -> Point {
     let lat = 478_520_000 + (north_m / 111_195.0 * 1e7).round() as i32;
-    Point { t_ms: Some(1_700_000_000_000 + t_s * 1000), pos: Some((lat, 117_350_000)), ele_dm: None, hr: None }
+    Point { t_ms: Some(1_700_000_000_000 + t_s * 1000), pos: Some((lat, 117_350_000)), ele_dm: None, hr: None, ..Default::default() }
 }
 
 // ---------- Formaterkennung und GPX ----------
@@ -88,6 +88,22 @@ fn gpx_reads_tracks_sections_and_extensions() {
     assert_eq!(s.sections[0][1].point.t_ms, Some(ms("2026-10-04T05:20:43.5Z")));
     assert_eq!(s.sections[1][0].point.t_ms, Some(ms("2026-10-04T04:00:00Z")), "Zeitzone +02:00");
     assert_eq!(s.sections[1][1].point.t_ms, None, "Punkt ohne Zeit bleibt gespeichert");
+}
+
+#[test]
+fn gpx_reads_cadence_and_power() {
+    let g = r#"<gpx xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1"><trk><trkseg>
+      <trkpt lat="47.85" lon="11.73"><time>2026-10-04T05:20:42Z</time>
+        <extensions><power>251.5</power><gpxtpx:TrackPointExtension><gpxtpx:hr>130</gpxtpx:hr><gpxtpx:cad>88</gpxtpx:cad></gpxtpx:TrackPointExtension></extensions></trkpt>
+      <trkpt lat="47.85" lon="11.73"><time>2026-10-04T05:20:43Z</time>
+        <extensions><gpxtpx:TrackPointExtension><gpxtpx:power>0</gpxtpx:power><gpxtpx:cad>300</gpxtpx:cad></gpxtpx:TrackPointExtension></extensions></trkpt>
+      <trkpt lat="47.85" lon="11.73"><time>2026-10-04T05:20:44Z</time><extensions><power>5000</power></extensions></trkpt>
+    </trkseg></trk></gpx>"#;
+    let s = gpx::parse(g.as_bytes()).unwrap();
+    let pts: Vec<_> = s.sections[0].iter().map(|r| (r.point.power, r.point.cadence)).collect();
+    // 251,5 rundet weg von null; 0 W ist ein echter Wert; Trittfrequenz über 255 und Leistung über 4000 fehlen
+    assert_eq!(pts, vec![(Some(252), Some(88)), (Some(0), None), (None, None)]);
+    assert_eq!(s.sections[0][0].point.hr, Some(130));
 }
 
 #[test]

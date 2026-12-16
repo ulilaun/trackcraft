@@ -65,11 +65,23 @@ pub fn write(meta: &Meta<'_>, sections: &[Vec<Point>]) -> Option<String> {
             if let Some(t) = p.t_ms {
                 let _ = write!(s, "<time>{}</time>", timestamp(t));
             }
-            if let Some(hr) = p.hr {
-                let _ = write!(
-                    s,
-                    "<extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>{hr}</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions>"
-                );
+            if p.hr.is_some() || p.cadence.is_some() || p.power.is_some() {
+                s.push_str("<extensions>");
+                if p.hr.is_some() || p.cadence.is_some() {
+                    s.push_str("<gpxtpx:TrackPointExtension>");
+                    if let Some(hr) = p.hr {
+                        let _ = write!(s, "<gpxtpx:hr>{hr}</gpxtpx:hr>");
+                    }
+                    if let Some(cad) = p.cadence {
+                        let _ = write!(s, "<gpxtpx:cad>{cad}</gpxtpx:cad>");
+                    }
+                    s.push_str("</gpxtpx:TrackPointExtension>");
+                }
+                // Leistung wie Strava: eigenes Element unter `extensions` (die TrackPointExtension kennt keine Leistung)
+                if let Some(w) = p.power {
+                    let _ = write!(s, "<power>{w}</power>");
+                }
+                s.push_str("</extensions>");
             }
             s.push_str("</trkpt>\n");
         }
@@ -84,7 +96,7 @@ mod tests {
     use super::*;
 
     fn pt(t: i64, lat: i32, lon: i32, ele: Option<i32>, hr: Option<u16>) -> Point {
-        Point { t_ms: Some(t), pos: Some((lat, lon)), ele_dm: ele, hr }
+        Point { t_ms: Some(t), pos: Some((lat, lon)), ele_dm: ele, hr, ..Default::default() }
     }
 
     #[test]
@@ -104,6 +116,21 @@ mod tests {
         // Abschnitt ohne Position fällt weg, Punkt ohne Position ebenso
         assert_eq!(g.matches("<trkseg>").count(), 2);
         assert_eq!(g.matches("<trkpt").count(), 2);
+    }
+
+    #[test]
+    fn writes_cadence_and_power_readable_by_import() {
+        let meta = Meta { title: "x", description: None, sport_class: "cycling", start_time_ms: 0 };
+        let p = Point { power: Some(0), cadence: Some(92), ..pt(1_700_000_000_000, 1, 2, None, Some(130)) };
+        let q = Point { power: Some(310), ..pt(1_700_000_001_000, 3, 4, None, None) };
+        let g = write(&meta, &[vec![p, q]]).unwrap();
+        assert!(g.contains(
+            "<extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>130</gpxtpx:hr><gpxtpx:cad>92</gpxtpx:cad></gpxtpx:TrackPointExtension><power>0</power></extensions>"
+        ));
+        assert!(g.contains("<extensions><power>310</power></extensions>"));
+        let back = crate::import::gpx::parse(g.as_bytes()).unwrap();
+        let got: Vec<Point> = back.sections[0].iter().map(|r| r.point).collect();
+        assert_eq!(got, vec![p, q]);
     }
 
     #[test]

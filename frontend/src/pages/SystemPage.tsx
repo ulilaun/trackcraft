@@ -87,6 +87,16 @@ function Operation({ info, tz }: { info: SystemInfo; tz?: string }) {
             <span className="ml-2 text-muted">{dateTime(calculation.published_at, tz, true)}</span>
           )}
         </Row>
+        {info.sensor_backfill && (
+          <Row label={t("system.sensorBackfill")}>
+            {info.sensor_backfill.status === "running"
+              ? t("system.sensorBackfill.running", { processed: num(info.sensor_backfill.processed), total: num(info.sensor_backfill.total) })
+              : t("system.sensorBackfill.done", { updated: num(info.sensor_backfill.updated) })}
+            {info.sensor_backfill.missing > 0 && (
+              <span className="ml-2 text-muted">{t("system.sensorBackfill.missing", { missing: num(info.sensor_backfill.missing) })}</span>
+            )}
+          </Row>
+        )}
         <Row label={t("system.jobs")}>
           {t("system.jobsValue", { queued: num(jobs.queued), running: num(jobs.running), failed: num(jobs.failed) })}
         </Row>

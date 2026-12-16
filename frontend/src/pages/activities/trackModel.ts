@@ -1,5 +1,6 @@
 // Trackdaten für Karte und Diagramm der Detailseite (RFC-0006 „Aktivitätsdetail“); reine Logik ohne React.
 import type { TrackSection } from "../../api/client";
+import { t } from "../../i18n";
 import { elevationUnit, paceUnit, speedUnit, toDistance, toElevation, toSpeed } from "../../utils/format";
 
 export interface TrackPoint {
@@ -11,11 +12,15 @@ export interface TrackPoint {
   lon: number | null;
   ele: number | null;
   hr: number | null;
+  /** Leistung in Watt */
+  power: number | null;
+  /** Trittfrequenz wie in der Datei (Laufen: Doppelschritte je Minute) */
+  cadence: number | null;
   /** Geschwindigkeit in km/h über ein kurzes Zeitfenster. */
   kmh: number | null;
 }
 
-export type Channel = "ele" | "speed" | "hr";
+export type Channel = "ele" | "speed" | "hr" | "power" | "cadence";
 export type XAxisKind = "distance" | "time";
 
 /** Halbe Fensterbreite für die Geschwindigkeit; ausgedünnte Punkte liegen meist schon weiter auseinander. */
@@ -40,6 +45,8 @@ export function mergeSections(sections: TrackSection[]): TrackPoint[] {
         lon: s.lon[i] ?? null,
         ele: s.ele_m[i] ?? null,
         hr: s.hr[i] ?? null,
+        power: s.power_w?.[i] ?? null,
+        cadence: s.cadence?.[i] ?? null,
         kmh: null,
       });
     }
@@ -80,17 +87,61 @@ export function paceMin(kmh: number | null): number | null {
 export function channelValue(p: TrackPoint, c: Channel, running: boolean): number | null {
   if (c === "ele") return p.ele == null ? null : toElevation(p.ele);
   if (c === "hr") return p.hr;
+  if (c === "power") return p.power;
+  if (c === "cadence") return cadenceValue(p.cadence, running);
   if (running) return paceMin(p.kmh);
   return p.kmh == null ? null : toSpeed(p.kmh);
 }
 
+/** Trittfrequenz zur Anzeige: beim Laufen Schritte je Minute (FIT speichert Doppelschritte). */
+export function cadenceValue(v: number | null, running: boolean): number | null {
+  return v == null ? null : running ? v * 2 : v;
+}
+
+/** Einheit der Trittfrequenz: Umdrehungen bzw. beim Laufen Schritte je Minute. */
+export function cadenceUnit(running: boolean): string {
+  return t(running ? "detail.unit.steps" : "detail.unit.cadence");
+}
+
 /** Einheit eines Kanals für Achse und Tooltip. */
 export function channelUnit(c: Channel, running: boolean): string {
+  if (c === "power") return "W";
+  if (c === "cadence") return cadenceUnit(running);
   return c === "ele" ? elevationUnit() : c === "hr" ? "bpm" : running ? paceUnit() : speedUnit();
 }
 
 export function available(pts: TrackPoint[], c: Channel): boolean {
-  return pts.some((p) => (c === "ele" ? p.ele : c === "hr" ? p.hr : p.kmh) != null);
+  const v = (p: TrackPoint) =>
+    c === "ele" ? p.ele : c === "hr" ? p.hr : c === "power" ? p.power : c === "cadence" ? p.cadence : p.kmh;
+  return pts.some((p) => v(p) != null);
+}
+
+/** Halbe Fensterbreite der Leistungsglättung im Diagramm (Sekunden); Leistung schwankt von Sekunde zu Sekunde stark. */
+export const POWER_SMOOTH_HALF_S = 5;
+
+/** Gleitendes Mittel über ±`POWER_SMOOTH_HALF_S` Sekunden, nur für die Darstellung. */
+export function smoothByTime(pts: TrackPoint[], v: (number | null)[]): (number | null)[] {
+  return v.map((x, i) => {
+    const t0 = pts[i]?.timeS;
+    if (x == null || t0 == null) return x;
+    let sum = 0;
+    let n = 0;
+    for (let k = i; k >= 0 && (pts[k]!.timeS ?? -Infinity) >= t0 - POWER_SMOOTH_HALF_S; k--) {
+      const y = v[k];
+      if (y != null) {
+        sum += y;
+        n++;
+      }
+    }
+    for (let k = i + 1; k < v.length && (pts[k]!.timeS ?? Infinity) <= t0 + POWER_SMOOTH_HALF_S; k++) {
+      const y = v[k];
+      if (y != null) {
+        sum += y;
+        n++;
+      }
+    }
+    return n > 0 ? sum / n : x;
+  });
 }
 
 export interface ChartDatum {
@@ -135,8 +186,9 @@ export function channelSeries(pts: TrackPoint[], c: Channel, running: boolean): 
 
 /** Datenreihe für das Diagramm; Punkte ohne x-Wert entfallen, kurze Messlücken sind überbrückt. */
 export function chartData(pts: TrackPoint[], xAxis: XAxisKind, c1: Channel, c2: Channel | null, running: boolean): ChartDatum[] {
-  const va = channelSeries(pts, c1, running);
-  const vb = c2 ? channelSeries(pts, c2, running) : null;
+  const series = (c: Channel) => (c === "power" ? smoothByTime(pts, channelSeries(pts, c, running)) : channelSeries(pts, c, running));
+  const va = series(c1);
+  const vb = c2 ? series(c2) : null;
   const out: ChartDatum[] = [];
   pts.forEach((p, i) => {
     const x = xAxis === "distance" ? (p.distM != null ? toDistance(p.distM) : null) : p.timeS;

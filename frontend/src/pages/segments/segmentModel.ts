@@ -183,6 +183,8 @@ export function referencePoints(track: SegmentTrackResponse["data"]): TrackPoint
     lon: track.lon[i] ?? null,
     ele: track.ele_m[i] ?? null,
     hr: null,
+    power: null,
+    cadence: null,
     kmh: null,
   }));
 }

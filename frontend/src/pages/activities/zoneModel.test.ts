@@ -22,7 +22,7 @@ const set: HrZoneSet = {
   anaerobic_from_bpm: 152,
 };
 
-const pt = (timeS: number | null, hr: number | null): TrackPoint => ({ timeS, distM: null, lat: null, lon: null, ele: null, hr, kmh: null });
+const pt = (timeS: number | null, hr: number | null): TrackPoint => ({ timeS, distM: null, lat: null, lon: null, ele: null, hr, power: null, cadence: null, kmh: null });
 
 describe("zoneModel", () => {
   it("baut fünf Bänder, die letzte nach oben offen", () => {

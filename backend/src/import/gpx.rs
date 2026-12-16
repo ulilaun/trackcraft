@@ -1,12 +1,12 @@
 //! GPX-Parser (RFC-0008 Abschnitt 3, RFC-0011 „XML“): nur `<trk>/<trkseg>/<trkpt>`, Zeit, Höhe und die
-//! Garmin-TrackPointExtension `hr`. Eine Datei mit `<!DOCTYPE` wird abgewiesen, Entitäten werden nie aufgelöst
+//! Garmin-TrackPointExtension `hr` und `cad` sowie Leistung (`power` als Erweiterung, wie Strava und Garmin sie schreiben). Eine Datei mit `<!DOCTYPE` wird abgewiesen, Entitäten werden nie aufgelöst
 //! außer den fünf vordefinierten und Zeichenreferenzen. Routen (`<rte>`) und Wegpunkte (`<wpt>`) werden ignoriert.
 
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 
 use super::{FileValues, ImportError, ParsedSession, RawPoint};
-use crate::domain::track::{HR_MAX, HR_MIN, LAT_MAX, LON_MAX, Point, deg_to_e7, round_half_away};
+use crate::domain::track::{CADENCE_MAX, HR_MAX, HR_MIN, LAT_MAX, LON_MAX, POWER_MAX, Point, deg_to_e7, round_half_away};
 
 fn invalid(msg: impl Into<String>) -> ImportError {
     ImportError::InvalidFile(msg.into())
@@ -75,6 +75,8 @@ struct Pending {
     ele: Option<f64>,
     time: Option<i64>,
     hr: Option<f64>,
+    cad: Option<f64>,
+    power: Option<f64>,
 }
 
 #[derive(Default)]
@@ -129,6 +131,9 @@ impl State {
             ("time", "trkpt") if in_point => self.point.as_mut().unwrap().time = parse_time(value),
             // Garmin TrackPointExtension v1/v2: …/extensions/TrackPointExtension/hr
             ("hr", "TrackPointExtension") if in_point => self.point.as_mut().unwrap().hr = value.parse::<f64>().ok(),
+            ("cad", "TrackPointExtension") if in_point => self.point.as_mut().unwrap().cad = value.parse::<f64>().ok(),
+            // Leistung: `<extensions><power>` (Strava) oder `gpxtpx:power` in der TrackPointExtension
+            ("power", "extensions" | "TrackPointExtension") if in_point => self.point.as_mut().unwrap().power = value.parse::<f64>().ok(),
             ("trkpt", "trkseg") => {
                 if let (Some(p), Some(seg)) = (self.point.take(), self.segment.as_mut()) {
                     let point = Point {
@@ -136,6 +141,8 @@ impl State {
                         pos: p.pos,
                         ele_dm: p.ele.map(|m| round_half_away(m * 10.0) as i32),
                         hr: p.hr.map(round_half_away).filter(|h| (HR_MIN as i64..=HR_MAX as i64).contains(h)).map(|h| h as u16),
+                        power: p.power.map(round_half_away).filter(|w| (0..=POWER_MAX as i64).contains(w)).map(|w| w as u16),
+                        cadence: p.cad.map(round_half_away).filter(|c| (0..=CADENCE_MAX as i64).contains(c)).map(|c| c as u16),
                     };
                     if !point.is_empty() {
                         seg.push(RawPoint { point, speed_mps: None, distance_m: None });

@@ -79,7 +79,7 @@ describe("activityCompareModel", () => {
   });
 
   it("legt beide Aktivitäten auf gemeinsame Stützstellen über der Distanz", () => {
-    const pt = (distM: number, kmh: number): TrackPoint => ({ timeS: 0, distM, lat: 47, lon: 9, ele: null, hr: null, kmh });
+    const pt = (distM: number, kmh: number): TrackPoint => ({ timeS: 0, distM, lat: 47, lon: 9, ele: null, hr: null, power: null, cadence: null, kmh });
     const pa = [pt(0, 20), pt(500, 22), pt(1000, 24)];
     const pb = [pt(0, 30), pt(1000, 31), pt(2000, 32)];
     const data = compareChartData(pa, pb, "speed", false);
