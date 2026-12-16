@@ -90,4 +90,27 @@ describe("activityCompareModel", () => {
     expect(data[600]).toMatchObject({ x: 2, a: null, b: 32, ia: null, ib: 2 });
     expect(nearestDatum(data, 1.001)?.x).toBe(1);
   });
+
+  it("vergleicht Leistung geglättet und Trittfrequenz, beim Laufen in Schritten", () => {
+    const pt = (i: number, power: number | null, cadence: number | null): TrackPoint => ({
+      timeS: i,
+      distM: i * 10,
+      lat: 47,
+      lon: 9,
+      ele: null,
+      hr: null,
+      power,
+      cadence,
+      kmh: 36,
+    });
+    // A: ein Ausreißer von 1100 W in 100 W, B: konstant 200 W
+    const pa = Array.from({ length: 21 }, (_, i) => pt(i, i === 10 ? 1100 : 100, 85));
+    const pb = Array.from({ length: 21 }, (_, i) => pt(i, 200, null));
+    const power = compareChartData(pa, pb, "power", false);
+    const mid = power.find((d) => d.ia === 10)!;
+    expect(mid.a).toBeCloseTo(100 + 1000 / 11, 5);
+    expect(mid.b).toBe(200);
+    const cad = compareChartData(pa, pb, "cadence", true);
+    expect(cad[0]).toMatchObject({ a: 170, b: null });
+  });
 });

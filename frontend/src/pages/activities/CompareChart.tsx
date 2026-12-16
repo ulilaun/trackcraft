@@ -28,10 +28,11 @@ function secondsOf(load: ActivityLoad | null | undefined, pts: TrackPoint[]): nu
   return zoneSeconds(pts, load.zone_set);
 }
 
-const CHANNELS: Channel[] = ["speed", "hr", "ele"];
+const CHANNELS: Channel[] = ["speed", "hr", "ele", "power", "cadence"];
 
 function channelLabel(c: Channel, running: boolean): string {
   if (c === "speed") return t(running ? "detail.chart.pace" : "detail.chart.speed");
+  if (c === "cadence") return t(running ? "detail.chart.steps" : "detail.chart.cadence");
   return t(`detail.chart.${c}` as TextKey);
 }
 

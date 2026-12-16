@@ -4,7 +4,7 @@
 import type { ActivityDetail, Effort, SegmentKind } from "../../api/client";
 import { t, type TextKey } from "../../i18n";
 import { dist, distanceUnit, distWithUnit, duration, elev, elevationUnit, num, paceSeconds, paceUnit, shortLength, speed, speedUnit, toDistance, toSpeed } from "../../utils/format";
-import { channelSeries, type Channel, type TrackPoint } from "./trackModel";
+import { channelSeries, smoothByTime, type Channel, type TrackPoint } from "./trackModel";
 
 export type Tone = "better" | "worse" | "neutral";
 
@@ -205,8 +205,10 @@ export function compareChartData(pa: TrackPoint[], pb: TrackPoint[], c: Channel,
   const end = Math.max(ia.d[ia.d.length - 1] ?? 0, ib.d[ib.d.length - 1] ?? 0);
   if (end <= 0) return [];
   const step = end / SAMPLES;
-  const va = channelSeries(pa, c, running);
-  const vb = channelSeries(pb, c, running);
+  // Leistung wie im Verlauf über ±5 s geglättet, sonst springt sie von Sekunde zu Sekunde
+  const series = (p: TrackPoint[]) => (c === "power" ? smoothByTime(p, channelSeries(p, c, running)) : channelSeries(p, c, running));
+  const va = series(pa);
+  const vb = series(pb);
   const out: CompareDatum[] = [];
   for (let k = 0; k <= SAMPLES; k++) {
     const m = k * step;
