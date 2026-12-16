@@ -42,10 +42,12 @@ pub(crate) const BASE: &str = "SELECT a.id, a.title, a.description, a.location, 
      AND NOT EXISTS (SELECT 1 FROM segment_efforts p WHERE p.segment_id = e.segment_id AND p.status = 'valid' \
        AND p.calculation_version_id = e.calculation_version_id AND p.duration_ms <= e.duration_ms \
        AND (p.start_time_ms, p.activity_id, p.attempt_position) < (e.start_time_ms, e.activity_id, e.attempt_position))) \
-    AS segment_success_count, l.trimp AS load_trimp, l.method AS load_method \
+    AS segment_success_count, l.trimp AS load_trimp, l.method AS load_method, \
+    pw.avg_power_w AS power_avg_w, pw.power_seconds AS power_seconds, pw.tss AS power_tss \
     FROM activities a LEFT JOIN activity_calculations c ON c.activity_id = a.id \
     AND c.calculation_version_id = (SELECT id FROM calculation_versions WHERE status = 'published') \
     LEFT JOIN activity_loads l ON l.activity_id = a.id \
+    LEFT JOIN activity_power pw ON pw.activity_id = a.id \
     LEFT JOIN elevation_corrections ec ON ec.activity_id = a.id \
     LEFT JOIN track_edits te ON te.activity_id = a.id";
 
@@ -108,6 +110,9 @@ pub(crate) fn activity_json(r: &SqliteRow) -> Value {
         // Belastung (E7), abgeleitet; `null`, solange nicht berechnet
         "load": r.get::<Option<f64>, _>("load_trimp").map(|v| (v * 10.0).round() / 10.0),
         "load_method": r.get::<Option<String>, _>("load_method"),
+        // Leistung (#141), abgeleitet; `null` ohne Leistung oder solange nicht berechnet; TSS nur mit Leistungszonensatz
+        "avg_power_w": r.get::<Option<f64>, _>("power_avg_w").map(f64::round),
+        "tss": r.get::<Option<f64>, _>("power_tss").map(f64::round),
         "created_at": timestamp(r.get("created_at_ms")),
         "updated_at": timestamp(r.get("updated_at_ms")),
         "revision": r.get::<i64, _>("revision"),
@@ -155,6 +160,10 @@ pub enum Sort {
     SpeedAsc,
     HeartRateDesc,
     HeartRateAsc,
+    PowerDesc,
+    PowerAsc,
+    TssDesc,
+    TssAsc,
 }
 
 impl Sort {
@@ -176,6 +185,10 @@ impl Sort {
             "avg_speed_kmh" => Self::SpeedAsc,
             "-avg_heart_rate_bpm" => Self::HeartRateDesc,
             "avg_heart_rate_bpm" => Self::HeartRateAsc,
+            "-avg_power_w" => Self::PowerDesc,
+            "avg_power_w" => Self::PowerAsc,
+            "-tss" => Self::TssDesc,
+            "tss" => Self::TssAsc,
             _ => return None,
         })
     }
@@ -200,6 +213,10 @@ impl Sort {
             Self::SpeedAsc => "(x.distance_m IS NULL OR x.total_time_ms <= 0), x.distance_m * 1.0 / x.total_time_ms ASC, x.id ASC",
             Self::HeartRateDesc => "x.avg_heart_rate_bpm IS NULL, x.avg_heart_rate_bpm DESC, x.id DESC",
             Self::HeartRateAsc => "x.avg_heart_rate_bpm IS NULL, x.avg_heart_rate_bpm ASC, x.id ASC",
+            Self::PowerDesc => "x.power_avg_w IS NULL, x.power_avg_w DESC, x.id DESC",
+            Self::PowerAsc => "x.power_avg_w IS NULL, x.power_avg_w ASC, x.id ASC",
+            Self::TssDesc => "x.power_tss IS NULL, x.power_tss DESC, x.id DESC",
+            Self::TssAsc => "x.power_tss IS NULL, x.power_tss ASC, x.id ASC",
         }
     }
 }
@@ -293,7 +310,9 @@ pub async fn list(cfg: &Validated, db: &Db, q: &ListQuery) -> anyhow::Result<(Ve
          count(DISTINCT x.sport_class) AS classes, \
          sum(CASE WHEN x.avg_heart_rate_bpm IS NOT NULL THEN x.avg_heart_rate_bpm * x.total_time_ms END) AS hr_weighted, \
          sum(CASE WHEN x.avg_heart_rate_bpm IS NOT NULL THEN x.total_time_ms END) AS hr_time, \
-         coalesce(sum(x.segment_success_count), 0) AS successes, sum(x.load_trimp) AS load \
+         coalesce(sum(x.segment_success_count), 0) AS successes, sum(x.load_trimp) AS load, \
+         sum(x.power_avg_w * x.power_seconds) AS power_weighted, sum(CASE WHEN x.power_avg_w IS NOT NULL THEN x.power_seconds END) AS power_time, \
+         sum(x.power_tss) AS tss \
          FROM ({BASE}) x WHERE {where_sql}"
     );
     let s = bind_all!(sqlx::query(sqlx::AssertSqlSafe(sum_sql)), &binds).fetch_one(&db.reader).await?;
@@ -320,6 +339,12 @@ pub async fn list(cfg: &Validated, db: &Db, q: &ListQuery) -> anyhow::Result<(Ve
         "segment_success_count": s.get::<i64, _>("successes"),
         // Summe der berechneten Belastungen (E7)
         "load": s.get::<Option<f64>, _>("load").map(|v| v.round()),
+        // Leistung (#141): Mittel nach Zeit mit Leistung, TSS als Summe
+        "avg_power_w": match (s.get::<Option<f64>, _>("power_weighted"), s.get::<Option<i64>, _>("power_time")) {
+            (Some(w), Some(t)) if t > 0 => Some((w / t as f64).round()),
+            _ => None,
+        },
+        "tss": s.get::<Option<f64>, _>("tss").map(f64::round),
     });
     Ok((rows.iter().map(activity_json).collect(), n, summary))
 }

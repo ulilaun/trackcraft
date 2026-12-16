@@ -328,6 +328,10 @@ export interface Activity {
   /** Belastung (TRIMP), abgeleitet; `null`, solange nicht berechnet. */
   load: number | null;
   load_method: LoadMethod | null;
+  /** Ø Leistung (#141), abgeleitet; `null` ohne Leistung */
+  avg_power_w?: number | null;
+  /** Training Stress Score, nur mit Leistungszonensatz; nur Kennzahl */
+  tss?: number | null;
   revision: number;
 }
 
@@ -349,6 +353,8 @@ export interface ActivitySensors {
   max_power_w: number | null;
   normalized_power_w: number | null;
   work_kj: number | null;
+  /** Nur mit Leistung (#141) */
+  power?: ActivityPower | null;
 }
 
 /** Vorschlag für den Vergleich (#107, #118): ähnliche Aktivität; Anteil von A neben B und umgekehrt. */
@@ -374,6 +380,10 @@ export interface ActivitySummary {
   segment_success_count: number;
   /** Summe der berechneten Belastungen (TRIMP), gerundet */
   load: number | null;
+  /** Zeitgewichtet über Aktivitäten mit Leistung (#141) */
+  avg_power_w?: number | null;
+  /** Summe der TSS */
+  tss?: number | null;
 }
 
 export interface ActivityListResponse {
@@ -963,6 +973,43 @@ export interface HrZonesResponse {
 
 export interface HrZoneSetResponse {
   data: HrZoneSet;
+}
+
+/** Leistungszonensatz (#141): FTP und sieben Zonen nach Coggan */
+export interface PowerZoneSet {
+  id: string;
+  /** `null`: allgemeiner Satz */
+  sport_class: SportClass | null;
+  valid_from: string;
+  ftp_w: number;
+  /** Untere Grenzen der Zonen 2–7 in Prozent der FTP */
+  bounds: number[];
+  /** Je Zone [von, bis] in Watt; die letzte Zone ist nach oben offen. */
+  zones_w: [number, number | null][];
+}
+
+export interface PowerZoneSetInput {
+  sport_class?: SportClass | null;
+  valid_from?: string;
+  ftp_w?: number;
+  bounds?: number[];
+}
+
+export interface PowerZonesResponse {
+  data: PowerZoneSet[];
+}
+
+export interface PowerZoneSetResponse {
+  data: PowerZoneSet;
+}
+
+/** IF, TSS und Zeit in Leistungszonen einer Aktivität; ohne Zonensatz alles `null`. */
+export interface ActivityPower {
+  ftp_w: number | null;
+  intensity: number | null;
+  tss: number | null;
+  zone_seconds: number[] | null;
+  zone_set: PowerZoneSet | null;
 }
 
 export interface ActivityLoad {

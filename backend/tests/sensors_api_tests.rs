@@ -13,7 +13,7 @@ use trackcraft::api::{self, AppState};
 use trackcraft::config::{self, Validated};
 use trackcraft::db::Db;
 use trackcraft::domain::track::{self, Point};
-use trackcraft::{sensors, startup};
+use trackcraft::{power, sensors, startup};
 
 const HOST: &str = "trackcraft.test";
 const ORIGIN: &str = "https://trackcraft.test";
@@ -207,4 +207,66 @@ async fn backfill_counts_missing_originals() {
     sensors::backfill_all(&f.cfg, &f.db).await.unwrap();
     let (_, sys) = send(&f, Method::GET, "/api/v1/system", None).await;
     assert_eq!(sys["data"]["sensor_backfill"]["missing"], 1);
+}
+
+/// Stufe 2 (#141): Leistungszonensatz → IF, TSS und Zeit in Zonen im Detail, Leistung und TSS in Liste und Summe.
+#[tokio::test]
+async fn power_zones_give_intensity_tss_and_list_fields() {
+    let f = fixture().await;
+    let id = import(&f).await;
+    power::refresh(&f.cfg, &f.db).await.unwrap();
+
+    // Ohne Satz: Ø Leistung (90 s × 200 W, 30 s × 0 W), aber kein TSS
+    let (st, list) = send(&f, Method::GET, "/api/v1/activities?sort=-avg_power_w", None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(list["data"][0]["avg_power_w"], 150.0);
+    assert_eq!(list["data"][0]["tss"], Value::Null);
+    assert_eq!(list["meta"]["summary"]["avg_power_w"], 150.0);
+    let (_, d) = send(&f, Method::GET, &format!("/api/v1/activities/{id}"), None).await;
+    assert_eq!(d["data"]["sensors"]["power"]["tss"], Value::Null);
+    assert_eq!(d["data"]["sensors"]["power"]["zone_set"], Value::Null);
+
+    let (st, set) =
+        send(&f, Method::POST, "/api/v1/power-zones", Some(json!({ "sport_class": "cycling", "valid_from": "2026-01-01", "ftp_w": 200 })))
+            .await;
+    assert_eq!(st, StatusCode::CREATED, "{set}");
+    assert_eq!(set["data"]["bounds"], json!([55, 75, 90, 105, 120, 150]));
+    assert_eq!(set["data"]["zones_w"][1], json!([110, 149]));
+    let (st, err) =
+        send(&f, Method::POST, "/api/v1/power-zones", Some(json!({ "sport_class": "cycling", "valid_from": "2026-01-01", "ftp_w": 210 })))
+            .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(err["error"]["code"], "power_zone_set_date_taken");
+    let (st, _) = send(&f, Method::POST, "/api/v1/power-zones", Some(json!({ "valid_from": "2026-01-01", "ftp_w": 20 }))).await;
+    assert!(st.is_client_error());
+
+    power::refresh(&f.cfg, &f.db).await.unwrap();
+    let (_, d) = send(&f, Method::GET, &format!("/api/v1/activities/{id}"), None).await;
+    let p = &d["data"]["sensors"]["power"];
+    assert_eq!(p["ftp_w"], 200);
+    assert_eq!(p["zone_seconds"], json!([30, 0, 0, 90, 0, 0, 0]), "200 W = 100 % FTP liegt in Zone 4");
+    let intensity = p["intensity"].as_f64().unwrap();
+    assert!(intensity > 0.8 && intensity < 1.0, "{intensity}");
+    assert_eq!(p["zone_set"]["id"], set["data"]["id"]);
+    let (_, list) = send(&f, Method::GET, "/api/v1/activities?sort=-tss", None).await;
+    let tss = list["data"][0]["tss"].as_f64().unwrap();
+    assert_eq!(Some(tss), p["tss"].as_f64());
+    assert_eq!(list["meta"]["summary"]["tss"].as_f64(), Some(tss));
+
+    // FTP ändern rechnet neu, Löschen nimmt den TSS wieder weg
+    let sid = set["data"]["id"].as_str().unwrap();
+    let (st, _) = send(&f, Method::PATCH, &format!("/api/v1/power-zones/{sid}"), Some(json!({ "ftp_w": 400 }))).await;
+    assert_eq!(st, StatusCode::OK);
+    power::refresh(&f.cfg, &f.db).await.unwrap();
+    let (_, list) = send(&f, Method::GET, "/api/v1/activities", None).await;
+    assert!(list["data"][0]["tss"].as_f64().unwrap() < tss);
+    let (st, _) = send(&f, Method::DELETE, &format!("/api/v1/power-zones/{sid}"), None).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    let (st, _) = send(&f, Method::DELETE, &format!("/api/v1/power-zones/{sid}"), None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    power::refresh(&f.cfg, &f.db).await.unwrap();
+    let (_, list) = send(&f, Method::GET, "/api/v1/power-zones", None).await;
+    assert_eq!(list["data"], json!([]));
+    let (_, list) = send(&f, Method::GET, "/api/v1/activities", None).await;
+    assert_eq!(list["data"][0]["tss"], Value::Null);
 }

@@ -65,6 +65,14 @@
   --color-zone-3: #eab308;
   --color-zone-4: #f97316;
   --color-zone-5: #ef4444;
+  /* Leistungszonen nach Coggan (#141): sieben Zonen */
+  --color-power-zone-1: #94a3b8;
+  --color-power-zone-2: #3b82f6;
+  --color-power-zone-3: #22c55e;
+  --color-power-zone-4: #eab308;
+  --color-power-zone-5: #f97316;
+  --color-power-zone-6: #ef4444;
+  --color-power-zone-7: #a855f7;
 }
 
 body {

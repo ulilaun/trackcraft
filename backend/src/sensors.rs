@@ -160,7 +160,10 @@ pub async fn backfill_activity(cfg: &Validated, db: &Db, id: &str) -> anyhow::Re
     if !changed {
         return Ok(Outcome::Unchanged);
     }
+    // Leistungswerte (#141) hängen an den Messpunkten: neu berechnen
+    sqlx::query("DELETE FROM activity_power WHERE activity_id = ?").bind(id).execute(&mut *tx).await?;
     tx.commit().await?;
+    crate::power::wake();
     Ok(Outcome::Updated)
 }
 
@@ -252,7 +255,7 @@ pub async fn backfill_all(cfg: &Validated, db: &Db) -> anyhow::Result<()> {
 
 /// Leistung je Sekunde eines Abschnitts: der Wert eines Punkts gilt bis zum nächsten Punkt, höchstens bis zur Pause.
 /// Pausen trennen die Folgen, damit das 30-s-Mittel nicht über sie hinweg läuft.
-fn power_runs(points: &[Point]) -> Vec<Vec<f64>> {
+pub fn power_runs(points: &[Point]) -> Vec<Vec<f64>> {
     let timed: Vec<(i64, u16)> = points.iter().filter_map(|p| Some((p.t_ms?, p.power?))).collect();
     let mut runs = vec![];
     let mut run: Vec<f64> = vec![];
@@ -326,10 +329,17 @@ pub fn summary(sections: &[Vec<Point>]) -> Value {
 }
 
 /// Kennwerte einer Aktivität (Aktivitätsdetail).
-pub async fn activity_sensors(db: &Db, id: &str) -> anyhow::Result<Value> {
-    let mut conn = db.reader.acquire().await?;
-    let sections = crate::calculation::sections(&mut conn, id).await?;
-    Ok(summary(&sections))
+/// Mit `power`: IF, TSS und Zeit in Leistungszonen (#141), sobald ein Leistungszonensatz gilt.
+pub async fn activity_sensors(cfg: &Validated, db: &Db, id: &str) -> anyhow::Result<Value> {
+    let sections = {
+        let mut conn = db.reader.acquire().await?;
+        crate::calculation::sections(&mut conn, id).await?
+    };
+    let mut v = summary(&sections);
+    if v.get("has_power") == Some(&Value::Bool(true)) {
+        v["power"] = crate::power::activity_power(cfg, db, id, &sections).await?;
+    }
+    Ok(v)
 }
 
 #[cfg(test)]

@@ -155,13 +155,17 @@ pub async fn shift_to(db: &Db, tz: Tz, today: NaiveDate) -> anyhow::Result<Optio
     ] {
         sqlx::query(sql).bind(&modifier).execute(&mut *tx).await?;
     }
-    let zone_sets: Vec<String> = sqlx::query_scalar("SELECT id FROM hr_zone_sets ORDER BY valid_from DESC").fetch_all(&mut *tx).await?;
-    for id in zone_sets {
-        sqlx::query("UPDATE hr_zone_sets SET valid_from = date(valid_from, ?1) WHERE id = ?2")
-            .bind(&modifier)
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
+    // Absteigend, damit sich die Daten beim Verschieben nicht gegenseitig im eindeutigen Index treffen
+    for table in ["hr_zone_sets", "power_zone_sets"] {
+        let ids: Vec<String> =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT id FROM {table} ORDER BY valid_from DESC"))).fetch_all(&mut *tx).await?;
+        for id in ids {
+            sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE {table} SET valid_from = date(valid_from, ?1) WHERE id = ?2")))
+                .bind(&modifier)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+        }
     }
 
     let now = Utc::now().timestamp_millis();

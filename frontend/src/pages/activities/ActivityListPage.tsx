@@ -69,7 +69,7 @@ function gain(m: number | null): string {
   return m == null ? "–" : shortLength(m);
 }
 
-function SumRow({ s, shown, sport }: { s: ActivitySummary; shown: number; sport: Activity["sport_class"] | undefined }) {
+function SumRow({ s, shown, sport, power }: { s: ActivitySummary; shown: number; sport: Activity["sport_class"] | undefined; power: boolean }) {
   return (
     <tr className="bg-card-2 font-semibold">
       <td className="px-3 py-2.5 text-left">
@@ -85,6 +85,12 @@ function SumRow({ s, shown, sport }: { s: ActivitySummary; shown: number; sport:
       <td className="num px-3 py-2.5 text-right">{gain(s.elevation_gain_m)}</td>
       <td className="num px-3 py-2.5 text-right">{s.avg_heart_rate_bpm ?? "–"}</td>
       <td className="num px-3 py-2.5 text-right">{s.load == null ? "–" : num(s.load)}</td>
+      {power && (
+        <>
+          <td className="num px-3 py-2.5 text-right">{s.avg_power_w == null ? "–" : num(s.avg_power_w)}</td>
+          <td className="num px-3 py-2.5 text-right">{s.tss == null ? "–" : num(s.tss)}</td>
+        </>
+      )}
     </tr>
   );
 }
@@ -184,6 +190,7 @@ export function ActivityListPage() {
   const rows = list.data?.pages.flatMap((p) => p.data) ?? [];
   const meta = list.data?.pages[0]?.meta;
   const s = meta?.summary;
+  const power = rows.some((a) => a.avg_power_w != null) || s?.avg_power_w != null;
   const remaining = meta ? meta.total - rows.length : 0;
 
   const sortTh = (field: SortField, key: TextKey, align: "left" | "right" = "right") => (
@@ -342,6 +349,9 @@ export function ActivityListPage() {
                   {sortTh("elevation_gain_m", "list.col.gain")}
                   {sortTh("avg_heart_rate_bpm", "list.col.hr")}
                   {sortTh("load", "list.col.load")}
+                  {/* Leistungsspalten nur, wenn eine gezeigte Aktivität Leistung hat (#141) */}
+                  {power && sortTh("avg_power_w", "list.col.power")}
+                  {power && sortTh("tss", "list.col.tss")}
                 </tr>
               </thead>
               <tbody>
@@ -375,12 +385,18 @@ export function ActivityListPage() {
                       {a.load == null ? "–" : num(a.load)}
                       {a.load_method === "estimated" && <span className="ml-0.5 text-muted">*</span>}
                     </td>
+                    {power && (
+                      <>
+                        <td className="num px-3 py-2.5 text-right">{a.avg_power_w == null ? "–" : num(a.avg_power_w)}</td>
+                        <td className="num px-3 py-2.5 text-right">{a.tss == null ? "–" : num(a.tss)}</td>
+                      </>
+                    )}
                   </tr>
                 ))}
               </tbody>
               {s && (
                 <tfoot className="border-t border-line">
-                  <SumRow s={s} shown={rows.length} sport={filter.sport ?? rows[0]?.sport_class} />
+                  <SumRow s={s} shown={rows.length} sport={filter.sport ?? rows[0]?.sport_class} power={power} />
                 </tfoot>
               )}
             </table>

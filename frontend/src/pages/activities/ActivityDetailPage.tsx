@@ -274,6 +274,14 @@ export function ActivityDetailPage() {
               sub={a.sensors.max_cadence != null ? t("detail.kpi.max", { value: num(cadenceValue(a.sensors.max_cadence, running) ?? 0) }) : undefined}
             />
           )}
+          {/* TSS nur als Kennzahl, Form rechnet weiter mit TRIMP (#141, Uli 16.12.2026) */}
+          {a.sensors?.power?.tss != null && (
+            <KpiCard
+              label={t("detail.kpi.tss")}
+              value={num(a.sensors.power.tss)}
+              sub={t("detail.kpi.tssSub", { if: num(a.sensors.power.intensity ?? 0, 2), ftp: num(a.sensors.power.ftp_w ?? 0) })}
+            />
+          )}
           {/* Segmente flach über beide Spalten (Uli 22.11.2026) */}
           <section className="col-span-2 flex items-baseline gap-3 rounded-card border border-line bg-card px-4 py-2.5 shadow-sm" data-testid="kpi-segments">
             <span className="text-xs font-medium text-muted">{t("detail.kpi.segments")}</span>
@@ -320,6 +328,8 @@ export function ActivityDetailPage() {
             highlight={highlight}
             zones={a.training_load?.zone_set ?? null}
             zoneTotals={a.training_load?.method === "samples" ? a.training_load.zone_seconds : null}
+            powerZones={a.sensors?.power?.zone_set ?? null}
+            powerZoneTotals={a.sensors?.power?.zone_seconds ?? null}
             onZoom={setZoomRange}
           />
         </Card>

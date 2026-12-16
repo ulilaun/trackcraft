@@ -298,6 +298,11 @@ CREATE TABLE data_state (
 - `garmin_deleted_measurements`: Schlüssel gelöschter Garmin-Messungen, damit der Abruf sie nicht zurückholt.
 - `garmin_settings.health_enabled` (Vorgabe 1), `health_backfill_done`, `health_last_success_ms`, `health_last_error_*`: Abruf der Gesundheitswerte (RFC-0008 Abschnitt 10).
 
+### Leistungszonen, IF und TSS (Schemaversion 32)
+
+- `power_zone_sets`: Leistungszonensätze wie `hr_zone_sets` (#141): `sport_class` (NULL = allgemein), `valid_from`, `ftp_w` (50–1000) und `bounds` (JSON, untere Grenzen der Zonen 2–7 in Prozent der FTP, Vorgabe Coggan 55, 75, 90, 105, 120, 150); eindeutig je Sportklasse und Datum. Sicherungsrelevant, im Export unter `power_zone_sets`.
+- `activity_power`: abgeleitete Leistungswerte je Aktivität für Liste und Summen (`avg_power_w`, `normalized_power_w`, `power_seconds`, `zone_set_id`, `ftp_w`, `intensity`, `tss`, `zone_seconds`), mit `inputs_hash` (Formelversion, Revision der Aktivität, Zonensatz) wie `activity_loads`. Aktivitäten ohne Leistung haben eine Zeile ohne Werte. Das Nachlesen der Sensorwerte löscht die Zeile der geänderten Aktivität. Nicht sicherungsrelevant.
+
 ### Leistung und Trittfrequenz (Schemaversion 31)
 
 - `track_sections.format_version` kann 2 sein: Messpunkte mit Leistung und Trittfrequenz (RFC-0022). Abschnitte ohne diese Werte bleiben Version 1.

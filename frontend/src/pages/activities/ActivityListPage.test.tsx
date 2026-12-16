@@ -8,6 +8,8 @@ import { activity, config, json, summary } from "./testData";
 const calls: string[] = [];
 let total = 1;
 let seasons: Season[] = [];
+/** Aktivität mit Leistung und TSS (#141) */
+let power = false;
 
 function Where() {
   const l = useLocation();
@@ -33,6 +35,7 @@ beforeEach(() => {
   calls.length = 0;
   total = 1;
   seasons = [];
+  power = false;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
@@ -52,10 +55,16 @@ beforeEach(() => {
         title: running ? "Lauf am Fluss" : `Runde ${offset}`,
         sport_class: running ? "running" : "cycling",
         avg_speed_kmh: running ? 10 : 25,
+        ...(power ? { avg_power_w: 182, tss: 92 } : {}),
       });
       return json(200, {
         data: [a],
-        meta: { total, limit: 50, offset, summary: summary({ count: total, mixed_sport_classes: total > 1 }) },
+        meta: {
+          total,
+          limit: 50,
+          offset,
+          summary: summary({ count: total, mixed_sport_classes: total > 1, ...(power ? { avg_power_w: 182, tss: 1234 } : {}) }),
+        },
       });
     }),
   );
@@ -70,6 +79,25 @@ describe("Aktivitätenliste", () => {
     expect(screen.getAllByText("25,0 km/h").length).toBe(2);
     expect(screen.getByText("Letzte 12 Wochen", { selector: "div" })).toBeInTheDocument();
     expect(screen.getAllByText("312 m").length).toBe(2);
+  });
+
+  it("Spalten Ø W und TSS nur mit Leistung (#141)", async () => {
+    const { unmount } = setup();
+    await screen.findByText("Runde 0");
+    expect(screen.queryByRole("columnheader", { name: /Ø W/ })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: /TSS/ })).toBeNull();
+    unmount();
+
+    power = true;
+    setup("/aktivitaeten?sort=-tss");
+    await screen.findByText("Runde 0");
+    expect(screen.getByRole("columnheader", { name: /Ø W/ })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /TSS/ })).toBeInTheDocument();
+    expect(calls[calls.length - 1]).toContain("sort=-tss");
+    const row = screen.getByText("Runde 0").closest("tr")!;
+    expect(within(row).getByText("182")).toBeInTheDocument();
+    expect(within(row).getByText("92")).toBeInTheDocument();
+    expect(screen.getByText("1.234")).toBeInTheDocument();
   });
 
   it("CSV-Export steckt im Menü „Weitere Aktionen“ rechts oben (#126)", async () => {

@@ -218,6 +218,7 @@ async fn document(state: &AppState) -> anyhow::Result<(Value, Vec<Entry>, Vec<St
         "segment_efforts": efforts,
         "seasons": crate::seasons::list(db).await?.iter().map(|s| s.to_json(today)).collect::<Vec<_>>(),
         "hr_zone_sets": crate::load::zone_sets(db).await?.iter().map(|s| s.to_json()).collect::<Vec<_>>(),
+        "power_zone_sets": crate::power::zone_sets(db).await?.iter().map(|s| s.to_json()).collect::<Vec<_>>(),
         "form_settings": crate::load::settings(db).await?.to_json(),
         "plan": {
             "units": units,
