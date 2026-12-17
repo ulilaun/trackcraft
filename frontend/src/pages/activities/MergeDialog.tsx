@@ -12,7 +12,19 @@ import { dateTime, distWithUnit, duration } from "../../utils/format";
  * Vorgänger und Nachfolger mit gleicher Sportart, ohne Überschneidung und mit kurzer Pause. Die frühere Aktivität bleibt
  * mit Titel, Beschreibung und Untertyp; „Wieder trennen“ legt alle Teile wieder an.
  */
-export function MergeDialog({ activity: a, timeZone, onClose }: { activity: Activity; timeZone?: string; onClose: () => void }) {
+/** `onCancel` (Abbrechen, Schließen) führt z. B. zurück in den Bearbeiten-Dialog; ohne ihn gilt `onClose`. */
+export function MergeDialog({
+  activity: a,
+  timeZone,
+  onClose,
+  onCancel,
+}: {
+  activity: Activity;
+  timeZone?: string;
+  onClose: () => void;
+  onCancel?: () => void;
+}) {
+  const cancel = onCancel ?? onClose;
   const candidates = useQuery({
     queryKey: ["activities", "merge-candidates", a.id],
     queryFn: () => apiGet<MergeCandidatesResponse>(`/activities/${a.id}/merge-candidates`),
@@ -87,7 +99,7 @@ export function MergeDialog({ activity: a, timeZone, onClose }: { activity: Acti
     <Dialog
       title={t("merge.title")}
       busy={busy}
-      onClose={onClose}
+      onClose={cancel}
       footer={
         <div className="flex w-full flex-wrap items-center gap-2">
           {a.merge && (
@@ -96,7 +108,7 @@ export function MergeDialog({ activity: a, timeZone, onClose }: { activity: Acti
             </button>
           )}
           <div className="min-w-0 flex-1 text-sm">{failure && <span className="text-danger">{problemText(failure)}</span>}</div>
-          <button type="button" className={secondaryButton} onClick={onClose} disabled={busy}>
+          <button type="button" className={secondaryButton} onClick={cancel} disabled={busy}>
             {t("dialog.close")}
           </button>
         </div>

@@ -31,7 +31,17 @@ const signedMetres = signedShortLength;
  * Höhe korrigieren (#105, Uli 02.12.2026): Höhe aus Copernicus GLO-30, nur auf Anforderung. Zeigt je passender Methode den
  * Aufstieg, der herauskäme; überschreibt die Korrektur eine aufgezeichnete Höhe, steht die Warnung vor dem Übernehmen.
  */
-export function ElevationDialog({ activity: a, onClose }: { activity: Activity; onClose: () => void }) {
+/** `onCancel` (Abbrechen, Schließen) führt z. B. zurück in den Bearbeiten-Dialog; ohne ihn gilt `onClose`. */
+export function ElevationDialog({
+  activity: a,
+  onClose,
+  onCancel,
+}: {
+  activity: Activity;
+  onClose: () => void;
+  onCancel?: () => void;
+}) {
+  const cancel = onCancel ?? onClose;
   const queryClient = useQueryClient();
   const flash = useFlash();
   const preview = useQuery({
@@ -71,7 +81,7 @@ export function ElevationDialog({ activity: a, onClose }: { activity: Activity; 
   return (
     <Dialog
       title={t("elevation.title")}
-      onClose={onClose}
+      onClose={cancel}
       busy={busy}
       footer={
         <>
@@ -80,7 +90,7 @@ export function ElevationDialog({ activity: a, onClose }: { activity: Activity; 
               {restore.isPending ? t("elevation.restoring") : t("elevation.restore")}
             </button>
           )}
-          <button type="button" className={secondaryButton} onClick={onClose} disabled={busy}>
+          <button type="button" className={secondaryButton} onClick={cancel} disabled={busy}>
             {t("edit.cancel")}
           </button>
           <button type="button" className={primaryButton} disabled={!p || !method || busy} onClick={() => method && apply.mutate(method)}>

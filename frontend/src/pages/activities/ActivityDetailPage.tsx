@@ -381,10 +381,20 @@ export function ActivityDetailPage() {
           onMerge={() => setDialog("merge")}
         />
       )}
-      {dialog === "merge" && <MergeDialog activity={a} timeZone={cfg?.timezone} onClose={() => setDialog(null)} />}
-      {dialog === "elevation" && <ElevationDialog activity={a} onClose={() => setDialog(null)} />}
+      {dialog === "merge" && (
+        <MergeDialog activity={a} timeZone={cfg?.timezone} onClose={() => setDialog(null)} onCancel={() => setDialog("edit")} />
+      )}
+      {dialog === "elevation" && (
+        <ElevationDialog activity={a} onClose={() => setDialog(null)} onCancel={() => setDialog("edit")} />
+      )}
       {dialog === "trim" && cfg && (
-        <TrimDialog activity={a} tileUrl={cfg.map.tile_url} attribution={cfg.map.attribution} onClose={() => setDialog(null)} />
+        <TrimDialog
+          activity={a}
+          tileUrl={cfg.map.tile_url}
+          attribution={cfg.map.attribution}
+          onClose={() => setDialog(null)}
+          onCancel={() => setDialog("edit")}
+        />
       )}
       {(dialog === "segment" || dialog === "route") && cfg && (
         <CreateSegmentDialog
