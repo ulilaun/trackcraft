@@ -226,6 +226,7 @@ paths:
       description: |
         RFC-0019 „Einzelne Aktivität“. Die Datei aus dem Archiv, Byte für Byte, als Anhang `<JJJJ-MM-TT-HHMM>-<titel>.fit` bzw. `.gpx`.
         Aktivitäten aus derselben Datei liefern dieselbe Datei. `404 original_missing`, wenn die Datei im Archiv fehlt.
+        Eine zusammengefügte Aktivität (#132) liefert ein ZIP mit den Originalen aller Teile, benannt nach Start und Titel des Teils.
       responses:
         '200':
           description: 'Originaldatei'
@@ -234,6 +235,7 @@ paths:
           content:
             application/vnd.ant.fit: {schema: {type: string, format: binary}}
             application/gpx+xml: {schema: {type: string, format: binary}}
+            application/zip: {schema: {type: string, format: binary}}
         '404': {$ref: '#/components/responses/NotFound'}
   /activities/{id}/gpx:
     parameters:
@@ -397,6 +399,78 @@ paths:
       description: 'Verwirft alle Schnitte und setzt Start, Gesamtzeit, Distanz und Herzfrequenz auf die Werte vor dem ersten Schnitt; ohne Schnitte unverändert. Sicherungsrelevant.'
       responses:
         '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/ActivityResponse'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /activities/{id}/merge-candidates:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    get:
+      tags: [Activities]
+      operationId: getMergeCandidates
+      summary: Vorgänger und Nachfolger zum Zusammenfügen
+      description: |
+        #132. Die zeitlich direkt vorige bzw. nächste Aktivität, wenn sie dieselbe Sportklasse hat, sich nicht überschneidet
+        (das wäre eine Dublette) und die Pause höchstens `max_gap_ms` dauert; sonst null. `blocked_reason` nennt, was vorher
+        zurückzusetzen ist: `track_edited` (Schnitte, #106) oder `elevation_corrected` (Höhenkorrektur, #105), jeweils an
+        einer der beiden Aktivitäten.
+      responses:
+        '200':
+          description: 'OK'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                additionalProperties: false
+                properties:
+                  data:
+                    type: object
+                    required: [previous, next, max_gap_ms]
+                    additionalProperties: false
+                    properties:
+                      previous: {oneOf: [{type: 'null'}, {$ref: '#/components/schemas/MergeCandidate'}]}
+                      next: {oneOf: [{type: 'null'}, {$ref: '#/components/schemas/MergeCandidate'}]}
+                      max_gap_ms: {type: integer, minimum: 1}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /activities/{id}/merge:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    post:
+      tags: [Activities]
+      operationId: mergeActivities
+      summary: Mit Vorgänger oder Nachfolger zusammenfügen
+      description: |
+        #132. Hängt die spätere der beiden Aktivitäten an die frühere an; die frühere bleibt mit ihrer ID, ihrem Titel, ihrer
+        Beschreibung, ihrem Untertyp und Start, die spätere entfällt (ihre ID kommt beim Trennen zurück). Mehrmals möglich.
+        Originaldateien und Messpunkte bleiben unverändert, die Abschnitte der späteren folgen hinter den vorhandenen.
+        Gesamtzeit, Distanz, Aufstieg aus der Datei und Ausreißer sind die Summe der Teile, die Pause dazwischen zählt nicht;
+        Herzfrequenz nach Zeit gewichtet; Hysterese, Belastung, Leistung und Segmentversuche rechnen neu, ein Segment über die
+        Stoppstelle hinweg wird gefunden. Garmin-Einträge der späteren zeigen auf die zusammengefügte Aktivität.
+        Fehler (`400`, Feld `with`): `not_found`, `not_a_neighbour` (nicht direkt hintereinander), `sport_class_differs`,
+        `overlap`, `gap_too_long`, `track_edited`, `elevation_corrected`. Sicherungsrelevant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [with]
+              properties:
+                with: {$ref: '#/components/schemas/Uuid'}
+      responses:
+        '200': {description: 'Zusammengefügt; die frühere Aktivität', content: {application/json: {schema: {$ref: '#/components/schemas/ActivityResponse'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      tags: [Activities]
+      operationId: splitActivities
+      summary: Wieder trennen
+      description: |
+        #132. Legt alle angehängten Teile mit ihrer alten ID und ihren Werten wieder an und gibt ihnen ihre Abschnitte und
+        Garmin-Einträge zurück. Schnitte und Höhenkorrektur der zusammengefügten Aktivität entfallen. Ohne Zusammenfügen
+        unverändert. Sicherungsrelevant.
+      responses:
+        '200': {description: 'OK; die erste Aktivität', content: {application/json: {schema: {$ref: '#/components/schemas/ActivityResponse'}}}}
         '404': {$ref: '#/components/responses/NotFound'}
   /elevation/settings:
     get:
@@ -1645,6 +1719,19 @@ components:
         status: {type: string, enum: [none, current, running, stale, failed]}
         version_id: {oneOf: [{$ref: '#/components/schemas/Uuid'}, {type: 'null'}]}
         published_at: {oneOf: [{$ref: '#/components/schemas/Timestamp'}, {type: 'null'}]}
+    MergeCandidate:
+      type: object
+      description: 'Aktivität zum Zusammenfügen (#132)'
+      required: [id, title, start_time, total_time_ms, distance_m, gap_ms, blocked_reason]
+      additionalProperties: false
+      properties:
+        id: {$ref: '#/components/schemas/Uuid'}
+        title: {type: string, minLength: 1}
+        start_time: {$ref: '#/components/schemas/Timestamp'}
+        total_time_ms: {type: integer, minimum: 0}
+        distance_m: {type: [number, 'null'], minimum: 0}
+        gap_ms: {type: integer, minimum: 0, description: 'Pause zwischen dem letzten Punkt der früheren und dem ersten der späteren'}
+        blocked_reason: {type: [string, 'null'], enum: [track_edited, elevation_corrected, null]}
     TrackCut:
       type: object
       description: 'Entfernte Punkte eines gespeicherten Abschnitts, einschließlich (#106)'
@@ -1656,7 +1743,7 @@ components:
         end_index: {type: integer, minimum: 0}
     Activity:
       type: object
-      required: [id, title, description, location, sport_class, source_sport, sub_sport, start_time, start_time_origin, start_time_original, total_time_ms, total_time_origin, total_time_original_ms, distance_m, distance_origin, elevation_gain_m, elevation_origin, elevation_gain_device_m, elevation_correction, track_edit, avg_speed_kmh, avg_heart_rate_bpm, heart_rate_origin, filtered_outliers_count, max_speed_threshold_kmh, section_count, point_count, has_position, session_index, processing_status, segment_success_count, load, load_method, avg_power_w, tss, created_at, updated_at, revision]
+      required: [id, title, description, location, sport_class, source_sport, sub_sport, start_time, start_time_origin, start_time_original, total_time_ms, total_time_origin, total_time_original_ms, distance_m, distance_origin, elevation_gain_m, elevation_origin, elevation_gain_device_m, elevation_correction, track_edit, merge, avg_speed_kmh, avg_heart_rate_bpm, heart_rate_origin, filtered_outliers_count, max_speed_threshold_kmh, section_count, point_count, has_position, session_index, processing_status, segment_success_count, load, load_method, avg_power_w, tss, created_at, updated_at, revision]
       properties:
         id: {$ref: '#/components/schemas/Uuid'}
         title: {type: string, minLength: 1}
@@ -1698,6 +1785,17 @@ components:
               properties:
                 cuts: {type: array, minItems: 1, items: {$ref: '#/components/schemas/TrackCut'}}
                 removed_point_count: {type: integer, minimum: 1}
+                created_at: {$ref: '#/components/schemas/Timestamp'}
+                updated_at: {$ref: '#/components/schemas/Timestamp'}
+        merge:
+          description: 'Zusammengefügt (#132), null ohne. `part_count` zählt die Aktivität selbst mit.'
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [part_count, created_at, updated_at]
+              additionalProperties: false
+              properties:
+                part_count: {type: integer, minimum: 2}
                 created_at: {$ref: '#/components/schemas/Timestamp'}
                 updated_at: {$ref: '#/components/schemas/Timestamp'}
         avg_speed_kmh: {type: [number, 'null'], minimum: 0, description: 'Distanz durch Gesamtzeit, null bei fehlender Distanz oder Gesamtzeit 0'}
@@ -1773,6 +1871,7 @@ components:
             elevation_gain_device_m: 2572
             elevation_correction: null
             track_edit: null
+            merge: null
             avg_speed_kmh: 20.3
             avg_heart_rate_bpm: 124
             heart_rate_origin: file

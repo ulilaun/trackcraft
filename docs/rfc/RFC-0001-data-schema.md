@@ -313,6 +313,11 @@ CREATE TABLE data_state (
 
 - `track_edits`: höchstens eine Zeile je Aktivität (`ON DELETE CASCADE`, RFC-0017 „Track zuschneiden“). `cuts` ist eine JSON-Liste `[[section_index, start_index, end_index], …]` entfernter Punkte (einschließlich, Indizes in `track_sections`), sortiert und ohne Überlappung; dazu `removed_point_count`, `section_count` (Abschnitte danach, eine Lücke teilt einen Abschnitt) und die Werte der Aktivität vor dem ersten Schnitt (`original_start_time_*`, `original_total_time_*`, `original_distance_*`, `original_avg_heart_rate_bpm`, `original_heart_rate_origin`) für „Original wiederherstellen“. `track_sections` bleibt unverändert; wer Punkte liest, wendet die Schnitte an (`calculation::sections`), nur der Schnitt-Dialog liest sie ohne. Ein Ersetzen der Aktivität beim Import löscht die Zeile.
 
+### Aktivitäten zusammenfügen (Schemaversion 33)
+
+- `activity_merges`: höchstens eine Zeile je zusammengefügter Aktivität (`ON DELETE CASCADE`, RFC-0017 „Aktivitäten zusammenfügen“) mit `original_row`, der JSON-Zeile der Aktivität vor dem ersten Zusammenfügen (Spaltenname → Wert), für „Wieder trennen“.
+- `activity_merge_parts`: die angehängten Teile in zeitlicher Reihenfolge (`position` ab 1, `ON DELETE CASCADE` über `activity_merges`). `part_id` ist die frühere ID des Teils, `snapshot` seine JSON-Zeile; `first_section_index`/`section_count` nennen seine Abschnitte in der zusammengefügten Aktivität (`track_sections` wechseln nur `activity_id` und `section_index`, die Punkte bleiben). `original_file_id` (`ON DELETE RESTRICT`) und `session_index` halten sein Original für Download, Dublettenprüfung und Sicherung: ein Original gilt als verwendet, solange eine Aktivität oder ein Teil darauf zeigt. `garmin_ids` und `planned_unit_id` merken die Verweise des Teils für das Trennen. Baut eine künftige Migration Spalten von `activities` um (nicht nur ergänzen), muss sie die Schnappschüsse mitziehen; ergänzte Spalten bekommen beim Trennen ihren Vorgabewert.
+
 ## 3. Zuordnung zu den Fachregeln
 
 | Regel | Umsetzung |

@@ -83,7 +83,7 @@ export function CompareDialog({ activity: a, timeZone, onClose }: { activity: Ac
                     >
                       <span className="flex min-w-0 items-center gap-1.5">
                         <span className="truncate font-medium">{x.title}</span>
-                        <EditedMark show={!!x.track_edit} />
+                        <EditedMark show={!!x.track_edit} merged={!!x.merge} />
                       </span>
                       <span className="num text-right text-muted">
                         {distWithUnit(x.distance_m)} · {duration(x.total_time_ms)}

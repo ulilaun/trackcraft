@@ -6,7 +6,7 @@ Status: Konsolidierte Regeln, Piggy 008.
 
 Titel/Datum/bekannte Distanz/Gesamtzeit mit Herkunft/Höhen/Trainingswerte anzeigen. Ohne GPS Geometriehinweis, fehlende Werte unbekannt statt null. Herkunft kennzeichnen, kein Unvollständigkeitshinweis.
 
-Aktivität besitzt eigenen `user_id`-Verweis, automatisch aktueller fester Benutzer beim Import, keine Auswahl. Titel/optionale Beschreibung/optionaler Ort (freies Feld; ist er leer, belegt der Bearbeiten-Dialog einen Vorschlag vor, siehe „Ortsvorschlag“)/Sportklasse editierbar; Track und Distanz nur über „Höhe korrigieren“ und „Track zuschneiden“ (siehe unten), die nichts erfinden. Start und Gesamtzeit beim Import einzugeben, wenn die Datei weder GPS-Punkte noch Zeitangaben enthält, und bei jeder Aktivität jederzeit korrigierbar (etwa falsche Geräteuhr). Messpunkte und Segmentversuche behalten die Gerätezeit, Originalwerte bleiben erhalten, Herkunft „manuell korrigiert“. Untertyp als Freitext bearbeitbar.
+Aktivität besitzt eigenen `user_id`-Verweis, automatisch aktueller fester Benutzer beim Import, keine Auswahl. Titel/optionale Beschreibung/optionaler Ort (freies Feld; ist er leer, belegt der Bearbeiten-Dialog einen Vorschlag vor, siehe „Ortsvorschlag“)/Sportklasse editierbar; Track und Distanz nur über „Höhe korrigieren“, „Track zuschneiden“ und „Aktivitäten zusammenfügen“ (siehe unten), die nichts erfinden. Start und Gesamtzeit beim Import einzugeben, wenn die Datei weder GPS-Punkte noch Zeitangaben enthält, und bei jeder Aktivität jederzeit korrigierbar (etwa falsche Geräteuhr). Messpunkte und Segmentversuche behalten die Gerätezeit, Originalwerte bleiben erhalten, Herkunft „manuell korrigiert“. Untertyp als Freitext bearbeitbar.
 
 Sport nur eindeutige Quelle, sonst unknown; manuelle Korrektur mit Neuberechnung. Untertyp als Schlüssel aus dem Katalog der Sportklasse (Auswahl, „Neuer Untertyp …“ legt einen Katalogeintrag an); der Import setzt ihn nur über einen exakten Eintrag der Sportart-Zuordnung, sonst leer (RFC-0008). Titel beim Import aus der Datei, sonst Ersatztitel (RFC-0008). Nur Sportklasse trennt Bestenlisten.
 
@@ -63,6 +63,22 @@ Erstellungs-/Änderungszeit und fachliche Revision führen. Tags/Bulkedit/Massen
 5. **„Original wiederherstellen“** (`DELETE …/track-edit`, oder alle Schnitte entfernen und speichern) setzt Start, Gesamtzeit, Distanz und Herzfrequenz auf die Werte vor dem ersten Schnitt zurück. Originaldatei und Messpunkte bleiben in jedem Fall unverändert (`track_edits`, RFC-0001); ein Ersetzen der Aktivität beim Import verwirft die Schnitte. Eine Korrektur von Start oder Gesamtzeit von Hand nach dem Schneiden geht beim Wiederherstellen verloren.
 
 Der Ortsvorschlag (unten) nimmt weiter den ersten gespeicherten Punkt.
+
+## Aktivitäten zusammenfügen
+
+#132, Uli 09.12.2026 und 17.12.2026, Gegenstück zum Zuschneiden: Wer unterwegs versehentlich Stopp drückt und neu startet, hat eine Fahrt in zwei Aktivitäten. Im Bearbeiten-Dialog öffnet **„Zusammenfügen …“** einen eigenen Dialog mit dem direkten Vorgänger und Nachfolger (`GET /activities/{id}/merge-candidates`). Keine Mehrfachauswahl in der Liste.
+
+1. **Kandidat** ist nur die zeitlich direkt vorige bzw. nächste Aktivität überhaupt, wenn sie dieselbe Sportklasse hat, **sich nicht überschneidet** und die Pause (letzter Punkt der früheren bis erster der späteren) höchstens 6 Stunden dauert. Überschneiden sich zwei Aufzeichnungen (zwei Geräte zeichnen dieselbe Fahrt auf), ist das eine Dublette und kein Fall fürs Zusammenfügen. Ist einer der beiden Teile zugeschnitten oder höhenkorrigiert, zeigt der Dialog den Grund und fügt erst nach „Original wiederherstellen“ zusammen; danach geht beides für die ganze Fahrt.
+2. **Schrittweise beliebig viele Teile** (Uli 17.12.): `POST /activities/{id}/merge` hängt die spätere an die frühere Aktivität an, auch eine schon zusammengefügte; ihre Teile wandern mit. Die frühere bleibt mit ID, **Titel, Beschreibung, Untertyp** und Start (vom ersten Teil, Uli 17.12.; danach normal änderbar), die spätere verschwindet aus Liste und Auswertungen. Vom späteren Teil aus führt der Dialog zur zusammengefügten Aktivität.
+3. **Nichts erfunden:** Originaldateien und Messpunkte bleiben unverändert, die Abschnitte der späteren Aktivität folgen hinter den vorhandenen (`activity_merges`, RFC-0001). Kennzahlen:
+   - Gesamtzeit, Distanz, Aufstieg aus der Datei (nur wenn jeder Teil einen hat, sonst Hysterese) und Ausreißer: Summe der Teile. Die **Pause dazwischen zählt nicht**, wie eine Lücke beim Ausschneiden.
+   - Herzfrequenz: nach Gesamtzeit gewichtetes Mittel der Teile.
+   - Herkunft „Datei“ nur, wenn jeder Teil den Wert aus der Datei hat, sonst „aus den Punkten“.
+   - Hysterese, Belastung, Leistung, Segment- und Streckenversuche rechnen neu. Für die Segmentauswertung gilt die Stoppstelle wie ein Timer-Stopp in einer Datei (RFC-0008: Pausen teilen nicht), ein Segment über die Stoppstelle hinweg wird also erst jetzt gefunden; die Pause zählt in seiner Zeit mit wie jede Pause (RFC-0009). Eine ausgeschnittene Stelle an der Stoppstelle bleibt eine Lücke.
+4. **Verweise:** Garmin-Einträge der späteren zeigen auf die zusammengefügte Aktivität (beide bleiben „importiert“), ihre geplante Einheit ebenfalls, wenn die frühere keine hat. Dieselbe Datei noch einmal importiert gilt als vorhanden (`locked_existing` mit der zusammengefügten Aktivität); eine zusammengefügte Aktivität ist kein Dublettenkandidat zum Ersetzen.
+5. **Sichtbar:** Abzeichen „Zusammengefügt aus n Teilen“ im Detail, Zusammenführen-Symbol in Liste, Dashboard und Vergleich. Versuche daraus zählen normal und ohne eigene Markierung, weil keine Punkte fehlen.
+6. **Original-Download** (RFC-0019): ein ZIP mit den Originalen aller Teile (Uli 17.12.); GPX gibt es weiterhin für die ganze Fahrt.
+7. **„Wieder trennen“** (`DELETE /activities/{id}/merge`) legt alle Teile auf einmal mit ihrer alten ID und ihren Werten wieder an und gibt ihnen Abschnitte, Garmin-Einträge und geplante Einheit zurück; die erste bekommt ihre Werte von vor dem ersten Zusammenfügen. Schnitte und Höhenkorrektur der zusammengefügten Fahrt entfallen dabei, weil sie zu Punkten mehrerer Teile gehören. Löschen einer zusammengefügten Aktivität löscht alle Teile samt ihrer Originale, soweit nichts anderes darauf zeigt.
 
 ## Ortsvorschlag
 

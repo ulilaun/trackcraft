@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { subSportLabel } from "../../utils/sports";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowLeftRight, ChevronLeft, ChevronRight, Pencil, Scissors, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, ChevronLeft, ChevronRight, Merge, Pencil, Scissors, Trash2 } from "lucide-react";
 import {
   ApiError,
   apiGet,
@@ -31,6 +31,7 @@ import { DeleteDialog } from "./DeleteDialog";
 import { DownloadMenu } from "../../components/DownloadMenu";
 import { API_BASE } from "../../api/client";
 import { EditDialog } from "./EditDialog";
+import { MergeDialog } from "./MergeDialog";
 import { ElevationDialog } from "./ElevationDialog";
 import { TrimDialog } from "./TrimDialog";
 import { LoadCard } from "./LoadCard";
@@ -98,7 +99,7 @@ export function ActivityDetailPage() {
   const [hover, setHover] = useState<number | null>(null);
   const [zoomRange, setZoomRange] = useState<[number, number] | null>(null);
   const [zonesOn] = useZonesShown();
-  const [dialog, setDialog] = useState<"edit" | "elevation" | "trim" | "delete" | "segment" | "route" | "compare" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "elevation" | "trim" | "merge" | "delete" | "segment" | "route" | "compare" | null>(null);
   const [hoverEffort, setHoverEffort] = useState<Effort | null>(null);
   const flash = useFlash();
 
@@ -178,6 +179,17 @@ export function ActivityDetailPage() {
                 >
                   <Scissors size={12} aria-hidden="true" />
                   {t("detail.edited", { date: dateOnly(a.track_edit.updated_at, cfg?.timezone) })}
+                </span>
+              )}
+              {/* Zusammengefügt (#132) */}
+              {a.merge && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full border border-line bg-card-2 px-2 py-0.5 text-xs text-muted"
+                  title={t("merge.mark")}
+                  data-testid="merged-badge"
+                >
+                  <Merge size={12} aria-hidden="true" />
+                  {t("detail.merged", { parts: a.merge.part_count })}
                 </span>
               )}
             </div>
@@ -366,8 +378,10 @@ export function ActivityDetailPage() {
           onClose={() => setDialog(null)}
           onElevation={() => setDialog("elevation")}
           onTrim={() => setDialog("trim")}
+          onMerge={() => setDialog("merge")}
         />
       )}
+      {dialog === "merge" && <MergeDialog activity={a} timeZone={cfg?.timezone} onClose={() => setDialog(null)} />}
       {dialog === "elevation" && <ElevationDialog activity={a} onClose={() => setDialog(null)} />}
       {dialog === "trim" && cfg && (
         <TrimDialog activity={a} tileUrl={cfg.map.tile_url} attribution={cfg.map.attribution} onClose={() => setDialog(null)} />

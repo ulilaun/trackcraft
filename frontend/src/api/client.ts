@@ -318,6 +318,8 @@ export interface Activity {
   elevation_correction: ElevationCorrection | null;
   /** Track bearbeitet (#106), null ohne */
   track_edit: TrackEdit | null;
+  /** Zusammengefügt (#132); `part_count` zählt die Aktivität selbst mit */
+  merge: ActivityMerge | null;
   avg_speed_kmh: number | null;
   avg_heart_rate_bpm: number | null;
   filtered_outliers_count: number;
@@ -437,6 +439,29 @@ export interface TrackEdit {
   removed_point_count: number;
   created_at: string;
   updated_at: string;
+}
+
+// Zusammenfügen (#132)
+
+export interface ActivityMerge {
+  part_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MergeCandidate {
+  id: string;
+  title: string;
+  start_time: string;
+  total_time_ms: number;
+  distance_m: number | null;
+  /** Pause zwischen dem letzten Punkt der früheren und dem ersten der späteren */
+  gap_ms: number;
+  blocked_reason: "track_edited" | "elevation_corrected" | null;
+}
+
+export interface MergeCandidatesResponse {
+  data: { previous: MergeCandidate | null; next: MergeCandidate | null; max_gap_ms: number };
 }
 
 // Höhe korrigieren (#105)

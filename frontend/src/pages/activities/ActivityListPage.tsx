@@ -372,7 +372,7 @@ export function ActivityListPage() {
                         >
                           {a.title}
                         </Link>
-                        <EditedMark show={!!a.track_edit} className="ml-1" />
+                        <EditedMark show={!!a.track_edit} merged={!!a.merge} className="ml-1" />
                       </span>
                     </td>
                     <td className="num px-3 py-2.5 text-right">{dateTime(a.start_time, tz)}</td>

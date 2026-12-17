@@ -48,7 +48,8 @@ function elevationState(a: Activity): string {
 
 /**
  * Bearbeiten nach RFC-0017: Titel, Beschreibung, Ort, Sportklasse, Untertyp, Korrektur von Start und Gesamtzeit.
- * „Höhe korrigieren“ (#105) und „Track zuschneiden“ (#106) öffnen eigene Dialoge über `onElevation` bzw. `onTrim`.
+ * „Höhe korrigieren“ (#105), „Track zuschneiden“ (#106) und „Zusammenfügen“ (#132) öffnen eigene Dialoge über
+ * `onElevation`, `onTrim` bzw. `onMerge`.
  */
 export function EditDialog({
   activity: a,
@@ -57,6 +58,7 @@ export function EditDialog({
   onClose,
   onElevation,
   onTrim,
+  onMerge,
 }: {
   activity: Activity;
   timeZone?: string;
@@ -64,6 +66,7 @@ export function EditDialog({
   onClose: () => void;
   onElevation?: () => void;
   onTrim?: () => void;
+  onMerge?: () => void;
 }) {
   const [stored, setForm] = useState<EditForm>(() => initialForm(a, timeZone));
   let form = stored;
@@ -295,6 +298,19 @@ export function EditDialog({
             </span>
             <button type="button" className={secondaryButton} disabled={busy} onClick={onTrim}>
               {t("edit.trim.button")}
+            </button>
+          </section>
+        )}
+        {onMerge && (
+          <section className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line px-3 py-2">
+            <span className="grid gap-0.5">
+              <span className="text-sm font-medium">{t("edit.merge.title")}</span>
+              <span className="text-xs text-muted">
+                {a.merge ? t("edit.merge.merged", { parts: a.merge.part_count }) : t("edit.merge.single")}
+              </span>
+            </span>
+            <button type="button" className={secondaryButton} disabled={busy} onClick={onMerge}>
+              {t("edit.merge.button")}
             </button>
           </section>
         )}

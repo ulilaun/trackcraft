@@ -77,7 +77,10 @@ pub async fn load_segments(conn: &mut SqliteConnection, class: &str, sg: &Segmen
 /// ein Versuch über die Lücke hinweg kommt so nicht zustande.
 pub async fn sections(conn: &mut SqliteConnection, activity_id: &str) -> anyhow::Result<Vec<(String, Vec<Point>)>> {
     let stored = stored_sections(&mut *conn, activity_id).await?;
-    let cuts = crate::track_edit::cuts(conn, activity_id).await?;
+    let cuts = crate::track_edit::cuts(&mut *conn, activity_id).await?;
+    // Zusammengefügt (#132): die Stoppstelle gilt wie ein Timer-Stopp, ein Segment darüber hinweg wird gefunden
+    let seams = crate::merge::seams(conn, activity_id).await?;
+    let (stored, cuts) = crate::merge::join_at_seams(stored, &cuts, &seams);
     Ok(crate::track_edit::apply(stored, &cuts))
 }
 

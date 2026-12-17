@@ -32,6 +32,8 @@ pub(crate) const BASE: &str = "SELECT a.id, a.title, a.description, a.location, 
     ELSE coalesce(a.elevation_gain_file_m, c.hysteresis_gain_m) END AS elevation, \
     te.cuts AS te_cuts, te.removed_point_count AS te_removed, te.created_at_ms AS te_created_at_ms, te.updated_at_ms AS te_updated_at_ms, \
     ec.method AS ec_method, ec.model AS ec_model, ec.offset_m AS ec_offset_m, ec.created_at_ms AS ec_created_at_ms, \
+    am.created_at_ms AS am_created_at_ms, am.updated_at_ms AS am_updated_at_ms, \
+    (SELECT count(*) FROM activity_merge_parts mp WHERE mp.activity_id = a.id) AS am_part_count, \
     a.avg_heart_rate_bpm, a.heart_rate_origin, a.filtered_outliers_count, a.max_speed_threshold_kmh, \
     coalesce(te.section_count, (SELECT count(*) FROM track_sections t WHERE t.activity_id = a.id)) AS section_count, \
     (SELECT coalesce(sum(t.point_count), 0) FROM track_sections t WHERE t.activity_id = a.id) - coalesce(te.removed_point_count, 0) \
@@ -49,7 +51,8 @@ pub(crate) const BASE: &str = "SELECT a.id, a.title, a.description, a.location, 
     LEFT JOIN activity_loads l ON l.activity_id = a.id \
     LEFT JOIN activity_power pw ON pw.activity_id = a.id \
     LEFT JOIN elevation_corrections ec ON ec.activity_id = a.id \
-    LEFT JOIN track_edits te ON te.activity_id = a.id";
+    LEFT JOIN track_edits te ON te.activity_id = a.id \
+    LEFT JOIN activity_merges am ON am.activity_id = a.id";
 
 fn avg_speed(distance: Option<f64>, total_ms: i64) -> Option<f64> {
     match distance {
@@ -95,6 +98,8 @@ pub(crate) fn activity_json(r: &SqliteRow) -> Value {
         "elevation_correction": crate::elevation::correction_json(correction, r.get("ec_model"), r.get("ec_offset_m"), r.get("ec_created_at_ms")),
         // Track bearbeitet (#106)
         "track_edit": crate::track_edit::edit_json(cuts, r.get("te_removed"), r.get("te_created_at_ms"), r.get("te_updated_at_ms")),
+        // Zusammengefügt (#132)
+        "merge": crate::merge::merge_json(r.get("am_part_count"), r.get("am_created_at_ms"), r.get("am_updated_at_ms")),
         "avg_speed_kmh": avg_speed(distance, total),
         "avg_heart_rate_bpm": r.get::<Option<i64>, _>("avg_heart_rate_bpm"),
         "heart_rate_origin": r.get::<Option<String>, _>("heart_rate_origin"),
@@ -563,17 +568,31 @@ pub async fn deletion_preview(db: &Db, id: &str) -> anyhow::Result<Option<Value>
         .bind(id)
         .fetch_one(&db.reader)
         .await?;
-    let others: i64 = sqlx::query_scalar("SELECT count(*) FROM activities WHERE original_file_id = ? AND id <> ?")
-        .bind(&file)
-        .bind(id)
-        .fetch_one(&db.reader)
-        .await?;
+    let others: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM activities WHERE original_file_id = ?1 AND id <> ?2) \
+         + (SELECT count(*) FROM activity_merge_parts WHERE original_file_id = ?1 AND activity_id <> ?2)",
+    )
+    .bind(&file)
+    .bind(id)
+    .fetch_one(&db.reader)
+    .await?;
     Ok(Some(json!({
         "object_type": "activity",
         "effort_count": efforts,
         "affected_segment_count": segments,
         "original_file_removed": others == 0,
     })))
+}
+
+/// Verweise auf ein Original: Aktivitäten und zusammengefügte Teile (#132).
+pub(crate) async fn original_refs(conn: &mut SqliteConnection, file: &str) -> sqlx::Result<i64> {
+    sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM activities WHERE original_file_id = ?1) \
+         + (SELECT count(*) FROM activity_merge_parts WHERE original_file_id = ?1)",
+    )
+    .bind(file)
+    .fetch_one(conn)
+    .await
 }
 
 /// Löscht die Aktivität; `false`, wenn es sie nicht gibt. Das Original entfällt nur ohne weitere Verweise (ADR-0011).
@@ -588,16 +607,26 @@ pub async fn delete(cfg: &Validated, db: &Db, id: &str) -> anyhow::Result<bool> 
     let file: String = row.get("original_file_id");
     let segments: Vec<String> =
         sqlx::query_scalar("SELECT DISTINCT segment_id FROM segment_efforts WHERE activity_id = ?").bind(id).fetch_all(&mut *tx).await?;
+    // Eine zusammengefügte Aktivität (#132) nimmt die Originale ihrer Teile mit
+    let mut files = vec![file];
+    files.extend(
+        sqlx::query_scalar::<_, String>("SELECT original_file_id FROM activity_merge_parts WHERE activity_id = ? ORDER BY position")
+            .bind(id)
+            .fetch_all(&mut *tx)
+            .await?,
+    );
     sqlx::query("DELETE FROM activities WHERE id = ?").bind(id).execute(&mut *tx).await?;
 
-    let mut removed: Option<PathBuf> = None;
-    let refs: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM activities WHERE original_file_id = ?").bind(&file).fetch_one(&mut *tx).await?;
-    if refs == 0 {
-        let rel: String =
-            sqlx::query_scalar("SELECT relative_path FROM original_files WHERE id = ?").bind(&file).fetch_one(&mut *tx).await?;
-        sqlx::query("DELETE FROM original_files WHERE id = ?").bind(&file).execute(&mut *tx).await?;
-        removed = Some(crate::import_job::archive_path(cfg, &rel)?);
+    let mut removed: Vec<PathBuf> = vec![];
+    for file in &files {
+        if original_refs(&mut tx, file).await? == 0 {
+            let rel: Option<String> =
+                sqlx::query_scalar("SELECT relative_path FROM original_files WHERE id = ?").bind(file).fetch_optional(&mut *tx).await?;
+            if let Some(rel) = rel {
+                sqlx::query("DELETE FROM original_files WHERE id = ?").bind(file).execute(&mut *tx).await?;
+                removed.push(crate::import_job::archive_path(cfg, &rel)?);
+            }
+        }
     }
     // Ranglisten der betroffenen Segmente neu berechnen (M3)
     for s in &segments {
@@ -616,16 +645,16 @@ pub async fn delete(cfg: &Validated, db: &Db, id: &str) -> anyhow::Result<bool> 
         "activity",
         Some(id),
         true,
-        json!({ "title": row.get::<String, _>("title"), "start_time": timestamp(row.get("start_time_ms")), "original_file_removed": refs == 0 }),
+        json!({ "title": row.get::<String, _>("title"), "start_time": timestamp(row.get("start_time_ms")), "original_file_removed": !removed.is_empty() }),
     )
     .await?;
     db::bump_revision(&mut tx, now).await?;
     tx.commit().await?;
 
-    if let Some(path) = removed
-        && let Err(e) = std::fs::remove_file(&path)
-    {
-        tracing::warn!(path = %path.display(), error = %e, "Nicht mehr referenziertes Original lässt sich nicht entfernen");
+    for path in removed {
+        if let Err(e) = std::fs::remove_file(&path) {
+            tracing::warn!(path = %path.display(), error = %e, "Nicht mehr referenziertes Original lässt sich nicht entfernen");
+        }
     }
     tracing::info!(id, "Aktivität gelöscht");
     Ok(true)

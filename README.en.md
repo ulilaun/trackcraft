@@ -45,6 +45,7 @@ All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/dem
 - Edit title, sport, place, description and time; an empty place is suggested from your other activities or OpenStreetMap.
 - Compare two similar activities: tiles with the difference, both tracks on one map with the shared segments beside it, a chart of both activities over distance in sync with the map.
 - Trim the track: cut off the start or end (forgot to stop recording in the car) or cut out a stretch as a gap; only removes points, visibly marked, can always be undone. The profile shows time or distance and zooms to the selection.
+- Merge activities: stopped and restarted by mistake? Append the activity directly after, as often as needed; the pause does not count, a segment across the stop is found, “Split again” undoes everything.
 - **Correct elevation:** on request, replace missing or inaccurate GPS elevation with the Copernicus GLO-30 elevation model, or keep a barometer's profile and only align its offset at the start, with a preview; the original file stays unchanged and the correction can be undone.
 - Sports: cycling, e-bike, running, skiing, swimming and gym, with sub-types (road, MTB, trail …) managed in the UI.
 

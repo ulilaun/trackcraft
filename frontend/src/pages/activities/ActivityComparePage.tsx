@@ -31,7 +31,7 @@ function Side({ x, color, label, timeZone }: { x: ActivityDetail; color: string;
         <Link to={`/aktivitaeten/${x.id}`} className="truncate font-semibold hover:underline">
           {x.title}
         </Link>
-        <EditedMark show={!!x.track_edit} />
+        <EditedMark show={!!x.track_edit} merged={!!x.merge} />
         {x.elevation_correction && (
           <span className="inline-flex shrink-0 text-muted" title={t("compare.elevationCorrected")} data-testid="corrected-mark">
             <Mountain size={12} aria-label={t("compare.elevationCorrected")} />

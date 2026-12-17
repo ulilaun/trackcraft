@@ -54,7 +54,7 @@ Die Einträge verwenden dieselben Darstellungen wie die API (OpenAPI), damit es 
 | `format`, `format_version` | `"trackcraft-export"`, `1` |
 | `created_at`, `app_version`, `schema_version`, `timezone` | Zeitpunkt (UTC), Programmversion, Datenbankschema, konfigurierte Zeitzone |
 | `profile` | wie `GET /profile` |
-| `activities` | wie `GET /activities` (alle, nach Startzeit, mit `track_edit`), dazu `original` (`path`, `format`, `sha256`, `size_bytes`) und `gpx` (Pfad oder `null`; ohne herausgeschnittene Punkte, das Original bleibt vollständig) |
+| `activities` | wie `GET /activities` (alle, nach Startzeit, mit `track_edit`), dazu `original` (`path`, `format`, `sha256`, `size_bytes`), bei zusammengefügten Aktivitäten `merged_originals` (die Originale der angehängten Teile, gleich aufgebaut) und `gpx` (Pfad oder `null`; ohne herausgeschnittene Punkte, das Original bleibt vollständig) |
 | `segments` | wie `GET /segments` (Segmente und Strecken), dazu `reference` mit der vollständigen Referenzgeometrie (`lat`, `lon`, `ele_m`, `dist_m`) |
 | `segment_efforts` | alle Versuche des veröffentlichten Berechnungsstands (Segment, Aktivität, Position, Status, Zeiten, HF); Ränge und Bestzeiten sind daraus abgeleitet |
 | `seasons` | wie `GET /seasons` |
@@ -80,6 +80,8 @@ Spätere Formatversionen dürfen Felder ergänzen; Entfernen oder Umdeuten erhö
 
 - **Original:** die Datei aus dem Archiv, Byte für Byte. Name `<JJJJ-MM-TT-HHMM>-<titel>.fit` bzw. `.gpx`.
   Mehrere Aktivitäten aus derselben Datei (Multisport) liefern dieselbe Datei. Fehlt sie im Archiv: `404 original_missing`.
+  Eine zusammengefügte Aktivität (#132, RFC-0017) liefert ein ZIP `<JJJJ-MM-TT-HHMM>-<titel>.zip` mit den Originalen aller
+  Teile, jedes nach Start und Titel seines Teils benannt.
 - **GPX:** GPX 1.1 aus den aufbereiteten Punkten (nach Ausreißerfilter, RFC-0008), je Abschnitt ein `<trkseg>`,
   mit Höhe, Zeit und Herzfrequenz (Garmin `TrackPointExtension v1`); Titel als `<name>`, Beschreibung als `<desc>`,
   Sportklasse als `<type>`. Punkte ohne Position fehlen. Aktivität ohne Position: `409 activity_without_position`.

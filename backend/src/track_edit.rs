@@ -242,7 +242,7 @@ async fn stored(conn: &mut SqliteConnection, id: &str) -> Result<Vec<Vec<Point>>
 }
 
 /// Wertungen verwerfen und die Aktivität neu auswerten lassen; Revision erhöhen (Belastung rechnet danach neu).
-async fn reevaluate(conn: &mut SqliteConnection, id: &str, now: i64) -> anyhow::Result<()> {
+pub(crate) async fn reevaluate(conn: &mut SqliteConnection, id: &str, now: i64) -> anyhow::Result<()> {
     sqlx::query("DELETE FROM segment_efforts WHERE activity_id = ?").bind(id).execute(&mut *conn).await?;
     crate::activities::queue_evaluation(&mut *conn, id, now).await?;
     sqlx::query("UPDATE activities SET processing_status = 'pending', revision = revision + 1, updated_at_ms = ? WHERE id = ?")

@@ -197,7 +197,7 @@ Lokale Eingaben gelten in der Zeitzone der TOML und werden als UTC gespeichert. 
 | Gesamtzeit | ±5 % |
 | Distanz | ±5 % (nur wenn beide Seiten eine Distanz haben) |
 
-Der Vergleich verwendet die Originalwerte, nicht manuell korrigierte Werte. Fehlt ein Vergleichswert, wird er übersprungen.
+Der Vergleich verwendet die Originalwerte, nicht manuell korrigierte Werte. Fehlt ein Vergleichswert, wird er übersprungen. Zusammengefügte Aktivitäten (RFC-0017) sind keine Kandidaten; die Datei eines zusammengefügten Teils gilt als vorhanden (`locked_existing` mit der zusammengefügten Aktivität).
 
 **Optionen** bei einem vermuteten Duplikat: nicht importieren, zusätzlich importieren, oder die vorhandene Aktivität ersetzen.
 
