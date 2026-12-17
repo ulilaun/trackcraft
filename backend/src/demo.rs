@@ -157,6 +157,21 @@ pub async fn shift_to(db: &Db, tz: Tz, today: NaiveDate) -> anyhow::Result<Optio
         }
     }
 
+    // Gewicht und Körperzusammensetzung (#9) wie Aktivitäten in Ortszeit, damit die Waage morgens bleibt
+    let measurements: Vec<(String, i64)> = sqlx::query("SELECT id, measured_at_ms FROM body_measurements")
+        .fetch_all(&mut *tx)
+        .await?
+        .into_iter()
+        .map(|r| (r.get("id"), r.get("measured_at_ms")))
+        .collect();
+    for (id, at) in measurements {
+        sqlx::query("UPDATE body_measurements SET measured_at_ms = ?1 WHERE id = ?2")
+            .bind(shift_local(at, days, tz)?)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+
     // Kalendertage. HF-Zonen haben einen eindeutigen Beginn je Sportart: spätere zuerst, damit nichts kollidiert.
     let modifier = format!("+{days} days");
     for sql in [

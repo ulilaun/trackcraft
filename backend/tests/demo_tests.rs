@@ -125,6 +125,16 @@ async fn shift_moves_everything_to_yesterday() {
         send(&f, Method::POST, "/api/v1/seasons", Some(json!({ "name": "Sommer", "start_date": "2026-06-01", "end_date": "2026-07-31" })))
             .await;
     assert_eq!(s, StatusCode::CREATED, "{v}");
+    // Waage am Morgen des Aktivitätstags, 07:00 MESZ
+    let weighed = BERLIN.with_ymd_and_hms(2026, 7, 1, 7, 0, 0).unwrap();
+    let (s, v) = send(
+        &f,
+        Method::POST,
+        "/api/v1/body-measurements",
+        Some(json!({ "measured_at": weighed.with_timezone(&chrono::Utc).to_rfc3339(), "weight_g": 72500 })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
     let (_, v) = send(&f, Method::GET, "/api/v1/config", None).await;
     assert_eq!(v["data"]["demo"], false);
 
@@ -158,6 +168,9 @@ async fn shift_moves_everything_to_yesterday() {
     assert_eq!(row.get::<i64, _>("last_time_ms"), start + 490_000);
 
     assert_eq!(scalar_text(&f.db, "SELECT date FROM planned_units").await, "2026-11-10");
+    // 07:00 MESZ bleibt 07:00, jetzt MEZ
+    let weighed = BERLIN.with_ymd_and_hms(2026, 11, 9, 7, 0, 0).unwrap().timestamp_millis();
+    assert_eq!(scalar_i64(&f.db, "SELECT measured_at_ms FROM body_measurements").await, weighed);
     assert_eq!(scalar_text(&f.db, "SELECT start_date || '/' || end_date FROM seasons").await, "2026-10-10/2026-12-09");
     assert_eq!(scalar_text(&f.db, "SELECT last_day FROM demo_state").await, "2026-11-09");
     assert_ne!(scalar_text(&f.db, "SELECT revision_id FROM data_state").await, revision, "neue Revision");

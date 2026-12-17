@@ -1,21 +1,25 @@
 """Eine leere TrackCraft-Instanz mit den Beispieldaten aus make_demo.py befüllen.
 
-Importiert alle GPX-Dateien, legt zwei Saisons, Segmente und Strecken, Profil mit HF-Zonen, ein Ziel und einen Plan an
-und wartet, bis die Auswertung fertig ist.
+Importiert alle GPX-Dateien, legt zwei Saisons, Segmente und Strecken, Profil mit HF- und Leistungszonen, eine
+Gewichtsreihe, ein Ziel und einen Plan an und wartet, bis die Auswertung fertig ist.
 Nur für eine Test-Instanz gedacht (selbst signiertes Zertifikat wird nicht geprüft).
 
 Aufruf:  python scripts/demo/seed_demo.py <gpx-ordner> [https://localhost:8443]
 """
 
 import json
+import math
+import random
 import ssl
 import sys
 import time
 import urllib.error
 import urllib.request
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
+
+from make_demo import local_to_utc
 
 BASE = sys.argv[2] if len(sys.argv) > 2 else "https://localhost:8443"
 CTX = ssl._create_unverified_context()
@@ -140,12 +144,43 @@ def main():
     print("fertig:", sum(len(v) for v in ids.values()), "Aktivitäten")
 
 
+def seed_health(days):
+    """Bereich Gesundheit einschalten, Körpergröße und alle zwei bis vier Tage morgens auf die Waage: über die Monate
+    leicht abnehmend, im Sommer etwas leichter, mit Tagesschwankung. Körperfett, Wasser, Muskeln und Knochen dazu."""
+    s, v = call("PATCH", "/modules", {"health": True})
+    print("Bereich Gesundheit", s, "" if s == 200 else v)
+    s, v = call("PATCH", "/profile", {"height_cm": 178})
+    print("Körpergröße", s, "" if s == 200 else v)
+    rng = random.Random(20260901)
+    first, last = date.fromisoformat(min(days)), date.fromisoformat(max(days))
+    span = max((last - first).days, 1)
+    day, n = first, 0
+    while day <= last:
+        frac = (day - first).days / span
+        weight = 75.8 - 3.0 * frac - 0.6 * math.sin((day.timetuple().tm_yday - 100) / 365 * 2 * math.pi) + rng.gauss(0, 0.35)
+        fat = 18.5 - 2.8 * frac + rng.gauss(0, 0.4)
+        when = local_to_utc(datetime(day.year, day.month, day.day, 7, rng.randrange(0, 30)))
+        body = {"measured_at": when.strftime("%Y-%m-%dT%H:%M:%SZ"), "weight_g": round(weight * 1000),
+                "body_fat_pct": round(fat, 1), "body_water_pct": round(58.5 + 0.4 * (18.5 - fat) + rng.gauss(0, 0.3), 1),
+                "muscle_mass_g": round(weight * (0.78 - fat / 400) * 1000), "bone_mass_g": round(3.1 * 1000 + rng.gauss(0, 30))}
+        s, v = call("POST", "/body-measurements", body)
+        if s != 201:
+            sys.exit(f"Messung {day}: {s} {v}")
+        n += 1
+        day += timedelta(days=rng.choice([2, 3, 3, 4]))
+    print("Messungen", n)
+
+
 def seed_form_and_plan(days):
     """Profil und HF-Zonen (für Belastung und Form), ein Ziel und ein Plan mit erledigten und offenen Einheiten."""
     s, _ = call("PATCH", "/profile", {"nickname": "Alex", "birthday": "1984-06-12"})
     print("Profil", s)
     s, v = call("POST", "/hr-zones", {"sport_class": None, "valid_from": min(days), "max_hr": 182, "resting_hr": 52})
     print("HF-Zonen", s, "" if s == 201 else v)
+    # Leistungsmesser nur am Rennrad: FTP fürs Radfahren, Zonen nach Coggan
+    s, v = call("POST", "/power-zones", {"sport_class": "cycling", "valid_from": min(days), "ftp_w": 245})
+    print("Leistungszonen", s, "" if s == 201 else v)
+    seed_health(days)
 
     today = date.today()
     if date.fromisoformat(max(days)) != today - timedelta(days=1):

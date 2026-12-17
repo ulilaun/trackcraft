@@ -6,9 +6,9 @@
 
 <p align="center"><a href="README.en.md">English</a> · <a href="#ausprobieren">In zwei Minuten ausprobieren</a> · <a href="#installation">Installation</a> · <a href="#häufige-fragen">Häufige Fragen</a></p>
 
-**Deine Trainingsdaten auf deinem eigenen Rechner.** TrackCraft ist eine selbst gehostete Trainingsplattform für FIT- und GPX-Dateien: Aktivitäten importieren, auf der Karte ansehen, eigene Segmente und Strecken anlegen, Bestzeiten über Jahre und Saisons verfolgen, Belastung und Form beobachten und das Training bis zum nächsten Ziel planen. Ohne Cloud, ohne Konto, im eigenen Heimnetz.
+**Deine Trainingsdaten auf deinem eigenen Rechner.** TrackCraft ist eine selbst gehostete Trainingsplattform für FIT- und GPX-Dateien: Aktivitäten importieren, auf der Karte ansehen, eigene Segmente und Strecken anlegen, Bestzeiten über Jahre und Saisons verfolgen, Puls und Leistung in Zonen auswerten, Belastung, Form und Gewicht beobachten und das Training bis zum nächsten Ziel planen. Ohne Cloud, ohne Konto, im eigenen Heimnetz.
 
-Stand: Version 1.3. Die Oberfläche gibt es auf Deutsch und Englisch (Einstellungen → Darstellung, Datum und Zahlen getrennt wählbar), die Betriebsanleitungen auf Deutsch und Englisch, die Spezifikation auf Deutsch. TrackCraft ist für **eine Person** im eigenen Heimnetz gedacht und hat bewusst **kein Login** (siehe [Sicherheit](#sicherheit-nur-fürs-heimnetz)).
+Stand: Version 1.4. Die Oberfläche gibt es auf Deutsch und Englisch, metrisch oder imperial (Einstellungen → Darstellung, Datum und Zahlen getrennt wählbar), die Betriebsanleitungen auf Deutsch und Englisch, die Spezifikation auf Deutsch. TrackCraft ist für **eine Person** im eigenen Heimnetz gedacht und hat bewusst **kein Login** (siehe [Sicherheit](#sicherheit-nur-fürs-heimnetz)).
 
 **Ausprobieren ohne Installation:** Die [Demo](#ausprobieren) mit erfundenen Mallorca-Daten läuft unter Windows per Doppelklick oder mit einem `docker compose`-Befehl.
 
@@ -17,7 +17,7 @@ Stand: Version 1.3. Die Oberfläche gibt es auf Deutsch und Englisch (Einstellun
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/aktivitaet-dunkel.png">
-  <img src="docs/screenshots/aktivitaet-hell.png" alt="Aktivitätsdetail mit Kennzahlen, Karte und Höhen- und Pulsprofil">
+  <img src="docs/screenshots/aktivitaet-hell.png" alt="Aktivitätsdetail einer Rennradfahrt mit Kennzahlen samt Leistung, Karte und Verlauf von Höhe und Leistung mit Leistungszonen">
 </picture>
 
 | Segment mit Bestenliste | Statistik |
@@ -27,6 +27,8 @@ Stand: Version 1.3. Die Oberfläche gibt es auf Deutsch und Englisch (Einstellun
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dunkel.png"><img src="docs/screenshots/dashboard-hell.png" alt="Dashboard mit letzten Aktivitäten, Woche, Form, nächstem Ziel, Monat und Jahr"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/aktivitaeten-dunkel.png"><img src="docs/screenshots/aktivitaeten-hell.png" alt="Aktivitätenliste mit Filtern und Summen"></picture> |
 | **Form** | **Plan** |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/form-dunkel.png"><img src="docs/screenshots/form-hell.png" alt="Formkurve mit Fitness, Ermüdung und Form samt Vorschau"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/plan-dunkel.png"><img src="docs/screenshots/plan-hell.png" alt="Trainingsplan im Kalender mit erledigten und geplanten Einheiten und einem Ziel"></picture> |
+| **MTB-Tour mit Pulszonen** | **Gesundheit** |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/aktivitaet-mtb-dunkel.png"><img src="docs/screenshots/aktivitaet-mtb-hell.png" alt="MTB-Tour: Karte in den Farben der Pulszonen, Verlauf mit Zonenbändern und Zeit je Zone"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/gesundheit-dunkel.png"><img src="docs/screenshots/gesundheit-hell.png" alt="Seite Gesundheit mit Kacheln und Gewichtsverlauf samt Trend"></picture> |
 
 Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/demo/README.md)); eine Tablet-Ansicht liegt unter [docs/screenshots](docs/screenshots).
 
@@ -37,16 +39,20 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 - Erkennt Duplikate, korrigiert falsche Gerätezeiten und merkt sich abgelehnte Dateien.
 - Filtert GPS-Ausreißer, glättet die Höhe und erkennt Fahrten im Auto oder Zug.
 - Liest auch FIT-Dateien mit falscher Prüfsumme, solange sie lesbar sind.
+- Übernimmt Herzfrequenz, Leistung (Watt) und Trittfrequenz aus FIT und GPX; schon vorhandene Aktivitäten bekommen Leistung und Trittfrequenz beim Update einmalig aus den gespeicherten Originalen nachgelesen.
 - **Umzug von Strava:** den Datenexport von Strava als ganzes ZIP hochladen (auch gepackte `.gz`-Dateien); Sportart, Titel und Beschreibung kommen mit ([Anleitung](docs/anleitungen/strava.md)).
-- **Garmin Connect:** holt mit der persönlichen Garmin-API alle Aktivitäten ab einem Startdatum und danach regelmäßig die neuen (mit Fortschrittsanzeige).
+- **Garmin Connect:** holt mit der persönlichen Garmin-API alle Aktivitäten ab einem Startdatum und danach regelmäßig die neuen (mit Fortschrittsanzeige), auf Wunsch auch Gewicht und Körperwerte; als GPX hochgeladene und in Garmin gekürzte Aktivitäten kommen ebenfalls mit.
 
 **Aktivitäten**
-- Liste mit Filtern (Sportklasse, Zeitraum, Saison, Strecke) und Summenzeile, nach jeder Spalte sortierbar (auch Titel, Geschwindigkeit und Puls).
-- Detailseite mit Kennzahlen, Karte (OpenStreetMap) und Höhen-, Puls- und Geschwindigkeitsprofil, beide mit gemeinsamer Markierung; Karten am PC und Tablet auch im Vollbild.
+- Liste mit Filtern (Sportklasse, Zeitraum, Saison, Strecke) und Summenzeile, nach jeder Spalte sortierbar (auch Titel, Geschwindigkeit, Puls, Ø Leistung und TSS); Export als CSV über das Menü „⋯“.
+- Detailseite mit Kennzahlen, Karte (OpenStreetMap) und Verlauf mit zwei wählbaren Kurven (Höhe, Geschwindigkeit, Puls, Leistung, Trittfrequenz), Karte und Verlauf mit gemeinsamer Markierung; Karten am PC und Tablet auch im Vollbild.
+- **Zonen:** farbige Puls- oder Leistungszonen hinter der Kurve und die Zeit je Zone darunter, auch für einen herangezoomten Ausschnitt; die Karte zeigt die Linie dann in den Zonenfarben. Den Ausschnitt wählt man über eine Schiene mit Griffen unter dem Diagramm, auch per Touch, die Karte hebt ihn hervor.
+- **Leistung:** Kacheln mit Ø und max. Leistung, NP, Arbeit (kJ), IF und TSS sowie Ø Trittfrequenz (beim Laufen Schrittfrequenz).
 - Titel, Sportart, Ort, Beschreibung und Zeit bearbeiten; ein leerer Ort wird aus deinen anderen Aktivitäten oder per OpenStreetMap vorgeschlagen. Löschen mit Vorschau, was dabei wegfällt.
-- Zwei ähnliche Aktivitäten vergleichen: Kacheln mit dem Unterschied, beide Tracks auf einer Karte mit den gemeinsamen Segmenten daneben, Diagramm beider Aktivitäten über der Distanz synchron zur Karte.
+- Zwei ähnliche Aktivitäten vergleichen: Kacheln mit dem Unterschied, beide Tracks auf einer Karte mit den gemeinsamen Segmenten daneben, Diagramm beider Aktivitäten über der Distanz synchron zur Karte, mit Pulszonen und auch für Leistung und Trittfrequenz.
 - Track zuschneiden: Start oder Ende abschneiden (Aufzeichnung im Auto vergessen) oder einen Abschnitt als Lücke ausschneiden; nur Punkte wegnehmen, sichtbar markiert, jederzeit zurücknehmbar. Das Profil zeigt dabei wahlweise Zeit oder Distanz und zoomt auf die Auswahl.
 - Aktivitäten zusammenfügen: versehentlich gestoppt und neu gestartet? Den direkten Nachfolger anhängen, auch mehrmals; die Pause zählt nicht, ein Segment über die Stoppstelle wird gefunden, „Wieder trennen“ macht alles rückgängig.
+- Zuschneiden, Zusammenfügen und Höhe korrigieren starten im Bearbeiten-Dialog; wer abbricht, landet wieder dort.
 - **Höhe korrigieren:** fehlende oder ungenaue GPS-Höhen auf Wunsch durch das Höhenmodell Copernicus GLO-30 ersetzen oder beim Barometer den Verlauf behalten und nur den Versatz am Start angleichen, mit Vorschau; die Originaldatei bleibt unverändert, die Korrektur lässt sich zurücknehmen.
 - Sportklassen Radfahren, E-Bike, Laufen, Skifahren, Schwimmen und Studio, Untertypen (z. B. Rennrad, MTB, Trail) in der Oberfläche pflegbar.
 
@@ -70,8 +76,13 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 
 **Belastung und Form**
 - Herzfrequenzzonen im Konto, allgemein oder je Sportklasse und mit Gültigkeitsdatum; die maximale HF wird aus dem Geburtstag vorgeschlagen.
-- Belastung je Aktivität aus der Herzfrequenz (TRIMP nach Banister) und Zeit in den Zonen; ohne Pulsdaten geschätzt und so gekennzeichnet.
+- Leistungszonen ebenso: FTP und sieben Zonen nach Coggan (Grenzen änderbar), allgemein oder je Sportklasse; daraus IF, TSS und Zeit in den Leistungszonen.
+- Belastung je Aktivität aus der Herzfrequenz (TRIMP nach Banister) und Zeit in den Zonen; ohne Pulsdaten geschätzt und so gekennzeichnet. TSS ist eine zusätzliche Kennzahl, Form rechnet weiter mit TRIMP.
 - Seite **Form** mit Fitness, Ermüdung und Form über die Zeit und einer Vorschau (Ruhe, gleichbleibend oder nach Plan); Modell wählbar, jede Einstellung mit Erklärung.
+
+**Gesundheit**
+- Gewicht, Körperfett, Körperwasser, Muskel- und Knochenmasse selbst eintragen oder von Garmin Connect holen (z. B. von der Index-Waage); BMI aus der Körpergröße im Konto.
+- Seite **Gesundheit** mit Kacheln, bis zu zwei Kurven mit 7-Tage-Trend, Zeitraum von 30 Tagen bis alles, Liste der Messungen und CSV-Export.
 
 **Planung**
 - Kalender mit geplanten Einheiten (Zielbelastung oder Minuten je Zone), Serien, Vorlagen und Verschieben per Drag-and-drop.
@@ -82,13 +93,14 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 - Läuft als Windows-Dienst, als Linux-systemd-Dienst (z. B. in einem Proxmox-Container) oder mit Docker.
 - Eigenes HTTPS mit einer Heimnetz-Zertifizierungsstelle, die das Setup anlegt; Handy und Tablet vertrauen ihr nach einmaligem Import.
 - Bedienbar am PC, Tablet und Handy, helles und dunkles Design.
+- **Wählbare Bereiche:** Gesundheit, Form und Plan lassen sich unter Einstellungen einzeln ausblenden; die Daten bleiben erhalten.
 - Eine Datenbank (SQLite) und die unveränderten Originaldateien; jede Kennzahl lässt sich aus den Originalen neu berechnen.
 - **Sicherung:** täglich in ein Sicherungsziel deiner Wahl, Uhrzeit und Anzahl der Stände einstellbar; Wiederherstellen mit Vorschau und Prüfung direkt in der Oberfläche (Seite **Daten**).
 - Gespeicherte Geheimnisse wie der Garmin-Schlüssel liegen nur verschlüsselt in der Datenbank.
 - Einstellungen → **System** zeigt Version, Plattform, Speicherplatz und Warnungen (z. B. fehlgeschlagene Sicherung, wenig Platz, ablaufendes Zertifikat).
 - **Export:** alle Daten als ZIP (Originale, GPX je Aktivität, Fachdaten als JSON), je Aktivität Original oder GPX, die gefilterte Aktivitätenliste als CSV.
 
-**Noch nicht enthalten:** Später denkbar und als [Issues](../../issues) beschrieben: Ausrüstung und Wartung, Leistungsdaten (Watt), Laufprognosen, Gesundheitsdaten, mehrere Benutzer mit Anmeldung, zuschaltbare Erweiterungen (Auswertungen), weitere Importquellen, Routenplanung mit Übertragung aufs Gerät, eine Kartenübersicht aller Aktivitäten als Heatmap, imperiale Einheiten, Pulszonen in den Diagrammen, weitere Sprachen, MCP-Server.
+**Noch nicht enthalten:** Später denkbar und als [Issues](../../issues) beschrieben: Glättung der Kurven, ein Höhenprofil-Fenster mit 3D-Ansicht, Ausrüstung und Wartung, Laufprognosen, Leistungskurve (Bestwerte je Dauer), mehrere Benutzer mit Anmeldung, zuschaltbare Erweiterungen (Auswertungen), weitere Importquellen, Routenplanung mit Übertragung aufs Gerät, eine Kartenübersicht aller Aktivitäten als Heatmap, weitere Sprachen, MCP-Server.
 
 ## Sicherheit: nur fürs Heimnetz
 
@@ -145,7 +157,7 @@ gibt kein Passwort, das verloren gehen kann. Mehrere Benutzer mit Anmeldung sind
 [Erweiterung](../../issues/39) beschrieben.
 
 **Ist das ein Strava-Ersatz?**
-Für die eigene Auswertung ja: Segmente, Bestenlisten, Statistik, Form und Planung. Für Soziales nein, es gibt keine
+Für die eigene Auswertung ja: Segmente, Bestenlisten, Statistik, Puls- und Leistungszonen, Form, Gewicht und Planung. Für Soziales nein, es gibt keine
 Freunde, Kudos oder öffentlichen Bestenlisten. Deine Segmente gelten nur für deine eigenen Aktivitäten, dafür
 rückwirkend für alle, auch die von vor zehn Jahren.
 
@@ -165,7 +177,7 @@ die Schlüsseldatei `secrets.key` mitnehmen (siehe Betriebsanleitung), sonst mus
 **Was verlässt mein Netz?**
 Nur die Abrufe von Kartenkacheln (Browser → OpenStreetMap oder dein Anbieter), der abschaltbare Ortsvorschlag
 (Server → Nominatim, gerundete Startkoordinate), beim Höhe-Korrigieren das abschaltbare Laden einer Höhenmodell-Kachel
-(Server → Copernicus, nur das Gebiet, kein Track) und, falls eingerichtet, der Abruf bei Garmin Connect. Keine
+(Server → Copernicus, nur das Gebiet, kein Track) und, falls eingerichtet, der Abruf bei Garmin Connect (Aktivitäten und auf Wunsch Gesundheitswerte). Keine
 Telemetrie, keine Konten, keine Cloud.
 
 **Läuft es auf einem Raspberry Pi oder NAS?**

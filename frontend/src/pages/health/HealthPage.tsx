@@ -28,6 +28,7 @@ import {
   signedFmt,
   sourceText,
   tiles,
+  timeTicks,
   toggleMetric,
   yDomain,
   type ChartRow,
@@ -254,6 +255,7 @@ export function HealthPage() {
                         scale="time"
                         domain={[t0, now]}
                         allowDataOverflow
+                        ticks={timeTicks(t0, now, spanDays)}
                         tickFormatter={tickOf(spanDays, tz)}
                         minTickGap={32}
                         tick={{ fill: "var(--tc-muted)", fontSize: 11 }}

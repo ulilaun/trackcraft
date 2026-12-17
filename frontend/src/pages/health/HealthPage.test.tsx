@@ -16,6 +16,7 @@ import {
   inPeriod,
   signedFmt,
   tiles,
+  timeTicks,
   toggleMetric,
   trend,
   yDomain,
@@ -49,6 +50,18 @@ describe("Gesundheit – Modell", () => {
     expect(toggleMetric(["weight", "fat"], "bmi")).toEqual(["weight", "bmi"]);
     expect(toggleMetric(["weight", "fat"], "weight")).toEqual(["fat"]);
     expect(toggleMetric(["fat"], "fat")).toEqual(["fat"]);
+  });
+
+  it("Zeitachse: Teilstriche auf Monats- bzw. Jahresanfängen, keine doppelte Beschriftung", () => {
+    const from = Date.UTC(2025, 11, 17);
+    const to = Date.UTC(2026, 11, 17);
+    const months = timeTicks(from, to, 365)!;
+    expect(months.map((v) => new Date(v).toISOString().slice(0, 10))).toEqual(
+      ["2026-01-01", "2026-02-01", "2026-03-01", "2026-04-01", "2026-05-01", "2026-06-01", "2026-07-01", "2026-08-01", "2026-09-01", "2026-10-01", "2026-11-01", "2026-12-01"],
+    );
+    const years = timeTicks(Date.UTC(2007, 3, 1), to, 7200)!;
+    expect(years.map((v) => new Date(v).getUTCFullYear())).toEqual([2008, 2010, 2012, 2014, 2016, 2018, 2020, 2022, 2024, 2026]);
+    expect(timeTicks(from, to, 30)).toBeUndefined();
   });
 
   it("Trend gleitend über 7 Tage", () => {

@@ -1,7 +1,8 @@
 """Erfundene Beispielaktivitäten auf Mallorca als GPX erzeugen (für Screenshots und Vorführungen).
 
 Die Strecken in routes.json stammen aus OpenStreetMap-Daten (© OpenStreetMap-Mitwirkende, ODbL), geroutet mit
-BRouter. Zeiten, Tempo, Puls und GPS-Rauschen sind erfunden und mit festem Zufallswert reproduzierbar.
+BRouter. Zeiten, Tempo, Puls und GPS-Rauschen sind erfunden und mit festem Zufallswert reproduzierbar. Das Rennrad
+hat einen Leistungsmesser (Watt und Trittfrequenz aus einem einfachen Fahrmodell), das MTB nur einen Pulsgurt.
 
 Aufruf:  python scripts/demo/make_demo.py <zielordner> [letzter_tag]
 
@@ -37,13 +38,17 @@ KINDS = {
     "sa_calobra": ("road", "Sa Calobra", 27.0),
     "lluc": ("road", "Pollença – Lluc", 28.0),
     "alcudia": ("road", "Küstenrunde Alcúdia", 32.0),
+    "mtb": ("mountain_biking", "MTB-Runde Cala Sant Vicenç", 19.0),
     "hafenrunde": ("running", "Hafenrunde Port de Pollença", 11.5),
     "boquer": ("running", "Trail Vall de Boquer", 9.5),
 }
 
 # Wer auf Mallorca wohnt: das ganze Jahr alle paar Tage, im Sommer weniger Radfahren (Hitze), mehr Laufen
 SPAN_DAYS = 630
-RIDES = ["formentor", "lluc", "alcudia", "sa_calobra", "formentor", "alcudia", "lluc"]
+RIDES = ["formentor", "lluc", "alcudia", "sa_calobra", "formentor", "mtb", "alcudia", "lluc"]
+
+# Fahrmodell für die Leistung am Rennrad: Fahrer mit Rad, Rollwiderstand, Luftwiderstand, Wirkungsgrad
+MASS_KG, CRR, CDA, RHO, DRIVE = 78.0, 0.004, 0.36, 1.2, 0.97
 RUNS = ["hafenrunde", "hafenrunde", "boquer"]
 
 
@@ -83,6 +88,10 @@ def at(coords, dist, d, k):
 
 
 def speed_kmh(sport, v0, grade):
+    if sport == "mountain_biking":
+        if grade >= 0:
+            return max(v0 / (1 + 20 * grade), 6.0)
+        return min(v0 * (1 + min(-grade, 0.1) * 3), 35.0)
     if sport == "running":
         v = v0 / (1 + 9 * max(grade, 0)) if grade >= 0 else v0 * (1 + min(-grade, 0.08) * 2)
         return max(v, 5.0)
@@ -110,9 +119,22 @@ def detour(p, heading, start_t, start_local, hr, out_m=320.0, kmh=8.0):
         when = start_local + timedelta(seconds=t)
         lat = p[1] + north * m / 111320
         lon = p[0] + east * m / (111320 * math.cos(math.radians(p[1])))
-        pts.append((lat, lon, p[2], local_to_utc(when), int(round(hr))))
+        pts.append((lat, lon, p[2], local_to_utc(when), int(round(hr)), 0, 0))  # Rad geschoben
         t += STEP_S
     return pts, t
+
+
+def power_and_cadence(prng, v_kmh, grade, smooth):
+    """Watt und Trittfrequenz am Rennrad: Hangabtrieb, Roll- und Luftwiderstand. Bergab rollt man meist (0 W)."""
+    v = v_kmh / 3.6
+    watts = (MASS_KG * 9.81 * (grade + CRR) * v + 0.5 * RHO * CDA * v**3) / DRIVE
+    if watts < 20 and prng.random() < 0.8:
+        smooth[0] = 0.0
+        return 0, 0
+    smooth[0] += (max(watts, 0.0) + prng.gauss(0, 18) - smooth[0]) * 0.5
+    w = int(round(min(max(smooth[0], 0.0), 900.0)))
+    cad = int(round(min(max(90 - 120 * max(grade, 0.0) + prng.gauss(0, 2.5), 60), 110))) if w > 0 else 0
+    return w, cad
 
 
 def activity(rng, name, coords, start_local, form, with_detour=False):
@@ -129,12 +151,15 @@ def activity(rng, name, coords, start_local, form, with_detour=False):
     hr = 95.0
     drift = [0.0, 0.0]
     pts = []
+    # Eigener Zufall für die Leistung, damit sich die übrigen Aktivitäten gegenüber früheren Demos nicht verschieben
+    prng = random.Random(f"{name} {start_local.isoformat()}")
+    smooth = [0.0]
     while d < total:
         p, k = at(coords, dist, d, k)
         g = grades[k]
         vf = min(max(vf + rng.gauss(0, 0.004), 0.95), 1.05)
         v = speed_kmh(sport, v0, g) * vf
-        effort = 0.55 + 4.5 * max(g, 0) + (0.12 if sport == "running" else 0.0) + (vf - 1) * 0.5
+        effort = 0.55 + 4.5 * max(g, 0) + {"running": 0.12, "mountain_biking": 0.08}.get(sport, 0.0) + (vf - 1) * 0.5
         target = hr_rest + 105 * min(max(effort, 0.35), 1.0)
         hr += (target - hr) * (STEP_S / 45)
         drift = [drift[0] * 0.9 + rng.gauss(0, 0.6), drift[1] * 0.9 + rng.gauss(0, 0.6)]
@@ -142,7 +167,8 @@ def activity(rng, name, coords, start_local, form, with_detour=False):
         lon = p[0] + drift[0] / (111320 * math.cos(math.radians(p[1])))
         ele = p[2] + rng.gauss(0, 0.4)
         when = start_local + timedelta(seconds=t)
-        pts.append((lat, lon, ele, local_to_utc(when), int(round(hr + rng.gauss(0, 0.6)))))
+        watts, cad = power_and_cadence(prng, v, g, smooth) if sport == "road" else (None, None)
+        pts.append((lat, lon, ele, local_to_utc(when), int(round(hr + rng.gauss(0, 0.6))), watts, cad))
         d += v / 3.6 * STEP_S
         t += STEP_S
         if detour_at is not None and d >= detour_at:
@@ -151,6 +177,8 @@ def activity(rng, name, coords, start_local, form, with_detour=False):
             dn = (b[1] - a[1]) * 111320
             norm = math.hypot(de, dn) or 1.0
             extra, t = detour(p, (de / norm, dn / norm), t, start_local, hr)
+            if sport != "road":
+                extra = [q[:5] + (None, None) for q in extra]
             pts.extend(extra)
             detour_at = None
     return sport, title, pts
@@ -158,11 +186,14 @@ def activity(rng, name, coords, start_local, form, with_detour=False):
 
 def gpx(sport, title, pts):
     rows = []
-    for lat, lon, ele, when, hr in pts:
+    for lat, lon, ele, when, hr, watts, cad in pts:
         ts = when.strftime("%Y-%m-%dT%H:%M:%SZ")
+        power = f"<power>{watts}</power>" if watts is not None else ""  # wie Strava: <power> direkt in <extensions>
+        cadence = f"<gpxtpx:cad>{cad}</gpxtpx:cad>" if cad is not None else ""
         rows.append(
             f'<trkpt lat="{lat:.6f}" lon="{lon:.6f}"><ele>{ele:.1f}</ele><time>{ts}</time>'
-            f"<extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>{hr}</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions></trkpt>"
+            f"<extensions>{power}<gpxtpx:TrackPointExtension><gpxtpx:hr>{hr}</gpxtpx:hr>{cadence}"
+            "</gpxtpx:TrackPointExtension></extensions></trkpt>"
         )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -212,7 +243,9 @@ def main():
         path = out / f"{day.isoformat()}-{name}.gpx"
         path.write_text(gpx(sport, title, pts), encoding="utf-8")
         km = sum(haversine((a[1], a[0]), (b[1], b[0])) for a, b in zip(pts, pts[1:])) / 1000
-        print(f"{path.name}: {km:.1f} km, {len(pts) * STEP_S / 60:.0f} min")
+        watts = [q[5] for q in pts if q[5] is not None]
+        extra = f", Ø {sum(watts) / len(watts):.0f} W" if watts else ""
+        print(f"{path.name}: {km:.1f} km, {len(pts) * STEP_S / 60:.0f} min{extra}")
 
 
 if __name__ == "__main__":
