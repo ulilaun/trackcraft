@@ -301,8 +301,14 @@ async fn live(db: &Db, cfg: &Validated, job: &JobRow) -> anyhow::Result<(Vec<Liv
     if let Some(sha) = &job.sha256 {
         file_id = sqlx::query_scalar("SELECT id FROM original_files WHERE sha256 = ?").bind(sha).fetch_optional(&db.reader).await?;
         if let Some(fid) = &file_id {
-            for r in
-                sqlx::query("SELECT session_index, id FROM activities WHERE original_file_id = ?").bind(fid).fetch_all(&db.reader).await?
+            // Ein zusammengefügter Teil (#132) gilt als vorhanden, er steckt in der zusammengefügten Aktivität
+            for r in sqlx::query(
+                "SELECT session_index, id FROM activities WHERE original_file_id = ?1 \
+                 UNION ALL SELECT session_index, activity_id AS id FROM activity_merge_parts WHERE original_file_id = ?1",
+            )
+            .bind(fid)
+            .fetch_all(&db.reader)
+            .await?
             {
                 existing.insert(r.get("session_index"), r.get("id"));
             }
@@ -334,7 +340,7 @@ async fn live(db: &Db, cfg: &Validated, job: &JobRow) -> anyhow::Result<(Vec<Liv
                 "SELECT id, title, sport_class, coalesce(start_time_original_ms, start_time_ms) AS s, \
                  coalesce(total_time_original_ms, total_time_ms) AS t, distance_m FROM activities \
                  WHERE coalesce(start_time_original_ms, start_time_ms) BETWEEN ? AND ? AND original_file_id <> ? \
-                 ORDER BY s, id",
+                 AND id NOT IN (SELECT activity_id FROM activity_merges) ORDER BY s, id",
             )
             .bind(start - tol_ms)
             .bind(start + tol_ms)
@@ -1117,10 +1123,7 @@ async fn write_activities(
                 }
                 // Original der alten Fassung nur entfernen, wenn niemand mehr darauf verweist (ADR-0011).
                 if old_file != file_id {
-                    let refs: i64 = sqlx::query_scalar("SELECT count(*) FROM activities WHERE original_file_id = ?")
-                        .bind(&old_file)
-                        .fetch_one(&mut *tx)
-                        .await?;
+                    let refs = crate::activities::original_refs(&mut tx, &old_file).await?;
                     if refs == 0 {
                         let rel: String = sqlx::query_scalar("SELECT relative_path FROM original_files WHERE id = ?")
                             .bind(&old_file)

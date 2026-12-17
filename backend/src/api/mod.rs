@@ -10,6 +10,7 @@ pub mod guard;
 pub mod health;
 pub mod import;
 pub mod load;
+pub mod merge;
 pub mod modules;
 pub mod places;
 pub mod plan;
@@ -93,6 +94,8 @@ pub fn router(state: AppState) -> Router {
         .route("/activities/{id}/elevation-correction", put(elevation::apply).delete(elevation::remove))
         .route("/activities/{id}/elevation-correction/preview", post(elevation::preview))
         .route("/activities/{id}/track-edit", put(track_edit::apply).delete(track_edit::remove))
+        .route("/activities/{id}/merge", post(merge::apply).delete(merge::split))
+        .route("/activities/{id}/merge-candidates", get(merge::candidates))
         .route("/elevation/settings", get(elevation::get_settings).patch(elevation::update_settings))
         .route("/modules", get(modules::get).patch(modules::update))
         .route("/body-measurements", get(health::list).post(health::create))

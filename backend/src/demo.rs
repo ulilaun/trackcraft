@@ -116,6 +116,17 @@ pub async fn shift_to(db: &Db, tz: Tz, today: NaiveDate) -> anyhow::Result<Optio
         .bind(id)
         .execute(&mut *tx)
         .await?;
+        // Schnappschüsse zusammengefügter Teile (#132) mit derselben Differenz
+        for sql in [
+            "UPDATE activity_merges SET original_row = json_set(original_row, \
+             '$.start_time_ms', json_extract(original_row, '$.start_time_ms') + ?1, \
+             '$.start_time_original_ms', json_extract(original_row, '$.start_time_original_ms') + ?1) WHERE activity_id = ?2",
+            "UPDATE activity_merge_parts SET snapshot = json_set(snapshot, \
+             '$.start_time_ms', json_extract(snapshot, '$.start_time_ms') + ?1, \
+             '$.start_time_original_ms', json_extract(snapshot, '$.start_time_original_ms') + ?1) WHERE activity_id = ?2",
+        ] {
+            sqlx::query(sql).bind(delta).bind(id).execute(&mut *tx).await?;
+        }
         sqlx::query("UPDATE segment_efforts SET start_time_ms = start_time_ms + ?1, end_time_ms = end_time_ms + ?1 WHERE activity_id = ?2")
             .bind(delta)
             .bind(id)

@@ -46,7 +46,32 @@ fn download(content_type: &str, filename: &str, body: Body) -> Response {
         .into_response()
 }
 
-/// `GET /activities/{id}/original`
+/// Zusammengefügte Aktivität (#132): alle Originale als ZIP, Namen nach Start und Titel des jeweiligen Teils.
+async fn merged_originals(state: &AppState, id: &str, title: &str, start_ms: i64) -> Result<Option<Response>, ApiError> {
+    let parts = crate::merge::originals(&state.db, id).await?;
+    if parts.len() < 2 {
+        return Ok(None);
+    }
+    let mut names = UniqueNames::default();
+    let mut zip = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
+    let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    for (rel, format, start, part_title) in &parts {
+        let path = crate::import_job::archive_path(&state.cfg, rel)?;
+        let bytes = match tokio::fs::read(&path).await {
+            Ok(b) => b,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(ORIGINAL_MISSING),
+            Err(e) => return Err(anyhow::Error::from(e).into()),
+        };
+        let name = names.take(&export::file_stem(*start, state.cfg.timezone, part_title), format);
+        zip.start_file(name, opts).map_err(anyhow::Error::from)?;
+        zip.write_all(&bytes).map_err(anyhow::Error::from)?;
+    }
+    let bytes = zip.finish().map_err(anyhow::Error::from)?.into_inner();
+    let name = format!("{}.zip", export::file_stem(start_ms, state.cfg.timezone, title));
+    Ok(Some(download("application/zip", &name, Body::from(bytes))))
+}
+
+/// `GET /activities/{id}/original`; bei einer zusammengefügten Aktivität ein ZIP mit allen Originalen (#132).
 pub async fn original(State(state): State<AppState>, Path(id): Path<String>) -> Result<Response, ApiError> {
     let row = sqlx::query(
         "SELECT a.title, a.start_time_ms, o.relative_path, o.format FROM activities a \
@@ -58,6 +83,9 @@ pub async fn original(State(state): State<AppState>, Path(id): Path<String>) -> 
     .map_err(anyhow::Error::from)?
     .ok_or(ApiError::ACTIVITY_NOT_FOUND)?;
     let format: String = row.get("format");
+    if let Some(r) = merged_originals(&state, &id, &row.get::<String, _>("title"), row.get("start_time_ms")).await? {
+        return Ok(r);
+    }
     let path = crate::import_job::archive_path(&state.cfg, &row.get::<String, _>("relative_path"))?;
     let bytes = match tokio::fs::read(&path).await {
         Ok(b) => b,
@@ -120,6 +148,16 @@ async fn document(state: &AppState) -> anyhow::Result<(Value, Vec<Entry>, Vec<St
     .collect();
     let by_activity: std::collections::HashMap<&str, &(String, String, String, String, i64)> =
         originals.iter().map(|o| (o.0.as_str(), o)).collect();
+    // Originale zusammengefügter Teile (#132)
+    let part_originals: Vec<(String, String, String, String, i64)> = sqlx::query(
+        "SELECT p.activity_id AS id, o.relative_path, o.format, o.sha256, o.size_bytes FROM activity_merge_parts p \
+         JOIN original_files o ON o.id = p.original_file_id ORDER BY p.activity_id, p.position",
+    )
+    .fetch_all(&db.reader)
+    .await?
+    .iter()
+    .map(|r| (r.get("id"), r.get("relative_path"), r.get("format"), r.get("sha256"), r.get("size_bytes")))
+    .collect();
 
     let mut names = UniqueNames::default();
     let mut entries = Vec::with_capacity(list.len());
@@ -140,6 +178,18 @@ async fn document(state: &AppState) -> anyhow::Result<(Value, Vec<Entry>, Vec<St
             }
             None => Value::Null,
         };
+        if a["merge"].is_object() {
+            let mut parts = vec![];
+            for o in part_originals.iter().filter(|o| o.0 == id) {
+                if seen.insert(o.1.clone()) {
+                    files.push(o.1.clone());
+                }
+                parts.push(
+                    json!({ "path": format!("originals/{}", o.1.replace('\\', "/")), "format": o.2, "sha256": o.3, "size_bytes": o.4 }),
+                );
+            }
+            a["merged_originals"] = json!(parts);
+        }
         let gpx = a["has_position"]
             .as_bool()
             .unwrap_or(false)
