@@ -20,6 +20,8 @@ interface Props {
   tileUrl: string;
   attribution: string;
   onClose: () => void;
+  /** Abbrechen/Schließen, z. B. zurück in den Bearbeiten-Dialog; ohne ihn gilt `onClose`. */
+  onCancel?: () => void;
 }
 
 /**
@@ -27,7 +29,8 @@ interface Props {
  * ausschneiden (Bereich wird eine Lücke). Es werden nur Punkte weggenommen; die Schnitte sammeln sich in einer Liste und
  * gelten erst mit „Speichern“. Originaldatei und Messpunkte bleiben, „Original wiederherstellen“ nimmt alles zurück.
  */
-export function TrimDialog({ activity: a, tileUrl, attribution, onClose }: Props) {
+export function TrimDialog({ activity: a, tileUrl, attribution, onClose, onCancel }: Props) {
+  const cancel = onCancel ?? onClose;
   const track = useQuery({
     queryKey: ["activities", "track", a.id, "original"],
     queryFn: () => apiGet<TrackResponse>(`/activities/${a.id}/track?original=true`),
@@ -94,7 +97,7 @@ export function TrimDialog({ activity: a, tileUrl, attribution, onClose }: Props
       title={t("trim.title")}
       wide
       busy={busy}
-      onClose={onClose}
+      onClose={cancel}
       footer={
         <div className="flex w-full flex-wrap items-center gap-2">
           {a.track_edit && (
@@ -103,7 +106,7 @@ export function TrimDialog({ activity: a, tileUrl, attribution, onClose }: Props
             </button>
           )}
           <div className="min-w-0 flex-1 text-sm">{failure && <span className="text-danger">{problemText(failure)}</span>}</div>
-          <button type="button" className={secondaryButton} onClick={onClose} disabled={busy}>
+          <button type="button" className={secondaryButton} onClick={cancel} disabled={busy}>
             {t("edit.cancel")}
           </button>
           <button type="button" className={primaryButton} disabled={!changed || busy} onClick={() => save.mutate()}>

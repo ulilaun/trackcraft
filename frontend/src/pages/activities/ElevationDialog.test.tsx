@@ -47,13 +47,13 @@ beforeEach(() => {
   );
 });
 
-function setup(a: Activity = activity()) {
+function setup(a: Activity = activity(), onCancel?: () => void) {
   const onClose = vi.fn();
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
-        <ElevationDialog activity={a} onClose={onClose} />
+        <ElevationDialog activity={a} onClose={onClose} onCancel={onCancel} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -61,6 +61,15 @@ function setup(a: Activity = activity()) {
 }
 
 describe("Höhe korrigieren", () => {
+  it("Abbrechen ruft onCancel statt onClose (zurück zum Bearbeiten-Dialog)", async () => {
+    const onCancel = vi.fn();
+    const onClose = setup(activity(), onCancel);
+    const dialog = screen.getByRole("dialog", { name: "Höhe korrigieren" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("zeigt beide Methoden mit Aufstieg, warnt vor dem Überschreiben und übernimmt die gewählte", async () => {
     const onClose = setup();
     const dialog = screen.getByRole("dialog", { name: "Höhe korrigieren" });
