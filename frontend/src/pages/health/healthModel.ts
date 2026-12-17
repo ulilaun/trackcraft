@@ -84,6 +84,30 @@ export function yDomain(rows: ChartRow[], key: "a" | "b", from: number): [number
 }
 
 /** Zwei Kurven höchstens: Klick schaltet; eine dritte ersetzt die zweite, die letzte bleibt (Uli 12.12.2026). */
+/**
+ * Teilstriche der Zeitachse auf Monats- bzw. Jahresanfängen, sonst setzt Recharts sie auf beliebige Zeitpunkte und
+ * dieselbe Monats- oder Jahresbeschriftung steht zweimal da. Mittags UTC am Ersten, das ist in jeder Zeitzone noch
+ * der Erste. Bis 100 Tage (Tagesdatum) `undefined`: dann wählt Recharts selbst.
+ */
+export function timeTicks(from: number, to: number, spanDays: number): number[] | undefined {
+  if (spanDays <= 100) return undefined;
+  const years = spanDays > 400;
+  const start = new Date(from);
+  let y = start.getUTCFullYear();
+  let m = years ? 0 : start.getUTCMonth();
+  const ticks: number[] = [];
+  for (;;) {
+    const tick = Date.UTC(y, m, 1, 12);
+    if (tick > to) break;
+    if (tick >= from) ticks.push(tick);
+    if (years) y += 1;
+    else if (++m === 12) [y, m] = [y + 1, 0];
+  }
+  // Viele Jahre bzw. Monate: nur jeden zweiten (dritten …) beschriften, die Lücke bleibt gleichmäßig
+  const step = Math.max(1, Math.ceil(ticks.length / 14));
+  return ticks.filter((_, i) => i % step === 0);
+}
+
 export function toggleMetric(selected: MetricKey[], k: MetricKey): MetricKey[] {
   if (selected.includes(k)) return selected.length > 1 ? selected.filter((x) => x !== k) : selected;
   if (selected.length < 2) return [...selected, k];

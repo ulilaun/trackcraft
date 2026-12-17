@@ -11,6 +11,14 @@ Das Produkt heißt **TrackCraft** (RFC-0006). „Piggy“ war der Arbeitstitel, 
 1. [V1-Umfang](rfc/RFC-0100-mvp-scope-definition.md): Pflichtumfang v1.0 und Post-MVP-Schnitt (v1.1).
 2. [Frontend & UI-Design](rfc/RFC-0006-frontend-architecture-and-pwa.md): UI-Design-System, Komponenten, Seitenstruktur.
 
+## Neu in Version 1.4: wo es steht
+
+- Leistung und Trittfrequenz (Messpunktformat V2, Import, Nachlesen aus den Originalen): [RFC-0022](rfc/RFC-0022-track-point-binary-format.md), [RFC-0008](rfc/RFC-0008-activity-import-and-processing-pipeline.md)
+- Leistungszonen, FTP, NP, IF und TSS: [RFC-0009](rfc/RFC-0009-ranking-statistics-and-personal-records.md), Tabellen in [RFC-0001](rfc/RFC-0001-data-schema.md)
+- Puls- und Leistungszonen in Verlauf, Karte und Vergleich, Ausschnitt über die Schiene, metrische oder imperiale Einheiten: [RFC-0006](rfc/RFC-0006-frontend-architecture-and-pwa.md)
+- Gesundheit (Gewicht und Körperzusammensetzung, Garmin-Abruf) und wählbare Bereiche: [RFC-0001](rfc/RFC-0001-data-schema.md), [RFC-0006](rfc/RFC-0006-frontend-architecture-and-pwa.md), [RFC-0008](rfc/RFC-0008-activity-import-and-processing-pipeline.md)
+- Aktivitäten zusammenfügen: [RFC-0017](rfc/RFC-0017-activity-management.md)
+
 ## Verbindlichkeit
 
 Ein ADR hält die Entscheidung, der zugehörige RFC das verbindliche Detail. Bei einem Widerspruch gilt der jüngere Stand, der Widerspruch ist zu beheben. 15 ADRs und 23 RFCs, dazu der Schnittstellenvertrag [openapi.yaml](api/openapi.yaml).

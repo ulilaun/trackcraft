@@ -6,9 +6,9 @@
 
 <p align="center"><a href="README.md">Deutsch</a> · <a href="#try-it">Try it in two minutes</a> · <a href="#installation">Installation</a> · <a href="#faq">FAQ</a></p>
 
-**Your training data on your own machine.** TrackCraft is a self-hosted training platform for FIT and GPX files: import activities, view them on a map, draw your own segments and routes, track personal bests across years and seasons, follow training load and form, and plan your training up to your next goal. No cloud, no account, inside your home network.
+**Your training data on your own machine.** TrackCraft is a self-hosted training platform for FIT and GPX files: import activities, view them on a map, draw your own segments and routes, track personal bests across years and seasons, analyse heart rate and power in zones, follow training load, form and weight, and plan your training up to your next goal. No cloud, no account, inside your home network.
 
-Status: version 1.3. **The user interface is available in English and German** (Settings → Appearance, with date and number format chosen separately); the guides for Windows, Linux and Docker are in English and German, the specification in `docs` is German. TrackCraft is built for **one person** in their home network and deliberately has **no login** (see [Security](#security-home-network-only)).
+Status: version 1.4. **The user interface is available in English and German**, metric or imperial (Settings → Appearance, with date and number format chosen separately); the guides for Windows, Linux and Docker are in English and German, the specification in `docs` is German. TrackCraft is built for **one person** in their home network and deliberately has **no login** (see [Security](#security-home-network-only)).
 
 **Try it without installing:** the [demo](#try-it) with made-up rides on Mallorca starts with a double-click on Windows or with a single `docker compose` command.
 
@@ -17,7 +17,7 @@ Status: version 1.3. **The user interface is available in English and German** (
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/aktivitaet-dunkel.png">
-  <img src="docs/screenshots/aktivitaet-hell.png" alt="Activity detail with key figures, map and elevation and heart rate profile">
+  <img src="docs/screenshots/aktivitaet-hell.png" alt="Activity detail of a road ride with key figures including power, map and a chart of elevation and power with power zones">
 </picture>
 
 | Segment with leaderboard | Statistics |
@@ -27,6 +27,8 @@ Status: version 1.3. **The user interface is available in English and German** (
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dunkel.png"><img src="docs/screenshots/dashboard-hell.png" alt="Dashboard with recent activities, week, form, next goal, month and year"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/aktivitaeten-dunkel.png"><img src="docs/screenshots/aktivitaeten-hell.png" alt="Activity list with filters and totals"></picture> |
 | **Form** | **Plan** |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/form-dunkel.png"><img src="docs/screenshots/form-hell.png" alt="Fitness, fatigue and form over time with a forecast"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/plan-dunkel.png"><img src="docs/screenshots/plan-hell.png" alt="Training plan in the calendar with completed and planned sessions and a goal"></picture> |
+| **MTB ride with heart rate zones** | **Health** |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/aktivitaet-mtb-dunkel.png"><img src="docs/screenshots/aktivitaet-mtb-hell.png" alt="MTB ride: map coloured by heart rate zone, chart with zone bands and time per zone"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/gesundheit-dunkel.png"><img src="docs/screenshots/gesundheit-hell.png" alt="Health page with tiles and weight curve with trend"></picture> |
 
 All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/demo/README.md)) with the German UI; a tablet view is in [docs/screenshots](docs/screenshots).
 
@@ -36,16 +38,20 @@ All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/dem
 - FIT and GPX files by drag and drop, many at once; files without conflicts are saved without asking.
 - Detects duplicates, fixes wrong device clocks and remembers rejected files.
 - Filters GPS outliers, smooths elevation and detects rides in a car or train.
+- Reads heart rate, power (watts) and cadence from FIT and GPX; existing activities get power and cadence read once from the stored originals when you update.
 - **Moving from Strava:** upload the Strava data export as one ZIP (compressed `.gz` files too); sport, title and description come along ([guide](docs/anleitungen/strava.en.md)).
-- **Garmin Connect:** uses the personal Garmin API to fetch your whole history from a start date, then new activities periodically.
+- **Garmin Connect:** uses the personal Garmin API to fetch your whole history from a start date, then new activities periodically, and optionally weight and body composition; activities uploaded to Garmin as GPX or trimmed in Garmin come along too.
 
 **Activities**
-- List with filters (sport, period, season, route) and totals, sortable by every column (including title, speed and heart rate).
-- Detail page with key figures, OpenStreetMap map and elevation, heart rate and speed profiles with a shared cursor; maps can go full screen on desktop and tablet.
+- List with filters (sport, period, season, route) and totals, sortable by every column (including title, speed, heart rate, average power and TSS); CSV export from the “⋯” menu.
+- Detail page with key figures, OpenStreetMap map and a chart with two selectable curves (elevation, speed, heart rate, power, cadence), map and chart with a shared cursor; maps can go full screen on desktop and tablet.
+- **Zones:** coloured heart rate or power zones behind the curve and the time per zone below it, also for a zoomed-in stretch; the map then draws the track in zone colours. The stretch is picked on a rail with handles below the chart, by touch too, and highlighted on the map.
+- **Power:** tiles with average and max power, NP, work (kJ), IF and TSS plus average cadence (steps per minute for running).
 - Edit title, sport, place, description and time; an empty place is suggested from your other activities or OpenStreetMap.
-- Compare two similar activities: tiles with the difference, both tracks on one map with the shared segments beside it, a chart of both activities over distance in sync with the map.
+- Compare two similar activities: tiles with the difference, both tracks on one map with the shared segments beside it, a chart of both activities over distance in sync with the map, with heart rate zones and also for power and cadence.
 - Trim the track: cut off the start or end (forgot to stop recording in the car) or cut out a stretch as a gap; only removes points, visibly marked, can always be undone. The profile shows time or distance and zooms to the selection.
 - Merge activities: stopped and restarted by mistake? Append the activity directly after, as often as needed; the pause does not count, a segment across the stop is found, “Split again” undoes everything.
+- Trimming, merging and correcting elevation start from the edit dialog; cancelling takes you back there.
 - **Correct elevation:** on request, replace missing or inaccurate GPS elevation with the Copernicus GLO-30 elevation model, or keep a barometer's profile and only align its offset at the start, with a preview; the original file stays unchanged and the correction can be undone.
 - Sports: cycling, e-bike, running, skiing, swimming and gym, with sub-types (road, MTB, trail …) managed in the UI.
 
@@ -65,12 +71,15 @@ All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/dem
 **Analysis, load and planning**
 - Dashboard (recent activities, week, form, next goal, month and year), statistics over any period (weekly view by distance, time or load), and freely named **seasons** that drive leaderboards, filters and statistics.
 - Heart rate zones, training load per activity (Banister TRIMP), and a **Form** page with fitness, fatigue and form plus a forecast.
+- Power zones the same way: FTP and seven Coggan zones (limits adjustable), overall or per sport, giving IF, TSS and time in power zones; TSS is an extra figure, form keeps using TRIMP.
+- **Health:** weight, body fat, body water, muscle and bone mass, entered by hand or fetched from Garmin Connect (e.g. an Index scale), BMI from your height; a **Health** page with tiles, up to two curves with a 7-day trend, periods from 30 days to everything, the list of measurements and CSV export.
 - Calendar with planned sessions, series, templates and drag and drop; goals such as races, and a **planning assistant** that suggests sessions up to the goal.
 
 **Operations**
 - Runs as a Windows service, a Linux systemd service (e.g. in a Proxmox container) or with Docker.
 - Own HTTPS with a home-network certificate authority created by the setup.
 - Works on desktop, tablet and phone, light and dark theme.
+- **Optional areas:** Health, Form and Plan can each be hidden in Settings; the data stays.
 - One SQLite database plus your unchanged original files; every figure can be recomputed from the originals.
 - **Backup:** daily to a target of your choice, time and number of backups adjustable; restore with preview and verification right in the UI (**Data** page).
 - Stored secrets such as the Garmin key are kept encrypted in the database.
@@ -114,7 +123,7 @@ On Windows and Linux the setup asks for the machine's name in your home network 
 A deliberate choice for v1: TrackCraft is built for one person on their own network. Reach it on the go through a VPN like Tailscale or WireGuard, not through port forwarding. That keeps the attack surface small and there is no password to lose. Multiple users with login are described as a [possible extension](../../issues/39).
 
 **Is this a Strava replacement?**
-For your own analysis, yes: segments, leaderboards, statistics, form and planning. For the social part, no – there are no friends, kudos or public leaderboards. Your segments only apply to your own activities, but retroactively to all of them, including those from ten years ago.
+For your own analysis, yes: segments, leaderboards, statistics, heart rate and power zones, form, weight and planning. For the social part, no – there are no friends, kudos or public leaderboards. Your segments only apply to your own activities, but retroactively to all of them, including those from ten years ago.
 
 **How do I get my old activities in?**
 Via Garmin Connect (personal API key, fetches your whole history) or as FIT and GPX files by drag and drop, for example from another platform's data export (also compressed as `.gz`; TrackCraft takes the Strava export as a whole ZIP). TrackCraft detects duplicates itself. Moving from Strava is described in [docs/anleitungen/strava.en.md](docs/anleitungen/strava.en.md).
@@ -123,7 +132,7 @@ Via Garmin Connect (personal API key, fetches your whole history) or as FIT and 
 Everything lives in one data folder: a SQLite database and your unchanged original files. TrackCraft backs up both daily to a backup target of your choice (USB drive, second disk or network share), only when something changed, and keeps the last five backups (time and number adjustable); additionally before every schema migration. Restore and the export of all data as ZIP are on the Data page. When moving to another machine, take the key file `secrets.key` along (see the guide), otherwise the Garmin key has to be entered again.
 
 **What leaves my network?**
-Only map tile requests (browser → OpenStreetMap or your provider), the optional place suggestion (server → Nominatim, rounded start coordinate, can be switched off), downloading an elevation model tile when you correct elevation (server → Copernicus, only the area, never the track, can be switched off) and, if configured, the Garmin Connect download. No telemetry, no accounts, no cloud.
+Only map tile requests (browser → OpenStreetMap or your provider), the optional place suggestion (server → Nominatim, rounded start coordinate, can be switched off), downloading an elevation model tile when you correct elevation (server → Copernicus, only the area, never the track, can be switched off) and, if configured, the Garmin Connect download (activities and optionally health data). No telemetry, no accounts, no cloud.
 
 **Does it run on a Raspberry Pi or NAS?**
 Yes, with a 64-bit OS (Raspberry Pi 4/5, arm64 NAS): there is a Linux package for arm64 (aarch64) and the Docker images are built for amd64 and arm64. It has not yet been walked through on real Pi hardware; feedback is welcome. Keep the data on an SSD rather than the SD card. A small Proxmox container with Debian is plenty as well.
