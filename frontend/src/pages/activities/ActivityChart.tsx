@@ -8,6 +8,8 @@ import { RangeRail } from "./RangeRail";
 import { ZoneBar, zoneAreas, ZonesToggle } from "./ZoneBar";
 import { powerZoneBands, powerZoneSeconds, zoneBands, zoneSeconds } from "./zoneModel";
 import { useZonesShown } from "./useZonesShown";
+import { useSmoothing } from "./smoothing";
+import { SmoothingSelect } from "./SmoothingSelect";
 
 interface Props {
   points: TrackPoint[];
@@ -71,7 +73,8 @@ function Select<T extends string>(props: { label: string; value: T; options: { v
 
 /**
  * Verlauf mit zwei Kurven (RFC-0006): Kurve 1 als Fläche mit Achse links, Kurve 2 als Linie mit Achse rechts,
- * x über Distanz oder Zeit, Zoom durch Ziehen, „Gesamt“ setzt zurück. Hover meldet den Punkt an die Karte.
+ * x über Distanz oder Zeit, Glättung je Werteklasse (#136), Zoom durch Ziehen, „Gesamt“ setzt zurück. Hover meldet
+ * den Punkt an die Karte.
  */
 export const ActivityChart = memo(function ActivityChart({
   points,
@@ -92,9 +95,10 @@ export const ActivityChart = memo(function ActivityChart({
   const [zoom, setZoom] = useState<[number, number] | null>(null);
   const [drag, setDrag] = useState<{ a: number; b: number | null } | null>(null);
   const [zonesOn, setZonesOn] = useZonesShown();
+  const [smoothing, setSmoothing] = useSmoothing();
 
   const second = c2 === "none" || c2 === c1 ? null : c2;
-  const all = useMemo(() => chartData(points, xAxis, c1, second, running), [points, xAxis, c1, second, running]);
+  const all = useMemo(() => chartData(points, xAxis, c1, second, running, smoothing), [points, xAxis, c1, second, running, smoothing]);
   const data = useMemo(() => zoomed(all, zoom), [all, zoom]);
   const hrAxis = c1 === "hr" ? "a" : second === "hr" ? "b" : null;
   const powerAxis = c1 === "power" ? "a" : second === "power" ? "b" : null;
@@ -160,13 +164,31 @@ export const ActivityChart = memo(function ActivityChart({
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">{t("detail.chart.title")}</h2>
         <span className="flex-1" />
-        <Select label={t("detail.chart.curve1")} value={c1} options={channelOptions} onChange={setC1} />
-        <Select
-          label={t("detail.chart.curve2")}
-          value={c2}
-          options={[...channelOptions, { value: "none" as const, label: t("detail.chart.none") }]}
-          onChange={setC2}
-        />
+        <span className="flex items-center gap-1.5">
+          <Select label={t("detail.chart.curve1")} value={c1} options={channelOptions} onChange={setC1} />
+          <SmoothingSelect
+            value={smoothing[c1]}
+            onChange={(v) => setSmoothing(c1, v)}
+            label={t("chart.smoothing.of", { curve: t("detail.chart.curve1") })}
+            testId="smoothing-1"
+          />
+        </span>
+        <span className="flex items-center gap-1.5">
+          <Select
+            label={t("detail.chart.curve2")}
+            value={c2}
+            options={[...channelOptions, { value: "none" as const, label: t("detail.chart.none") }]}
+            onChange={setC2}
+          />
+          {second && (
+            <SmoothingSelect
+              value={smoothing[second]}
+              onChange={(v) => setSmoothing(second, v)}
+              label={t("chart.smoothing.of", { curve: t("detail.chart.curve2") })}
+              testId="smoothing-2"
+            />
+          )}
+        </span>
         <Select
           label={t("detail.chart.x")}
           value={xAxis}

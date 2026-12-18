@@ -1,6 +1,21 @@
 import type { TrackSection } from "../../api/client";
 import type { TrackPoint } from "./trackModel";
-import { available, channelSeries, channelUnit, channelValue, chartData, mergeSections, nearest, paceMin, pointRange, smoothByTime, trackStartMs, zoomed } from "./trackModel";
+import {
+  available,
+  channelSeries,
+  channelUnit,
+  channelValue,
+  chartData,
+  mergeSections,
+  nearest,
+  paceMin,
+  pointRange,
+  smoothByTime,
+  smoothedSeries,
+  trackStartMs,
+  zoomed,
+} from "./trackModel";
+import { loadSmoothing, parseSmoothing, saveSmoothing } from "./smoothing";
 
 /** Gerade Fahrt nach Norden: je Sekunde 10 m (36 km/h). */
 function section(n: number, t0: number, index = 0, d0 = 0): TrackSection {
@@ -35,15 +50,81 @@ describe("Leistung und Trittfrequenz", () => {
     expect(channelUnit("power", false)).toBe("W");
   });
 
-  it("glättet Leistung im Diagramm über ±5 s, andere Kurven nicht", () => {
+  it("glättet Leistung im Diagramm, Vorgabe leicht", () => {
     const s = { ...section(21, 0), power_w: Array.from({ length: 21 }, (_, i) => (i === 10 ? 1100 : 100)) };
     const pts = mergeSections([s]);
-    const smooth = smoothByTime(pts, pts.map((p) => p.power));
+    const smooth = smoothByTime(pts, pts.map((p) => p.power), 5);
     expect(smooth[10]).toBeCloseTo(100 + 1000 / 11, 5);
     expect(smooth[0]).toBe(100);
+    // Vorgabe leicht ±30 s erfasst alle 21 Punkte
     const d = chartData(pts, "time", "power", "hr", false);
-    expect(d[10]!.a).toBeCloseTo(smooth[10]!, 5);
+    expect(d[10]!.a).toBeCloseTo(100 + 1000 / 21, 5);
     expect(d[10]!.b).toBe(130);
+  });
+});
+
+describe("Glättung (#136)", () => {
+  // 301 s mit einer HF-Spitze bei 150 s
+  const spike = () => {
+    const hr = Array.from({ length: 301 }, (_, i) => (i === 150 ? 160 : 130));
+    return mergeSections([{ ...section(301, 0), hr }]);
+  };
+
+  it("aus zeigt die echten Werte, leicht mittelt ±30 s, stark ±120 s", () => {
+    const pts = spike();
+    expect(chartData(pts, "time", "hr", null, false, "off")[150]!.a).toBe(160);
+    expect(chartData(pts, "time", "hr", null, false, "light")[150]!.a).toBeCloseTo(130 + 30 / 61, 5);
+    expect(chartData(pts, "time", "hr", null, false, "strong")[150]!.a).toBeCloseTo(130 + 30 / 241, 5);
+    // 40 s neben der Spitze: nur stark erreicht sie noch
+    expect(chartData(pts, "time", "hr", null, false, "light")[190]!.a).toBe(130);
+    // Fenster 70–300 s
+    expect(chartData(pts, "time", "hr", null, false, "strong")[190]!.a).toBeCloseTo(130 + 30 / 231, 5);
+  });
+
+  it("glättet je Werteklasse: Kurve 1 und 2 nach ihrer eigenen Stufe", () => {
+    const d = chartData(spike(), "time", "speed", "hr", false, { hr: "strong", speed: "off" });
+    expect(d[150]!.b).toBeCloseTo(130 + 30 / 241, 5);
+    const plain = chartData(spike(), "time", "hr", null, false, { speed: "strong" });
+    // HF nach Vorgabe ungeglättet
+    expect(plain[150]!.a).toBe(160);
+  });
+
+  it("bleibt im Wertebereich, auch bei Rundungsfehlern der laufenden Summe", () => {
+    const s = section(600, 0);
+    const pts = mergeSections([s]);
+    const v = pts.map((_, i) => (i < 300 ? 0.1 + (i % 7) * 0.3 : 0));
+    const out = smoothByTime(pts, v, 120);
+    expect(Math.min(...out.map((x) => x!))).toBeGreaterThanOrEqual(0);
+  });
+
+  it("lässt lange Messlücken leer und verschmiert sie nicht", () => {
+    const s = section(400, 0);
+    const hr = s.hr!.map((v, i) => (i >= 100 && i < 300 ? null : v));
+    const v = smoothedSeries(mergeSections([{ ...s, hr }]), "hr", false, "strong");
+    expect(v[150]).toBeNull();
+    expect(v[99]).toBe(130);
+  });
+
+  it("rechnet Pace aus der geglätteten Geschwindigkeit", () => {
+    // 10 s schnell (5 m/s), 10 s langsam (2,5 m/s) im Wechsel
+    const n = 121;
+    const dist: number[] = [0];
+    for (let i = 1; i < n; i++) dist.push(dist[i - 1]! + (Math.floor(i / 10) % 2 === 0 ? 5 : 2.5));
+    const pts = mergeSections([{ ...section(n, 0), dist_m: dist }]);
+    const pace = smoothedSeries(pts, "speed", true, "strong");
+    const kmh = smoothByTime(pts, channelSeries(pts, "speed", false), 120);
+    expect(pace[60]).toBeCloseTo(60 / kmh[60]!, 6);
+  });
+
+  it("merkt die Wahl je Werteklasse und Browser, Vorgaben je Klasse", () => {
+    localStorage.removeItem("trackcraft.chart.smoothing");
+    expect(loadSmoothing()).toEqual({ speed: "light", power: "light", cadence: "light", hr: "off", ele: "off" });
+    saveSmoothing("hr", "strong");
+    saveSmoothing("power", "off");
+    expect(loadSmoothing()).toMatchObject({ hr: "strong", power: "off", speed: "light" });
+    expect(parseSmoothing("kaputt").hr).toBe("off");
+    expect(parseSmoothing(JSON.stringify({ hr: "sehr", ele: "strong" }))).toMatchObject({ hr: "off", ele: "strong" });
+    localStorage.removeItem("trackcraft.chart.smoothing");
   });
 });
 
@@ -136,7 +217,7 @@ describe("Messlücken im Diagramm (Sensor-Aussetzer)", () => {
 
   it("ändert die Punkte selbst nicht", () => {
     const pts = [pt(0, 100), pt(10, null), pt(20, 120)];
-    expect(chartData(pts, "time", "hr", null, false).map((d) => d.a)).toEqual([100, 110, 120]);
+    expect(chartData(pts, "time", "hr", null, false, "off").map((d) => d.a)).toEqual([100, 110, 120]);
     expect(pts[1]!.hr).toBeNull();
   });
 });

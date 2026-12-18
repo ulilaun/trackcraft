@@ -82,7 +82,7 @@ describe("activityCompareModel", () => {
     const pt = (distM: number, kmh: number): TrackPoint => ({ timeS: 0, distM, lat: 47, lon: 9, ele: null, hr: null, power: null, cadence: null, kmh });
     const pa = [pt(0, 20), pt(500, 22), pt(1000, 24)];
     const pb = [pt(0, 30), pt(1000, 31), pt(2000, 32)];
-    const data = compareChartData(pa, pb, "speed", false);
+    const data = compareChartData(pa, pb, "speed", false, "off");
     expect(data).toHaveLength(601);
     expect(data[0]).toMatchObject({ x: 0, a: 20, b: 30, ia: 0, ib: 0 });
     expect(data[300]).toMatchObject({ x: 1, a: 24, b: 31, ia: 2, ib: 1 });
@@ -108,9 +108,19 @@ describe("activityCompareModel", () => {
     const pb = Array.from({ length: 21 }, (_, i) => pt(i, 200, null));
     const power = compareChartData(pa, pb, "power", false);
     const mid = power.find((d) => d.ia === 10)!;
-    expect(mid.a).toBeCloseTo(100 + 1000 / 11, 5);
+    // Vorgabe leicht ±30 s erfasst alle 21 Punkte
+    expect(mid.a).toBeCloseTo(100 + 1000 / 21, 5);
     expect(mid.b).toBe(200);
     const cad = compareChartData(pa, pb, "cadence", true);
     expect(cad[0]).toMatchObject({ a: 170, b: null });
+  });
+
+  it("glättet beide Seiten nach der gewählten Stufe (#136)", () => {
+    const pt = (i: number, hr: number): TrackPoint => ({ timeS: i, distM: i * 10, lat: 47, lon: 9, ele: null, hr, power: null, cadence: null, kmh: 36 });
+    const pa = Array.from({ length: 301 }, (_, i) => pt(i, i === 150 ? 160 : 130));
+    const at = (s: "off" | "light" | "strong") => compareChartData(pa, pa, "hr", false, s).find((d) => d.ia === 150)!;
+    expect(at("off")).toMatchObject({ a: 160, b: 160 });
+    expect(at("light").a).toBeCloseTo(130 + 30 / 61, 5);
+    expect(at("strong").b).toBeCloseTo(130 + 30 / 241, 5);
   });
 });

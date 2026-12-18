@@ -116,32 +116,89 @@ export function available(pts: TrackPoint[], c: Channel): boolean {
   return pts.some((p) => v(p) != null);
 }
 
-/** Halbe Fensterbreite der Leistungsglättung im Diagramm (Sekunden); Leistung schwankt von Sekunde zu Sekunde stark. */
-export const POWER_SMOOTH_HALF_S = 5;
+/** Glättung der Kurven in Verlauf und Vergleich (#136), nur Darstellung. */
+export type Smoothing = "off" | "light" | "strong";
 
-/** Gleitendes Mittel über ±`POWER_SMOOTH_HALF_S` Sekunden, nur für die Darstellung. */
-export function smoothByTime(pts: TrackPoint[], v: (number | null)[]): (number | null)[] {
-  return v.map((x, i) => {
-    const t0 = pts[i]?.timeS;
-    if (x == null || t0 == null) return x;
-    let sum = 0;
-    let n = 0;
-    for (let k = i; k >= 0 && (pts[k]!.timeS ?? -Infinity) >= t0 - POWER_SMOOTH_HALF_S; k--) {
-      const y = v[k];
-      if (y != null) {
-        sum += y;
-        n++;
-      }
-    }
-    for (let k = i + 1; k < v.length && (pts[k]!.timeS ?? Infinity) <= t0 + POWER_SMOOTH_HALF_S; k++) {
-      const y = v[k];
-      if (y != null) {
-        sum += y;
-        n++;
-      }
-    }
-    return n > 0 ? sum / n : x;
+export const SMOOTHINGS: Smoothing[] = ["off", "light", "strong"];
+
+/**
+ * Halbe Fensterbreite je Stufe in Sekunden: leicht ±30 s, stark ±120 s (Uli 18.12.2026). An echten Fahrten geprüft:
+ * ±5/±15 s ändern kaum etwas, zumal lange Aktivitäten ausgedünnt kommen (2000 Punkte, bei 6½ h etwa alle 11 s).
+ */
+export const SMOOTH_HALF_S: Record<Smoothing, number> = { off: 0, light: 30, strong: 120 };
+
+/** Glättung je Werteklasse, gilt in Verlauf und Vergleich gleich (Uli 18.12.2026). */
+export type SmoothingByChannel = Record<Channel, Smoothing>;
+
+/** Vorgabe: was von Sekunde zu Sekunde springt, leicht; HF und Höhe sind von sich aus ruhig. */
+export const DEFAULT_SMOOTHING: SmoothingByChannel = { speed: "light", power: "light", cadence: "light", hr: "off", ele: "off" };
+
+/** Stufe für einen Kanal: eine Stufe für alle oder je Werteklasse (fehlende nach Vorgabe). */
+export function smoothingOf(s: Smoothing | Partial<SmoothingByChannel>, c: Channel): Smoothing {
+  return typeof s === "string" ? s : (s[c] ?? DEFAULT_SMOOTHING[c]);
+}
+
+/**
+ * Gleitendes Mittel über ±`halfS` Sekunden, nur für die Darstellung. Punkte ohne Wert bleiben leer (Lücken bleiben
+ * sichtbar), Punkte ohne Zeit behalten ihren Wert. Läuft in einem Durchgang mit wanderndem Fenster.
+ */
+export function smoothByTime(pts: TrackPoint[], v: (number | null)[], halfS: number = SMOOTH_HALF_S.light): (number | null)[] {
+  if (halfS <= 0) return v;
+  const idx: number[] = [];
+  pts.forEach((p, i) => {
+    if (p.timeS != null && i < v.length) idx.push(i);
   });
+  const time = (j: number) => pts[idx[j]!]!.timeS!;
+  // Rundungsfehler der laufenden Summe dürfen den Wertebereich nicht verlassen (sonst springt die Achse unter 0)
+  let min = Infinity;
+  let max = -Infinity;
+  for (const y of v) {
+    if (y == null) continue;
+    if (y < min) min = y;
+    if (y > max) max = y;
+  }
+  const out = v.slice();
+  let lo = 0;
+  let hi = 0;
+  let sum = 0;
+  let n = 0;
+  for (let j = 0; j < idx.length; j++) {
+    const t0 = time(j);
+    while (hi < idx.length && (hi <= j || time(hi) <= t0 + halfS)) {
+      const y = v[idx[hi]!];
+      if (y != null) {
+        sum += y;
+        n++;
+      }
+      hi++;
+    }
+    while (lo < j && time(lo) < t0 - halfS) {
+      const y = v[idx[lo]!];
+      if (y != null) {
+        sum -= y;
+        n--;
+      }
+      lo++;
+    }
+    if (n === 0) sum = 0;
+    const i = idx[j]!;
+    if (v[i] != null && n > 0) out[i] = Math.min(max, Math.max(min, sum / n));
+  }
+  return out;
+}
+
+/**
+ * Kurve eines Kanals mit Glättung. Pace wird aus der geglätteten Geschwindigkeit gerechnet: ein Mittel über Pace-Werte
+ * gewichtet langsame Stellen zu stark.
+ */
+export function smoothedSeries(pts: TrackPoint[], c: Channel, running: boolean, smoothing: Smoothing): (number | null)[] {
+  const halfS = SMOOTH_HALF_S[smoothing];
+  if (c === "speed" && running && halfS > 0) {
+    // Geschwindigkeit in der Anzeigeeinheit; unter 1 km/h (Stehen) ohne Pace wie bei paceMin
+    const slow = toSpeed(1);
+    return smoothByTime(pts, channelSeries(pts, "speed", false), halfS).map((v) => (v != null && v >= slow ? 60 / v : null));
+  }
+  return smoothByTime(pts, channelSeries(pts, c, running), halfS);
 }
 
 export interface ChartDatum {
@@ -184,9 +241,16 @@ export function channelSeries(pts: TrackPoint[], c: Channel, running: boolean): 
   return v;
 }
 
-/** Datenreihe für das Diagramm; Punkte ohne x-Wert entfallen, kurze Messlücken sind überbrückt. */
-export function chartData(pts: TrackPoint[], xAxis: XAxisKind, c1: Channel, c2: Channel | null, running: boolean): ChartDatum[] {
-  const series = (c: Channel) => (c === "power" ? smoothByTime(pts, channelSeries(pts, c, running)) : channelSeries(pts, c, running));
+/** Datenreihe für das Diagramm; Punkte ohne x-Wert entfallen, kurze Messlücken sind überbrückt, Kurven geglättet. */
+export function chartData(
+  pts: TrackPoint[],
+  xAxis: XAxisKind,
+  c1: Channel,
+  c2: Channel | null,
+  running: boolean,
+  smoothing: Smoothing | Partial<SmoothingByChannel> = DEFAULT_SMOOTHING,
+): ChartDatum[] {
+  const series = (c: Channel) => smoothedSeries(pts, c, running, smoothingOf(smoothing, c));
   const va = series(c1);
   const vb = c2 ? series(c2) : null;
   const out: ChartDatum[] = [];

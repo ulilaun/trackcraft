@@ -9,6 +9,8 @@ import { COLOR_A, COLOR_B } from "./TwoTrackMap";
 import { ZoneBar, zoneAreas, ZonesToggle } from "./ZoneBar";
 import { zoneBands, zoneSeconds } from "./zoneModel";
 import { useZonesShown } from "./useZonesShown";
+import { useSmoothing } from "./smoothing";
+import { SmoothingSelect } from "./SmoothingSelect";
 
 interface Props {
   a: TrackPoint[];
@@ -74,7 +76,8 @@ export const CompareChart = memo(function CompareChart({ a, b, running, onHover,
   const options = useMemo(() => CHANNELS.filter((c) => available(a, c) || available(b, c)), [a, b]);
   const [chosen, setChosen] = useState<Channel>("speed");
   const c = options.includes(chosen) ? chosen : (options[0] ?? "speed");
-  const data = useMemo(() => compareChartData(a, b, c, running), [a, b, c, running]);
+  const [smoothing, setSmoothing] = useSmoothing();
+  const data = useMemo(() => compareChartData(a, b, c, running, smoothing), [a, b, c, running, smoothing]);
   const [at, setAt] = useState<CompareDatum | null>(null);
   const [zonesOn, setZonesOn] = useZonesShown();
   const secsA = useMemo(() => secondsOf(loadA, a), [loadA, a]);
@@ -123,6 +126,7 @@ export const CompareChart = memo(function CompareChart({ a, b, running, onHover,
             ))}
           </select>
         </label>
+        <SmoothingSelect value={smoothing[c]} onChange={(v) => setSmoothing(c, v)} label={t("chart.smoothing")} />
         {canZones && (
           <ZonesToggle
             on={zonesOn}

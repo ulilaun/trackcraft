@@ -4,7 +4,7 @@
 import type { ActivityDetail, Effort, SegmentKind } from "../../api/client";
 import { t, type TextKey } from "../../i18n";
 import { dist, distanceUnit, distWithUnit, duration, elev, elevationUnit, num, paceSeconds, paceUnit, shortLength, speed, speedUnit, toDistance, toSpeed } from "../../utils/format";
-import { channelSeries, smoothByTime, type Channel, type TrackPoint } from "./trackModel";
+import { DEFAULT_SMOOTHING, smoothedSeries, smoothingOf, type Channel, type Smoothing, type SmoothingByChannel, type TrackPoint } from "./trackModel";
 
 export type Tone = "better" | "worse" | "neutral";
 
@@ -199,14 +199,20 @@ function nearestIndex(idx: { d: number[]; i: number[] }, m: number): number | nu
  * Beide Aktivitäten über der Distanz ab ihrem Start, auf gemeinsamen Stützstellen bis zum Ende der längeren; jenseits
  * des Endes einer Seite ist ihr Wert leer. Je Stützstelle der nächste Punkt beider Seiten.
  */
-export function compareChartData(pa: TrackPoint[], pb: TrackPoint[], c: Channel, running: boolean): CompareDatum[] {
+export function compareChartData(
+  pa: TrackPoint[],
+  pb: TrackPoint[],
+  c: Channel,
+  running: boolean,
+  smoothing: Smoothing | Partial<SmoothingByChannel> = DEFAULT_SMOOTHING,
+): CompareDatum[] {
   const ia = byDistance(pa);
   const ib = byDistance(pb);
   const end = Math.max(ia.d[ia.d.length - 1] ?? 0, ib.d[ib.d.length - 1] ?? 0);
   if (end <= 0) return [];
   const step = end / SAMPLES;
-  // Leistung wie im Verlauf über ±5 s geglättet, sonst springt sie von Sekunde zu Sekunde
-  const series = (p: TrackPoint[]) => (c === "power" ? smoothByTime(p, channelSeries(p, c, running)) : channelSeries(p, c, running));
+  // Glättung wie im Verlauf (#136), je Seite über ihre eigene Zeit
+  const series = (p: TrackPoint[]) => smoothedSeries(p, c, running, smoothingOf(smoothing, c));
   const va = series(pa);
   const vb = series(pb);
   const out: CompareDatum[] = [];
