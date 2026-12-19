@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiPatch, type BackupSettingsUpdate, type BackupStatus, type BackupStatusResponse } from "../../api/client";
+import { TimeInput } from "../../components/DayInput";
 import { problemText } from "../../components/Problem";
 import { t } from "../../i18n";
 
@@ -21,13 +22,13 @@ export function ScheduleSettings({ s }: { s: BackupStatus }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <label className="flex items-center gap-2">
           <span>{t("backup.dailyAt")}</span>
-          <input
+          <TimeInput
             className={input}
-            type="time"
+            commit="blur"
             aria-label={t("backup.dailyTime")}
             value={s.daily_time}
             disabled={busy}
-            onChange={(e) => e.target.value && save.mutate({ daily_time: e.target.value })}
+            onChange={(time) => time && save.mutate({ daily_time: time })}
           />
         </label>
         <label className="flex items-center gap-2">

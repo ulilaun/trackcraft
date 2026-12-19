@@ -9,6 +9,7 @@ import { t } from "../../i18n";
 import { num, weightUnit } from "../../utils/format";
 import { useProfile } from "../account/useProfile";
 import { bmiOf, bodyOf, formOf, formProblem, weightGramsOf, type MeasurementForm } from "./healthModel";
+import { DayInput } from "../../components/DayInput";
 
 const input = "w-full rounded-lg border border-line bg-card-2 px-2 py-1.5 text-sm text-text disabled:opacity-60";
 
@@ -102,12 +103,11 @@ export function MeasurementDialog({ measurement, onClose, onSaved }: { measureme
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <label className="grid gap-1">
             <span className="text-xs font-medium text-muted">{t("body.form.date")}</span>
-            <input
-              type="date"
+            <DayInput
               className={input}
-              value={form.local.slice(0, 10)}
+              value={form.local.slice(0, 10) || null}
               disabled={busy}
-              onChange={(e) => set({ local: `${e.target.value}T${form.local.slice(11, 16)}` })}
+              onChange={(day) => day && set({ local: `${day}T${form.local.slice(11, 16)}` })}
             />
           </label>
           <label className="grid gap-1">

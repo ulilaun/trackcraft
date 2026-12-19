@@ -184,6 +184,23 @@ describe("Aktivitätenliste", () => {
     expect(screen.getByText("bis 30.06.2019")).toBeInTheDocument();
   });
 
+  it("Datum tippen: keine Abfrage je Ziffer, Zwischenstände leeren den Filter nicht (#154)", async () => {
+    setup("/aktivitaeten?zeitraum=frei&von=2026-09-27&bis=2026-12-19");
+    await screen.findByText("Runde 0");
+    const von = screen.getByLabelText("Von");
+    const before = calls.length;
+    // Tag angefangen: Browser meldet leer mit badInput
+    Object.defineProperty(von, "validity", { configurable: true, value: { badInput: true } });
+    fireEvent.change(von, { target: { value: "" } });
+    Object.defineProperty(von, "validity", { configurable: true, value: { badInput: false } });
+    for (const v of ["0002-05-01", "0020-05-01", "0202-05-01"]) fireEvent.change(von, { target: { value: v } });
+    expect(screen.getByTestId("where").textContent).toBe("/aktivitaeten?zeitraum=frei&von=2026-09-27&bis=2026-12-19");
+    expect(calls.length).toBe(before);
+    fireEvent.change(von, { target: { value: "2025-05-01" } });
+    await waitFor(() => expect(calls.at(-1)).toBe("/api/v1/activities?from=2025-05-01&to=2026-12-19&sort=-start_time&limit=50&offset=0"));
+    expect(screen.getByTestId("where").textContent).toBe("/aktivitaeten?zeitraum=frei&von=2025-05-01&bis=2026-12-19");
+  });
+
   it("Laufen zeigt Pace, gemischte Summen als gemischt", async () => {
     total = 2;
     setup("/aktivitaeten?sport=running");

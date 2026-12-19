@@ -42,6 +42,7 @@ import {
   type WeekValue,
 } from "./statsModel";
 import { RANKED_CLASSES, SPORT_CLASSES, subSportEntryLabel } from "../../utils/sports";
+import { DayInput } from "../../components/DayInput";
 
 const SPORT_PILLS: SportClass[] = SPORT_CLASSES;
 const RANKED: RankedSportClass[] = RANKED_CLASSES;
@@ -256,11 +257,11 @@ export function StatisticsPage() {
           <div className="flex flex-wrap items-end gap-x-5 gap-y-3 rounded-card border border-line bg-card p-3 shadow-sm">
             <label className="grid gap-1">
               <span className="text-xs font-medium text-muted">{t("stats.from")}</span>
-              <input type="date" className={input} value={range.from} onChange={(e) => apply(withRange(sel, e.target.value, range.to))} />
+              <DayInput className={input} value={range.from || null} onChange={(day) => apply(withRange(sel, day ?? "", range.to))} />
             </label>
             <label className="grid gap-1">
               <span className="text-xs font-medium text-muted">{t("stats.to")}</span>
-              <input type="date" className={input} value={range.to} onChange={(e) => apply(withRange(sel, range.from, e.target.value))} />
+              <DayInput className={input} value={range.to || null} onChange={(day) => apply(withRange(sel, range.from, day ?? ""))} />
             </label>
             <div className="grid gap-1" role="group" aria-label={t("stats.sport")}>
               <span className="text-xs font-medium text-muted">{t("stats.sport")}</span>
