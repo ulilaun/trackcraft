@@ -31,6 +31,7 @@ function session(over: Partial<ImportSession> = {}): ImportSession {
     session_index: 0,
     state: "selectable",
     lock_reason: null,
+    vehicle_reason: null,
     preselected: true,
     title: "Radfahren 22.10.2026 10:15",
     source_sport: "cycling",

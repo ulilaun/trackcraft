@@ -148,6 +148,12 @@ export function ActivityTable({ title, hint, rows, tz }: { title: string; hint: 
                       <SportIcon sport={s.sport_class} />
                       {s.title}
                     </span>
+                    {/* Fahrzeugabschnitt (#153): wird markiert gespeichert */}
+                    {s.vehicle_reason && (
+                      <div className="mt-1 text-xs text-warn" data-testid="import-vehicle">
+                        {t("import.vehicle")} {s.vehicle_reason}
+                      </div>
+                    )}
                   </td>
                   <td className="max-w-48 truncate p-2 text-muted" title={r.fileName}>
                     {r.fileName}

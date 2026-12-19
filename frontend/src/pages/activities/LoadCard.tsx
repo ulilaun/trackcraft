@@ -8,12 +8,13 @@ function zoneSetName(s: HrZoneSet): string {
 }
 
 /** Block „Belastung“ im Aktivitätsdetail: TRIMP, aerob/anaerob und Zeit in den HF-Zonen (E7). */
-export function LoadCard({ load }: { load: ActivityLoad | null | undefined }) {
+export function LoadCard({ load, flagged = false }: { load: ActivityLoad | null | undefined; flagged?: boolean }) {
   if (load === undefined) return null;
   if (load === null) {
     return (
       <Card title={t("load.title")}>
-        <p className="text-sm text-muted">{t("load.pending")}</p>
+        {/* Fahrzeugvermerk (#153): wird nicht berechnet, bis zugeschnitten oder bestätigt */}
+        <p className="text-sm text-muted">{t(flagged ? "load.vehicle" : "load.pending")}</p>
       </Card>
     );
   }

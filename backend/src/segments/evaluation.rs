@@ -219,12 +219,16 @@ async fn published(conn: &mut SqliteConnection) -> sqlx::Result<Option<String>> 
 pub async fn evaluate_activity(cfg: &Validated, db: &Db, activity_id: &str) -> anyhow::Result<()> {
     let sg = &cfg.raw.segments;
     let mut r = db.reader.acquire().await?;
-    let Some(class): Option<String> =
-        sqlx::query_scalar("SELECT sport_class FROM activities WHERE id = ?").bind(activity_id).fetch_optional(&mut *r).await?
+    let Some((class, flagged)): Option<(String, bool)> =
+        sqlx::query_as("SELECT sport_class, vehicle_status IS 'flagged' FROM activities WHERE id = ?")
+            .bind(activity_id)
+            .fetch_optional(&mut *r)
+            .await?
     else {
         return Ok(()); // inzwischen gelöscht
     };
-    let found = if RANKED.contains(&class.as_str()) {
+    // Fahrzeugvermerk `flagged` (#153): keine Versuche; vorhandene entfallen unten
+    let found = if RANKED.contains(&class.as_str()) && !flagged {
         let segments = load_segments(&mut r, &class, sg).await?;
         let secs = if segments.is_empty() { vec![] } else { sections(&mut r, activity_id).await? };
         match_all(&segments, activity_id, &secs)
@@ -278,11 +282,13 @@ where
     let Some((class, segment)) = load_segment(&mut r, segment_id, &cfg.raw.segments).await? else {
         return Ok(()); // gelöscht oder nicht auswertbar
     };
-    let ids: Vec<String> =
-        sqlx::query_scalar("SELECT id FROM activities WHERE sport_class = ? AND has_position = 1 ORDER BY start_time_ms, id")
-            .bind(&class)
-            .fetch_all(&mut *r)
-            .await?;
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM activities WHERE sport_class = ? AND has_position = 1 AND vehicle_status IS NOT 'flagged' \
+             ORDER BY start_time_ms, id",
+    )
+    .bind(&class)
+    .fetch_all(&mut *r)
+    .await?;
     let total = ids.len() as u64;
     progress(0, total).await?;
     let segments = [segment];
@@ -318,10 +324,11 @@ pub async fn evaluate_all(conn: &mut SqliteConnection, cfg: &Validated, version:
         if segments.is_empty() {
             continue;
         }
-        let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM activities WHERE sport_class = ? AND has_position = 1")
-            .bind(class)
-            .fetch_all(&mut *conn)
-            .await?;
+        let ids: Vec<String> =
+            sqlx::query_scalar("SELECT id FROM activities WHERE sport_class = ? AND has_position = 1 AND vehicle_status IS NOT 'flagged'")
+                .bind(class)
+                .fetch_all(&mut *conn)
+                .await?;
         for id in ids {
             let secs = sections(conn, &id).await?;
             let found = match_all(&segments, &id, &secs);

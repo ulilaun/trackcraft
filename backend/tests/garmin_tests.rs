@@ -389,7 +389,7 @@ async fn without_key_file_a_key_cannot_be_stored() {
 async fn backfill_imports_links_rejects_and_then_only_fetches_new() {
     let f = fixture(history()).await;
     // Vorhandene Aktivität zur selben Zeit wie 102, aber andere Datei (andere HF): Duplikatkandidat.
-    let pre = garmin::sync::import(&f.cfg, &f.db, 0, fit(T0 + DAY, 150), garmin::client::FileKind::Fit, None).await.unwrap();
+    let pre = garmin::sync::import(&f.cfg, &f.db, 0, fit(T0 + DAY, 150), garmin::client::FileKind::Fit, None, false).await.unwrap();
     assert_eq!(pre.status, "imported");
     let pre_id = pre.activity_id.unwrap();
 
@@ -448,8 +448,8 @@ async fn backfill_imports_links_rejects_and_then_only_fetches_new() {
     assert_eq!((p.total, p.processed, p.rejected), (2, 2, 2));
 }
 
-/// #144: GPX im Original-ZIP wird importiert; eine in Garmin gekürzte Autofahrt kommt über den GPX-Export, und ein
-/// verweigerter Export lässt die Aktivität gesperrt, ohne den Lauf anzuhalten.
+/// #144: GPX im Original-ZIP wird importiert; eine in Garmin gekürzte Autofahrt kommt über den GPX-Export. Ein
+/// verweigerter Export hält den Lauf nicht an; die FIT wird dann markiert übernommen (#153).
 #[tokio::test]
 async fn gpx_originals_and_trimmed_vehicle_rides() {
     let acts = vec![
@@ -461,8 +461,8 @@ async fn gpx_originals_and_trimmed_vehicle_rides() {
     let (s, _) = call(&f, Method::PATCH, "/garmin", Some(json!({ "api_key": KEY }))).await;
     assert_eq!(s, StatusCode::OK);
     let p = run(&f).await;
-    assert_eq!((p.total, p.processed, p.imported, p.locked, p.failed), (3, 3, 2, 1, 0), "{p:?}");
-    assert_eq!(f.mock.exports.load(Ordering::SeqCst), 2, "Export nur für die gesperrten FIT");
+    assert_eq!((p.total, p.processed, p.imported, p.locked, p.failed), (3, 3, 3, 0, 0), "{p:?}");
+    assert_eq!(f.mock.exports.load(Ordering::SeqCst), 2, "Export nur für die FIT mit Fahrzeugabschnitt");
 
     assert_eq!(scalar(&f.db, "SELECT status FROM garmin_activities WHERE garmin_id = 200").await, json!("imported"));
     assert_eq!(scalar(&f.db, "SELECT reason_code FROM garmin_activities WHERE garmin_id = 200").await, Value::Null);
@@ -477,8 +477,72 @@ async fn gpx_originals_and_trimmed_vehicle_rides() {
 
     assert_eq!(scalar(&f.db, "SELECT status FROM garmin_activities WHERE garmin_id = 201").await, json!("imported"));
     assert_eq!(scalar(&f.db, "SELECT reason_code FROM garmin_activities WHERE garmin_id = 201").await, json!("gpx_export"));
-    assert_eq!(scalar(&f.db, "SELECT status FROM garmin_activities WHERE garmin_id = 202").await, json!("locked"));
-    assert_eq!(scalar(&f.db, "SELECT reason_code FROM garmin_activities WHERE garmin_id = 202").await, json!("locked_vehicle"));
+    let clean =
+        scalar(&f.db, "SELECT a.vehicle_status FROM activities a JOIN garmin_activities g ON g.activity_id = a.id WHERE g.garmin_id = 201")
+            .await;
+    assert_eq!(clean, Value::Null, "sauberer GPX-Export ohne Vermerk");
+    assert_eq!(scalar(&f.db, "SELECT status FROM garmin_activities WHERE garmin_id = 202").await, json!("imported"));
+    assert_eq!(scalar(&f.db, "SELECT reason_code FROM garmin_activities WHERE garmin_id = 202").await, json!("vehicle_flagged"));
+    let (format, status): (String, String) = sqlx::query_as(
+        "SELECT o.format, a.vehicle_status FROM activities a JOIN original_files o ON o.id = a.original_file_id \
+         JOIN garmin_activities g ON g.activity_id = a.id WHERE g.garmin_id = 202",
+    )
+    .fetch_one(&f.db.reader)
+    .await
+    .unwrap();
+    assert_eq!((format.as_str(), status.as_str()), ("fit", "flagged"), "FIT markiert übernommen");
+}
+
+/// Zahl der Aktivitäten in der Liste und in ihrer Summenzeile
+async fn counted(f: &Fixture) -> (Value, Value) {
+    let (_, v) = call(f, Method::GET, "/activities?limit=50", None).await;
+    (v["meta"]["total"].clone(), v["meta"]["summary"]["count"].clone())
+}
+
+/// #153: Die markierte Aktivität zählt nicht in Summen; Bestätigen von Hand und Zuschneiden geben sie frei,
+/// Zurücknehmen markiert wieder.
+#[tokio::test]
+async fn vehicle_flag_is_not_evaluated_until_trimmed_or_confirmed() {
+    let acts = vec![
+        Act { id: 300, start_s: T0, type_key: "cycling", body: Body_::Trimmed(fit_with_car(T0), None) },
+        Act { id: 301, start_s: T0 + DAY, type_key: "cycling", body: Body_::Fit(fit(T0 + DAY, 150)) },
+    ];
+    let f = fixture(acts).await;
+    let (s, _) = call(&f, Method::PATCH, "/garmin", Some(json!({ "api_key": KEY }))).await;
+    assert_eq!(s, StatusCode::OK);
+    let p = run(&f).await;
+    assert_eq!((p.imported, p.locked), (2, 0), "{p:?}");
+    let id = scalar(&f.db, "SELECT activity_id FROM garmin_activities WHERE garmin_id = 300").await;
+    let id = id.as_str().unwrap().to_string();
+    let clean = scalar(&f.db, "SELECT activity_id FROM garmin_activities WHERE garmin_id = 301").await;
+
+    let vehicle = |v: &Value| v["data"]["vehicle"]["status"].clone();
+    let (_, v) = call(&f, Method::GET, &format!("/activities/{id}"), None).await;
+    assert_eq!(vehicle(&v), json!("flagged"));
+    assert!(v["data"]["vehicle"]["message"].as_str().unwrap().contains("Vermutlich Fahrzeug"), "{v}");
+    assert_eq!(counted(&f).await, (json!(2), json!(1)), "in der Liste, nicht in der Summe");
+
+    // Von Hand bestätigen: zählt; zurücknehmen ohne Schnitt: wieder markiert
+    let (s, v) = call(&f, Method::PUT, &format!("/activities/{id}/vehicle"), Some(json!({ "confirmed": true }))).await;
+    assert_eq!((s, vehicle(&v)), (StatusCode::OK, json!("confirmed")));
+    assert_eq!(counted(&f).await, (json!(2), json!(2)));
+    let (s, v) = call(&f, Method::PUT, &format!("/activities/{id}/vehicle"), Some(json!({ "confirmed": false }))).await;
+    assert_eq!((s, vehicle(&v)), (StatusCode::OK, json!("flagged")));
+    assert_eq!(counted(&f).await, (json!(2), json!(1)));
+
+    // Autofahrt abschneiden (ab Punkt 30): erneute Prüfung ohne Fund
+    let cut = json!({ "cuts": [{ "section_index": 0, "start_index": 30, "end_index": 90 }] });
+    let (s, v) = call(&f, Method::PUT, &format!("/activities/{id}/track-edit"), Some(cut)).await;
+    assert_eq!((s, vehicle(&v)), (StatusCode::OK, json!("cleared")), "{v}");
+    assert_eq!(counted(&f).await, (json!(2), json!(2)));
+    // Zuschnitt zurücknehmen: wieder markiert
+    let (s, v) = call(&f, Method::DELETE, &format!("/activities/{id}/track-edit"), None).await;
+    assert_eq!((s, vehicle(&v)), (StatusCode::OK, json!("flagged")));
+
+    // Ohne Fund nichts zu bestätigen
+    let (s, v) =
+        call(&f, Method::PUT, &format!("/activities/{}/vehicle", clean.as_str().unwrap()), Some(json!({ "confirmed": true }))).await;
+    assert_eq!((s, v["error"]["code"].clone()), (StatusCode::CONFLICT, json!("no_vehicle_finding")));
 }
 
 #[tokio::test]
@@ -575,4 +639,33 @@ async fn health_backfill_then_recent_days_and_trackcraft_wins() {
     assert_eq!((s, v["data"]["health"]["enabled"].as_bool()), (StatusCode::OK, Some(false)));
     run(&f).await;
     assert_eq!(f.mock.weight_calls.lock().unwrap().len(), 2);
+}
+
+/// Migration 34 (#153): wegen Fahrzeug gesperrte Abrufe werden vergessen und der Gesamtimport liest neu; andere
+/// gesperrte Einträge bleiben.
+#[tokio::test]
+async fn migration_34_forgets_vehicle_locks() {
+    let dir = common::temp();
+    let cfg = common::validated(dir.path());
+    std::fs::create_dir_all(&cfg.raw.paths.database_dir).unwrap();
+    let db = Db::open(&cfg.database_file()).await.unwrap();
+    let pending = db.pending_migrations().await.unwrap();
+    let upto33: Vec<_> = pending.iter().copied().filter(|(v, _)| *v <= 33).collect();
+    db.migrate(&upto33).await.unwrap();
+    sqlx::raw_sql(
+        "UPDATE garmin_settings SET backfill_done = 1 WHERE id = 1;
+         INSERT INTO garmin_activities (garmin_id, start_time_ms, status, reason_code, created_at_ms, updated_at_ms) VALUES
+           (1, 0, 'locked', 'locked_vehicle', 0, 0), (2, 0, 'locked', 'locked_limit', 0, 0), (3, 0, 'rejected', 'invalid_archive', 0, 0);",
+    )
+    .execute(&db.writer)
+    .await
+    .unwrap();
+    let rest = db.pending_migrations().await.unwrap();
+    db.migrate(&rest).await.unwrap();
+    let ids: Vec<i64> =
+        sqlx::query_scalar("SELECT garmin_id FROM garmin_activities ORDER BY garmin_id").fetch_all(&db.reader).await.unwrap();
+    assert_eq!(ids, [2, 3]);
+    let done: i64 = sqlx::query_scalar("SELECT backfill_done FROM garmin_settings WHERE id = 1").fetch_one(&db.reader).await.unwrap();
+    assert_eq!(done, 0);
+    db.close().await;
 }

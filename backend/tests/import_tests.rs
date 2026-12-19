@@ -325,7 +325,7 @@ fn vehicle_peak_with_gps_speeds_locks_running() {
         })
         .collect();
     let p = process::prepare(&session("running-trail", pts), &cfg(), &trackcraft::sports::SportMapping::defaults(), tz());
-    let Some(Lock::Vehicle(f)) = &p.lock else { panic!("erwartet Fahrzeug: {:?}", p.lock) };
+    let Some(f) = &p.vehicle else { panic!("erwartet Fahrzeug: {:?}", p.vehicle) };
     assert_eq!(f.criterion, VehicleCriterion::Peak);
     assert_eq!(f.limit_kmh, 35.0, "running-trail erbt von running");
     assert!(f.max_kmh > 70.0 && f.to_ms - f.from_ms >= 30_000);
@@ -357,7 +357,7 @@ fn vehicle_average_with_device_distance() {
         })
         .collect();
     let p = process::prepare(&session("cycling", pts), &cfg(), &trackcraft::sports::SportMapping::defaults(), tz());
-    let Some(Lock::Vehicle(f)) = &p.lock else { panic!("erwartet Fahrzeug: {:?}", p.lock) };
+    let Some(f) = &p.vehicle else { panic!("erwartet Fahrzeug: {:?}", p.vehicle) };
     assert_eq!(f.criterion, VehicleCriterion::Average);
     assert_eq!(f.limit_kmh, 70.0);
 }

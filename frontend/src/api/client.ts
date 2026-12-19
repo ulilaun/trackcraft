@@ -218,6 +218,7 @@ export interface ConfigResponse {
 // Import (RFC-0003 Abschnitt 8, OpenAPI ImportJob)
 
 export type ImportStatus = "staged" | "awaiting_decision" | "running" | "done" | "failed" | "rolled_back";
+/** `locked_vehicle` nur in Vorgängen vor #153; seither wird die Session markiert importiert (`vehicle_reason`). */
 export type SessionState = "selectable" | "locked_existing" | "locked_limit" | "locked_vehicle";
 
 export interface DuplicateCandidate {
@@ -234,6 +235,8 @@ export interface ImportSession {
   session_index: number;
   state: SessionState;
   lock_reason: string | null;
+  /** Wählbare Session mit Fahrzeugabschnitt: wird markiert gespeichert (#153) */
+  vehicle_reason: string | null;
   preselected: boolean;
   title: string;
   source_sport: string | null;
@@ -320,6 +323,8 @@ export interface Activity {
   track_edit: TrackEdit | null;
   /** Zusammengefügt (#132); `part_count` zählt die Aktivität selbst mit */
   merge: ActivityMerge | null;
+  /** Fahrzeugvermerk (#153), null ohne Fund; `flagged` wird nicht ausgewertet */
+  vehicle: ActivityVehicle | null;
   avg_speed_kmh: number | null;
   avg_heart_rate_bpm: number | null;
   filtered_outliers_count: number;
@@ -442,6 +447,15 @@ export interface TrackEdit {
 }
 
 // Zusammenfügen (#132)
+
+export interface ActivityVehicle {
+  status: "flagged" | "cleared" | "confirmed";
+  message: string | null;
+  from: string | null;
+  to: string | null;
+  max_speed_kmh: number | null;
+  limit_kmh: number | null;
+}
 
 export interface ActivityMerge {
   part_count: number;

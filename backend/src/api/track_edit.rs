@@ -33,11 +33,37 @@ pub async fn apply(State(state): State<AppState>, Path(id): Path<String>, body: 
     if let Err(e) = track_edit::apply_cuts(&state.cfg, &state.db, &id, &input).await {
         return error(e).into_response();
     }
+    // Fahrzeugvermerk erneut prüfen (#153)
+    if let Err(e) = crate::vehicle::recheck(&state.cfg, &state.db, &id).await {
+        return ApiError::from(e).into_response();
+    }
     activity(&state, &id).await.into_response()
 }
 
 /// „Original wiederherstellen“; ohne Schnitte unverändert.
 pub async fn remove(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
     track_edit::remove(&state.cfg, &state.db, &id).await.map_err(error)?;
+    crate::vehicle::recheck(&state.cfg, &state.db, &id).await?;
     activity(&state, &id).await
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VehicleInput {
+    confirmed: bool,
+}
+
+/// Fahrzeugvermerk bestätigen („Kein Fahrzeug, trotzdem werten“) oder die Bestätigung zurücknehmen (#153).
+pub async fn vehicle(State(state): State<AppState>, Path(id): Path<String>, body: Bytes) -> Response {
+    let input: VehicleInput = match parse_json(&body) {
+        Ok(i) => i,
+        Err(e) => return e.into_response(),
+    };
+    let result = crate::vehicle::set_confirmed(&state.cfg, &state.db, &id, input.confirmed).await;
+    match result {
+        Ok(()) => activity(&state, &id).await.into_response(),
+        Err(crate::vehicle::Error::NotFound) => ApiError::ACTIVITY_NOT_FOUND.into_response(),
+        Err(crate::vehicle::Error::NoFinding) => ApiError::NO_VEHICLE_FINDING.into_response(),
+        Err(crate::vehicle::Error::Internal(e)) => ApiError::from(e).into_response(),
+    }
 }
