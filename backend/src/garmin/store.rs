@@ -25,6 +25,8 @@ pub struct Settings {
     pub start_date: Option<String>,
     pub interval_minutes: i64,
     pub backfill_done: bool,
+    /// Altbestand einmal mit Garmin-Namen versehen (#152)
+    pub names_done: bool,
     pub last_run_started_ms: Option<i64>,
     pub last_run_finished_ms: Option<i64>,
     pub last_success_ms: Option<i64>,
@@ -60,7 +62,7 @@ impl std::fmt::Debug for Settings {
 
 pub async fn load(db: &Db, secrets: &Secrets) -> anyhow::Result<Settings> {
     let r = sqlx::query(
-        "SELECT api_key, key_set_at_ms, enabled, start_date, interval_minutes, backfill_done, last_run_started_ms, \
+        "SELECT api_key, key_set_at_ms, enabled, start_date, interval_minutes, backfill_done, names_done, last_run_started_ms, \
          last_run_finished_ms, last_success_ms, last_error_code, last_error_message, health_enabled, health_backfill_done, \
          health_last_success_ms, health_last_error_code, health_last_error_message FROM garmin_settings WHERE id = 1",
     )
@@ -80,6 +82,7 @@ pub async fn load(db: &Db, secrets: &Secrets) -> anyhow::Result<Settings> {
         start_date: r.get("start_date"),
         interval_minutes: r.get("interval_minutes"),
         backfill_done: r.get::<i64, _>("backfill_done") == 1,
+        names_done: r.get::<i64, _>("names_done") == 1,
         last_run_started_ms: r.get("last_run_started_ms"),
         last_run_finished_ms: r.get("last_run_finished_ms"),
         last_success_ms: r.get("last_success_ms"),
@@ -247,15 +250,48 @@ pub async fn settled_ids(db: &Db) -> anyhow::Result<HashSet<i64>> {
 }
 
 /// Gescheiterte Abrufe für einen weiteren Versuch: `(garmin_id, start_ms, type_key)`.
-pub async fn retryable(db: &Db) -> anyhow::Result<Vec<(i64, i64, Option<String>)>> {
+/// Ein zu holender Eintrag der Garmin-Liste
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Todo {
+    pub garmin_id: i64,
+    pub begin_ms: i64,
+    pub type_key: Option<String>,
+    /// Name und Beschreibung aus Garmin Connect (#152)
+    pub name: Option<String>,
+    pub description: Option<String>,
+}
+
+pub async fn retryable(db: &Db) -> anyhow::Result<Vec<Todo>> {
     let rows = sqlx::query(
-        "SELECT garmin_id, start_time_ms, type_key FROM garmin_activities WHERE status = 'failed' AND attempts < ? \
+        "SELECT garmin_id, start_time_ms, type_key, name, description FROM garmin_activities WHERE status = 'failed' AND attempts < ? \
          ORDER BY start_time_ms DESC",
     )
     .bind(MAX_ATTEMPTS)
     .fetch_all(&db.reader)
     .await?;
-    Ok(rows.iter().map(|r| (r.get("garmin_id"), r.get("start_time_ms"), r.get("type_key"))).collect())
+    Ok(rows
+        .iter()
+        .map(|r| Todo {
+            garmin_id: r.get("garmin_id"),
+            begin_ms: r.get("start_time_ms"),
+            type_key: r.get("type_key"),
+            name: r.get("name"),
+            description: r.get("description"),
+        })
+        .collect())
+}
+
+/// Altbestand ist nachbenannt (#152).
+pub async fn names_finished(db: &Db) -> anyhow::Result<()> {
+    sqlx::query("UPDATE garmin_settings SET names_done = 1 WHERE id = 1").execute(&db.writer).await?;
+    Ok(())
+}
+
+/// Garmin-Aktivitäten mit TrackCraft-Aktivität, für die Nachbenennung
+pub async fn with_activity(db: &Db) -> anyhow::Result<std::collections::HashMap<i64, String>> {
+    let rows =
+        sqlx::query("SELECT garmin_id, activity_id FROM garmin_activities WHERE activity_id IS NOT NULL").fetch_all(&db.reader).await?;
+    Ok(rows.iter().map(|r| (r.get("garmin_id"), r.get("activity_id"))).collect())
 }
 
 /// Ergebnis für eine Garmin-Aktivität.
@@ -267,17 +303,20 @@ pub struct Outcome {
     pub reason: Option<String>,
 }
 
-pub async fn record(db: &Db, garmin_id: i64, start_ms: i64, type_key: Option<&str>, o: &Outcome, now: i64) -> anyhow::Result<()> {
+pub async fn record(db: &Db, t: &Todo, o: &Outcome, now: i64) -> anyhow::Result<()> {
     sqlx::query(
-        "INSERT INTO garmin_activities (garmin_id, start_time_ms, type_key, status, activity_id, reason_code, reason, attempts, \
-         created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?) \
+        "INSERT INTO garmin_activities (garmin_id, start_time_ms, type_key, name, description, status, activity_id, reason_code, \
+         reason, attempts, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?) \
          ON CONFLICT (garmin_id) DO UPDATE SET status = excluded.status, activity_id = excluded.activity_id, \
          reason_code = excluded.reason_code, reason = excluded.reason, type_key = excluded.type_key, \
+         name = excluded.name, description = excluded.description, \
          attempts = garmin_activities.attempts + 1, updated_at_ms = excluded.updated_at_ms",
     )
-    .bind(garmin_id)
-    .bind(start_ms)
-    .bind(type_key)
+    .bind(t.garmin_id)
+    .bind(t.begin_ms)
+    .bind(&t.type_key)
+    .bind(&t.name)
+    .bind(&t.description)
     .bind(o.status)
     .bind(&o.activity_id)
     .bind(&o.reason_code)

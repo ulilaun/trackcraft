@@ -65,6 +65,26 @@ pub struct ListEntry {
     pub begin_ms: i64,
     #[serde(rename = "activityType", default)]
     pub activity_type: Option<ActivityType>,
+    /// Name in Garmin Connect (#152), auch Garmins Standardname
+    #[serde(rename = "activityName", default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+impl ListEntry {
+    /// Name ohne Leerraum am Rand; leer = keiner
+    pub fn name(&self) -> Option<String> {
+        clean(self.name.as_deref())
+    }
+
+    pub fn description(&self) -> Option<String> {
+        clean(self.description.as_deref())
+    }
+}
+
+fn clean(s: Option<&str>) -> Option<String> {
+    s.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq)]

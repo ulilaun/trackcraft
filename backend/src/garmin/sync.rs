@@ -1,6 +1,7 @@
 //! Ein Abruflauf: Liste seitenweise lesen, unbekannte Aktivitäten laden, entpacken und ohne Rückfrage
 //! durch die Importstrecke schicken. Gleiche Datei oder Duplikatkandidat → nur verknüpfen (Uli 14.11.2026);
-//! gesperrte Sessions bleiben mit Grund stehen. Der Garmin-Typ ersetzt den `source_sport` der Datei.
+//! gesperrte Sessions bleiben mit Grund stehen. Der Garmin-Typ ersetzt den `source_sport` der Datei, Name und
+//! Beschreibung aus Garmin Connect ersetzen den Ersatztitel bzw. eine fehlende Beschreibung (#152).
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -10,7 +11,8 @@ use chrono::{NaiveDate, TimeZone};
 use serde_json::{Value, json};
 
 use super::client::{self, Client, ClientError, FileKind};
-use super::store::{self, Outcome};
+use super::names;
+use super::store::{self, Outcome, Todo};
 use super::{Progress, Runner};
 use crate::config::Validated;
 use crate::db::{Db, new_id};
@@ -113,24 +115,30 @@ async fn run_inner(
     let limit = start_limit_ms(settings.start_date.as_deref(), cfg.timezone);
     let settled = store::settled_ids(db).await?;
 
-    // Erst die Liste lesen, dann laden: so steht die Gesamtzahl für den Fortschritt fest.
+    // Erst die Liste lesen, dann laden: so steht die Gesamtzahl für den Fortschritt fest. Ganz gelesen wird sie bis
+    // zum Ende des Gesamtimports und einmal für die Nachbenennung des Altbestands (#152).
     runner.update(|p| p.phase = "list");
-    let (mut todo, list_complete) = collect(&client, &token, &settled, limit, settings.backfill_done).await?;
+    let full = !settings.backfill_done || !settings.names_done;
+    let (mut todo, listed, list_complete) = collect(&client, &token, &settled, limit, full).await?;
     // Früher gescheiterte Abrufe, die die Liste diesmal nicht erreicht hat.
-    let mut queued: HashSet<i64> = todo.iter().map(|t| t.0).collect();
-    for (id, begin_ms, type_key) in store::retryable(db).await? {
-        if !settled.contains(&id) && limit.is_none_or(|l| begin_ms >= l) && queued.insert(id) {
-            todo.push((id, begin_ms, type_key));
+    let mut queued: HashSet<i64> = todo.iter().map(|t| t.garmin_id).collect();
+    for t in store::retryable(db).await? {
+        if !settled.contains(&t.garmin_id) && limit.is_none_or(|l| t.begin_ms >= l) && queued.insert(t.garmin_id) {
+            todo.push(t);
         }
     }
     runner.update(|p| p.total = todo.len() as u64);
 
     let mut ctx = Ctx { cfg, db, runner, client: &client, token: &token, network_failures: 0 };
-    for (id, begin_ms, type_key) in &todo {
-        ctx.process(*id, *begin_ms, type_key.as_deref()).await?;
+    for t in &todo {
+        ctx.process(t).await?;
     }
     // Erst wenn alles aus der vollständig gelesenen Liste bearbeitet ist, gilt der Gesamtimport als fertig.
     *backfill_done = list_complete;
+    if !settings.names_done && list_complete {
+        rename_existing(cfg, db, &listed).await?;
+        store::names_finished(db).await?;
+    }
 
     // Gesundheit (#9): eigener Schritt; ein Fehler wird dort vermerkt und bricht den Lauf nicht ab.
     if settings.health_enabled && crate::modules::get(db).await?.health {
@@ -207,22 +215,46 @@ pub fn health_samples(range: &client::WeightRange, tz: chrono_tz::Tz) -> Vec<cra
     out
 }
 
-/// Noch zu bearbeitende Einträge der Liste (neueste zuerst) und ob die Liste bis zum Ende bzw. bis zum
-/// Anfangsdatum gelesen wurde. Nach abgeschlossenem Gesamtimport genügt es, bis zur ersten Seite ohne Neues zu lesen.
+/// Altbestand einmal nachbenennen (#152): Aktivitäten zu gelesenen Einträgen bekommen Name und Beschreibung aus
+/// Garmin Connect, soweit [`names::apply`] es erlaubt.
+async fn rename_existing(cfg: &Arc<Validated>, db: &Db, listed: &[Todo]) -> Result<(), RunError> {
+    let linked = store::with_activity(db).await?;
+    let mapping = crate::sports::load(db).await?;
+    let now = now_ms();
+    let mut tx = db.writer.begin().await?;
+    let mut renamed = 0;
+    for t in listed {
+        if let Some(id) = linked.get(&t.garmin_id)
+            && names::apply(cfg, &mut tx, &mapping, id, t.name.as_deref(), t.description.as_deref(), now).await?
+        {
+            renamed += 1;
+        }
+    }
+    if renamed > 0 {
+        crate::db::bump_revision(&mut tx, now).await?;
+    }
+    tx.commit().await?;
+    tracing::info!(renamed, "Garmin-Namen für vorhandene Aktivitäten übernommen");
+    Ok(())
+}
+
+/// Noch zu bearbeitende Einträge der Liste (neueste zuerst), alle gelesenen Einträge und ob die Liste bis zum Ende
+/// bzw. bis zum Anfangsdatum gelesen wurde. Ohne `full` genügt es, bis zur ersten Seite ohne Neues zu lesen.
 async fn collect(
     client: &Client,
     token: &str,
     settled: &HashSet<i64>,
     limit: Option<i64>,
-    backfill_done: bool,
-) -> Result<(Vec<(i64, i64, Option<String>)>, bool), RunError> {
+    full: bool,
+) -> Result<(Vec<Todo>, Vec<Todo>, bool), RunError> {
     let mut todo = vec![];
+    let mut listed = vec![];
     let mut seen = HashSet::new();
     let mut start = 0;
     loop {
         let page = client.list(token, start, PAGE).await.map_err(RunError::Client)?;
         if page.is_empty() {
-            return Ok((todo, true));
+            return Ok((todo, listed, true));
         }
         let mut anything_new = false;
         let mut reached_limit = false;
@@ -231,17 +263,27 @@ async fn collect(
                 reached_limit = true;
                 continue;
             }
-            if settled.contains(&e.activity_id) || !seen.insert(e.activity_id) {
+            if !seen.insert(e.activity_id) {
                 continue;
             }
-            anything_new = true;
-            todo.push((e.activity_id, e.begin_ms, e.type_key().map(str::to_string)));
+            let t = Todo {
+                garmin_id: e.activity_id,
+                begin_ms: e.begin_ms,
+                type_key: e.type_key().map(str::to_string),
+                name: e.name(),
+                description: e.description(),
+            };
+            if !settled.contains(&e.activity_id) {
+                anything_new = true;
+                todo.push(t.clone());
+            }
+            listed.push(t);
         }
         if reached_limit {
-            return Ok((todo, true));
+            return Ok((todo, listed, true));
         }
-        if backfill_done && !anything_new {
-            return Ok((todo, false));
+        if !full && !anything_new {
+            return Ok((todo, listed, false));
         }
         start += page.len();
     }
@@ -259,7 +301,8 @@ struct Ctx<'a> {
 impl Ctx<'_> {
     /// Holt und importiert eine Aktivität. Fehler des Schlüssels oder der Rate brechen den Lauf ab, andere
     /// werden an der Aktivität vermerkt.
-    async fn process(&mut self, garmin_id: i64, begin_ms: i64, type_key: Option<&str>) -> Result<(), RunError> {
+    async fn process(&mut self, t: &Todo) -> Result<(), RunError> {
+        let garmin_id = t.garmin_id;
         let delay = self.cfg.raw.garmin.request_delay_ms;
         if delay > 0 {
             tokio::time::sleep(Duration::from_millis(delay)).await;
@@ -285,11 +328,11 @@ impl Ctx<'_> {
                         self.runner.update(|p| p.phase = "import");
                         // FIT mit Fahrzeugabschnitt: erst den GPX-Export versuchen, sonst markiert übernehmen (#144, #153)
                         let fit = kind == FileKind::Fit;
-                        let first = import(self.cfg, self.db, garmin_id, data.clone(), kind, type_key, fit).await?;
+                        let first = import(self.cfg, self.db, t, data.clone(), kind, fit).await?;
                         if fit && first.status == "locked" && first.reason_code.as_deref() == Some(DEFERRED_VEHICLE) {
-                            match self.trimmed_fallback(garmin_id, max, type_key).await? {
+                            match self.trimmed_fallback(t, max).await? {
                                 Some(o) => o,
-                                None => import(self.cfg, self.db, garmin_id, data, kind, type_key, false).await?,
+                                None => import(self.cfg, self.db, t, data, kind, false).await?,
                             }
                         } else {
                             first
@@ -298,7 +341,19 @@ impl Ctx<'_> {
                 }
             }
         };
-        store::record(self.db, garmin_id, begin_ms, type_key, &outcome, now_ms()).await?;
+        store::record(self.db, t, &outcome, now_ms()).await?;
+        // Schon vorhanden: Name und Beschreibung nur statt Ersatztitel bzw. leerer Beschreibung (#152)
+        if outcome.status == "linked"
+            && let Some(id) = &outcome.activity_id
+        {
+            let mapping = crate::sports::load(self.db).await?;
+            let now = now_ms();
+            let mut tx = self.db.writer.begin().await?;
+            if names::apply(self.cfg, &mut tx, &mapping, id, t.name.as_deref(), t.description.as_deref(), now).await? {
+                crate::db::bump_revision(&mut tx, now).await?;
+            }
+            tx.commit().await?;
+        }
         self.runner.update(|p| {
             p.processed += 1;
             match outcome.status {
@@ -317,7 +372,8 @@ impl Ctx<'_> {
     /// Fahrzeug in der Original-FIT (#144): Garmin kürzt nur seine Darstellung, die Originaldatei behält die
     /// Autofahrt. Der GPX-Export entsteht aus dem gekürzten Stand; ist er sauber, wird er übernommen. `None`, wenn der
     /// Export fehlt, unbrauchbar ist oder auch einen Fahrzeugabschnitt hat: dann wird die FIT markiert übernommen (#153).
-    async fn trimmed_fallback(&mut self, garmin_id: i64, max: u64, type_key: Option<&str>) -> Result<Option<Outcome>, RunError> {
+    async fn trimmed_fallback(&mut self, t: &Todo, max: u64) -> Result<Option<Outcome>, RunError> {
+        let garmin_id = t.garmin_id;
         let delay = self.cfg.raw.garmin.request_delay_ms;
         if delay > 0 {
             tokio::time::sleep(Duration::from_millis(delay)).await;
@@ -333,7 +389,7 @@ impl Ctx<'_> {
             tracing::info!(garmin_id, "GPX-Export von Garmin unbrauchbar, FIT wird markiert übernommen");
             return Ok(None);
         };
-        let o = import(self.cfg, self.db, garmin_id, data, FileKind::Gpx, type_key, true).await?;
+        let o = import(self.cfg, self.db, t, data, FileKind::Gpx, true).await?;
         Ok(match o.status {
             "imported" => Some(Outcome { reason_code: Some("gpx_export".into()), reason: Some(GPX_EXPORT_NOTE.into()), ..o }),
             "linked" => Some(o),
@@ -359,15 +415,9 @@ const DEFERRED_VEHICLE: &str = "vehicle_deferred";
 
 /// Importiert eine geladene FIT- oder GPX-Datei ohne Rückfrage über die normale Importstrecke. Mit `defer_vehicle`
 /// wird eine Session mit Fahrzeugabschnitt nicht gespeichert (`locked` mit [`DEFERRED_VEHICLE`]), sonst markiert (#153).
-pub async fn import(
-    cfg: &Arc<Validated>,
-    db: &Db,
-    garmin_id: i64,
-    fit: Vec<u8>,
-    kind: FileKind,
-    type_key: Option<&str>,
-    defer_vehicle: bool,
-) -> anyhow::Result<Outcome> {
+/// Typ, Name und Beschreibung aus der Garmin-Liste gehen wie beim Strava-Export neben der Datei mit (#152).
+pub async fn import(cfg: &Arc<Validated>, db: &Db, t: &Todo, fit: Vec<u8>, kind: FileKind, defer_vehicle: bool) -> anyhow::Result<Outcome> {
+    let garmin_id = t.garmin_id;
     let id = new_id();
     let dir = import_job::staging_dir(cfg, &id);
     tokio::fs::create_dir_all(&dir).await?;
@@ -378,7 +428,7 @@ pub async fn import(
         return Err(e.into());
     }
     let filename = format!("garmin-{garmin_id}.{}", kind.extension());
-    let overrides = import_job::Overrides { source_sport: type_key.map(str::to_string), ..Default::default() };
+    let overrides = import_job::Overrides { source_sport: t.type_key.clone(), title: t.name.clone(), description: t.description.clone() };
     let view = match import_job::create_with(cfg, db, &id, &filename, size, &sha, &overrides).await {
         Ok(v) => v,
         Err(CreateError::Rejected(e)) => return Ok(rejected(e.code(), e.to_string())),

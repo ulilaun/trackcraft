@@ -48,6 +48,9 @@ struct Act {
     body: Body_,
 }
 
+/// Name und Beschreibung eines Listeneintrags
+type Names = (&'static str, Option<&'static str>);
+
 #[derive(Clone, Default)]
 struct Mock {
     acts: Arc<Mutex<Vec<Act>>>,
@@ -57,6 +60,12 @@ struct Mock {
     /// Antwort von weight/range (#9) und die abgerufenen Zeiträume
     weights: Arc<Mutex<Value>>,
     weight_calls: Arc<Mutex<Vec<String>>>,
+    /// Name und Beschreibung in der Liste je Garmin-ID (#152)
+    names: Arc<Mutex<std::collections::HashMap<i64, Names>>>,
+}
+
+fn no_meta() -> garmin::store::Todo {
+    garmin::store::Todo { garmin_id: 0, begin_ms: 0, type_key: None, name: None, description: None }
 }
 
 fn fit(start_s: i64, hr: u8) -> Vec<u8> {
@@ -162,11 +171,16 @@ async fn list(State(m): State<Mock>, h: HeaderMap, Query(q): Query<std::collecti
     m.list_calls.fetch_add(1, Ordering::SeqCst);
     let mut acts = m.acts.lock().unwrap().clone();
     acts.sort_by_key(|a| -a.start_s);
+    let names = m.names.lock().unwrap().clone();
     let page: Vec<Value> = acts
         .iter()
         .skip(q["start"])
         .take(q["limit"])
-        .map(|a| json!({ "activityId": a.id, "beginTimestamp": a.start_s * 1000, "activityType": { "typeKey": a.type_key }, "other": 1 }))
+        .map(|a| {
+            let (name, description) = names.get(&a.id).map(|(n, d)| (json!(n), json!(d))).unwrap_or((Value::Null, Value::Null));
+            json!({ "activityId": a.id, "beginTimestamp": a.start_s * 1000, "activityType": { "typeKey": a.type_key },
+                    "activityName": name, "description": description, "other": 1 })
+        })
         .collect();
     axum::Json(page).into_response()
 }
@@ -389,7 +403,7 @@ async fn without_key_file_a_key_cannot_be_stored() {
 async fn backfill_imports_links_rejects_and_then_only_fetches_new() {
     let f = fixture(history()).await;
     // Vorhandene Aktivität zur selben Zeit wie 102, aber andere Datei (andere HF): Duplikatkandidat.
-    let pre = garmin::sync::import(&f.cfg, &f.db, 0, fit(T0 + DAY, 150), garmin::client::FileKind::Fit, None, false).await.unwrap();
+    let pre = garmin::sync::import(&f.cfg, &f.db, &no_meta(), fit(T0 + DAY, 150), garmin::client::FileKind::Fit, false).await.unwrap();
     assert_eq!(pre.status, "imported");
     let pre_id = pre.activity_id.unwrap();
 
@@ -668,4 +682,63 @@ async fn migration_34_forgets_vehicle_locks() {
     let done: i64 = sqlx::query_scalar("SELECT backfill_done FROM garmin_settings WHERE id = 1").fetch_one(&db.reader).await.unwrap();
     assert_eq!(done, 0);
     db.close().await;
+}
+
+async fn title_of(f: &Fixture, garmin_id: i64) -> (Value, Value) {
+    let id = scalar(&f.db, &format!("SELECT activity_id FROM garmin_activities WHERE garmin_id = {garmin_id}")).await;
+    let (_, v) = call(f, Method::GET, &format!("/activities/{}", id.as_str().unwrap()), None).await;
+    (v["data"]["title"].clone(), v["data"]["description"].clone())
+}
+
+/// #152: Name und Beschreibung aus Garmin Connect beim Anlegen; bei vorhandenen Aktivitäten nur statt Ersatztitel bzw.
+/// leerer Beschreibung, auch einmalig für den Altbestand. Ein TrackCraft-Titel wird nie überschrieben.
+#[tokio::test]
+async fn garmin_names_replace_only_fallback_titles() {
+    let acts = vec![Act { id: 400, start_s: T0, type_key: "cycling", body: Body_::Fit(fit(T0, 120)) }];
+    let f = fixture(acts).await;
+    // Schon vor dem Abruf da (anderer Import, Ersatztitel): wird beim Verknüpfen benannt
+    let pre = garmin::sync::import(&f.cfg, &f.db, &no_meta(), fit(T0 + 2 * DAY, 150), garmin::client::FileKind::Fit, false).await.unwrap();
+    let pre_id = pre.activity_id.unwrap();
+    let (s, _) = call(&f, Method::PATCH, "/garmin", Some(json!({ "api_key": KEY }))).await;
+    assert_eq!(s, StatusCode::OK);
+
+    // A: Garmin liefert noch keine Namen → Ersatztitel
+    run(&f).await;
+    let (title, _) = title_of(&f, 400).await;
+    assert!(title.as_str().unwrap().ends_with(":00"), "Ersatztitel erwartet: {title}");
+    assert_eq!(scalar(&f.db, "SELECT CAST(names_done AS TEXT) FROM garmin_settings").await, json!("1"));
+
+    // B: Altbestand noch nicht nachbenannt (wie nach dem Update), neue und verknüpfte Aktivität mit Namen
+    sqlx::query("UPDATE garmin_settings SET names_done = 0").execute(&f.db.writer).await.unwrap();
+    {
+        let mut n = f.mock.names.lock().unwrap();
+        n.insert(400, ("Feierabendrunde", Some("Mit Rückenwind")));
+        n.insert(401, ("Garmin-Name neu", None));
+        n.insert(402, ("Garmin-Name verknüpft", Some("Aus Garmin")));
+    }
+    f.mock.acts.lock().unwrap().extend([
+        Act { id: 401, start_s: T0 + DAY, type_key: "cycling", body: Body_::Fit(fit(T0 + DAY, 120)) },
+        Act { id: 402, start_s: T0 + 2 * DAY, type_key: "cycling", body: Body_::Fit(fit(T0 + 2 * DAY, 120)) },
+    ]);
+    let p = run(&f).await;
+    assert_eq!((p.imported, p.linked), (1, 1), "{p:?}");
+    assert_eq!(title_of(&f, 400).await, (json!("Feierabendrunde"), json!("Mit Rückenwind")), "Altbestand nachbenannt");
+    assert_eq!(title_of(&f, 401).await, (json!("Garmin-Name neu"), Value::Null), "neu angelegt");
+    assert_eq!(scalar(&f.db, "SELECT activity_id FROM garmin_activities WHERE garmin_id = 402").await, json!(pre_id));
+    assert_eq!(title_of(&f, 402).await, (json!("Garmin-Name verknüpft"), json!("Aus Garmin")), "verknüpft, Ersatztitel ersetzt");
+
+    // C: in TrackCraft umbenannt und Beschreibung geleert → bleibt; nur die leere Beschreibung wird gefüllt
+    let id = scalar(&f.db, "SELECT activity_id FROM garmin_activities WHERE garmin_id = 400").await;
+    let (s, _) = call(
+        &f,
+        Method::PATCH,
+        &format!("/activities/{}", id.as_str().unwrap()),
+        Some(json!({ "title": "Mein Titel", "description": null })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    sqlx::query("UPDATE garmin_settings SET names_done = 0").execute(&f.db.writer).await.unwrap();
+    f.mock.names.lock().unwrap().insert(400, ("Anderer Garmin-Name", Some("Neu aus Garmin")));
+    run(&f).await;
+    assert_eq!(title_of(&f, 400).await, (json!("Mein Titel"), json!("Neu aus Garmin")));
 }
