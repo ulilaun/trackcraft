@@ -3,6 +3,7 @@
 //! Oberfläche kann einen Lauf sofort anstoßen. Es läuft immer höchstens ein Lauf.
 
 pub mod client;
+pub mod names;
 pub mod store;
 pub mod sync;
 
