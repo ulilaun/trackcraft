@@ -40,6 +40,7 @@ import { SportFilterPill } from "../../components/SportFilterPill";
 import { MoreMenu } from "../../components/MoreMenu";
 import { csvFileName, fetchAll, saveFile, toCsv } from "./csvExport";
 import { EditedMark } from "../../components/EditedMark";
+import { DayInput } from "../../components/DayInput";
 
 /** Zeitraum unter der Kennzahl „Aktivitäten“. */
 function periodText(z: ListPeriod, season: { start_date: string; end_date: string } | null): string {
@@ -182,9 +183,9 @@ export function ActivityListPage() {
   );
   const shownYear = period.kind === "year" ? period.year : thisYear;
   const setPeriod = (z: ListPeriod) => apply({ ...filter, period: z });
-  const setRange = (side: "from" | "to", day: string) => {
+  const setRange = (side: "from" | "to", day: string | null) => {
     if (period.kind !== "range") return;
-    setPeriod({ ...period, [side]: day || null });
+    setPeriod({ ...period, [side]: day });
   };
 
   const rows = list.data?.pages.flatMap((p) => p.data) ?? [];
@@ -255,20 +256,18 @@ export function ActivityListPage() {
             </PeriodButton>
             {period.kind === "range" && (
               <span className="flex items-center gap-1.5">
-                <input
-                  type="date"
+                <DayInput
                   className={periodSelect}
                   aria-label={t("list.rangeStart")}
-                  value={period.from ?? ""}
-                  onChange={(e) => setRange("from", e.target.value)}
+                  value={period.from}
+                  onChange={(day) => setRange("from", day)}
                 />
                 <span className="text-muted">–</span>
-                <input
-                  type="date"
+                <DayInput
                   className={periodSelect}
                   aria-label={t("list.rangeEnd")}
-                  value={period.to ?? ""}
-                  onChange={(e) => setRange("to", e.target.value)}
+                  value={period.to}
+                  onChange={(day) => setRange("to", day)}
                 />
               </span>
             )}
