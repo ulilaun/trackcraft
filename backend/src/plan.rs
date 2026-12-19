@@ -821,13 +821,22 @@ pub async fn for_activity(cfg: &Validated, db: &Db, activity_id: &str) -> Result
         Some(u) => unit_json(db, u, &sets, &s).await?,
         None => Value::Null,
     };
-    let candidates = units_where(
-        db,
-        "u.date = ? AND u.sport_class = ? AND u.activity_id IS NULL AND u.status = 'planned' \
-         AND NOT EXISTS (SELECT 1 FROM planned_unit_declines d WHERE d.unit_id = u.id AND d.activity_id = ?)",
-        &[day.to_string(), class, activity_id.to_string()],
-    )
-    .await?;
+    // Fahrzeugvermerk `flagged` (#153): keine Vorschläge, solange die Aktivität nicht ausgewertet wird
+    let flagged: bool = sqlx::query_scalar("SELECT vehicle_status IS 'flagged' FROM activities WHERE id = ?")
+        .bind(activity_id)
+        .fetch_one(&db.reader)
+        .await?;
+    let candidates = if flagged {
+        vec![]
+    } else {
+        units_where(
+            db,
+            "u.date = ? AND u.sport_class = ? AND u.activity_id IS NULL AND u.status = 'planned' \
+             AND NOT EXISTS (SELECT 1 FROM planned_unit_declines d WHERE d.unit_id = u.id AND d.activity_id = ?)",
+            &[day.to_string(), class, activity_id.to_string()],
+        )
+        .await?
+    };
     Ok(json!({
         "linked": linked,
         "candidates": candidates.iter().map(|u| u.to_json(&sets, &s)).collect::<Vec<_>>(),

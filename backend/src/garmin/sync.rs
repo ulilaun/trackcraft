@@ -283,9 +283,14 @@ impl Ctx<'_> {
                     Err(msg) => rejected("invalid_archive", msg),
                     Ok((data, kind)) => {
                         self.runner.update(|p| p.phase = "import");
-                        let first = import(self.cfg, self.db, garmin_id, data, kind, type_key).await?;
-                        if kind == FileKind::Fit && first.status == "locked" && first.reason_code.as_deref() == Some("locked_vehicle") {
-                            self.trimmed_fallback(garmin_id, max, type_key, first).await?
+                        // FIT mit Fahrzeugabschnitt: erst den GPX-Export versuchen, sonst markiert übernehmen (#144, #153)
+                        let fit = kind == FileKind::Fit;
+                        let first = import(self.cfg, self.db, garmin_id, data.clone(), kind, type_key, fit).await?;
+                        if fit && first.status == "locked" && first.reason_code.as_deref() == Some(DEFERRED_VEHICLE) {
+                            match self.trimmed_fallback(garmin_id, max, type_key).await? {
+                                Some(o) => o,
+                                None => import(self.cfg, self.db, garmin_id, data, kind, type_key, false).await?,
+                            }
                         } else {
                             first
                         }
@@ -310,9 +315,9 @@ impl Ctx<'_> {
 
 impl Ctx<'_> {
     /// Fahrzeug in der Original-FIT (#144): Garmin kürzt nur seine Darstellung, die Originaldatei behält die
-    /// Autofahrt. Der GPX-Export entsteht aus dem gekürzten Stand; ist er sauber, wird er übernommen. Jeder Fehler
-    /// beim Export lässt die Aktivität gesperrt und den Lauf weiterlaufen.
-    async fn trimmed_fallback(&mut self, garmin_id: i64, max: u64, type_key: Option<&str>, locked: Outcome) -> Result<Outcome, RunError> {
+    /// Autofahrt. Der GPX-Export entsteht aus dem gekürzten Stand; ist er sauber, wird er übernommen. `None`, wenn der
+    /// Export fehlt, unbrauchbar ist oder auch einen Fahrzeugabschnitt hat: dann wird die FIT markiert übernommen (#153).
+    async fn trimmed_fallback(&mut self, garmin_id: i64, max: u64, type_key: Option<&str>) -> Result<Option<Outcome>, RunError> {
         let delay = self.cfg.raw.garmin.request_delay_ms;
         if delay > 0 {
             tokio::time::sleep(Duration::from_millis(delay)).await;
@@ -320,19 +325,19 @@ impl Ctx<'_> {
         let gpx = match self.client.export_gpx(self.token, garmin_id, max).await {
             Ok(b) => b,
             Err(e) => {
-                tracing::info!(garmin_id, error = %e.message(), "GPX-Export von Garmin nicht abrufbar, Aktivität bleibt gesperrt");
-                return Ok(locked);
+                tracing::info!(garmin_id, error = %e.message(), "GPX-Export von Garmin nicht abrufbar, FIT wird markiert übernommen");
+                return Ok(None);
             }
         };
         let Ok((data, FileKind::Gpx)) = client::extract_activity(&gpx, max) else {
-            tracing::info!(garmin_id, "GPX-Export von Garmin unbrauchbar, Aktivität bleibt gesperrt");
-            return Ok(locked);
+            tracing::info!(garmin_id, "GPX-Export von Garmin unbrauchbar, FIT wird markiert übernommen");
+            return Ok(None);
         };
-        let o = import(self.cfg, self.db, garmin_id, data, FileKind::Gpx, type_key).await?;
+        let o = import(self.cfg, self.db, garmin_id, data, FileKind::Gpx, type_key, true).await?;
         Ok(match o.status {
-            "imported" => Outcome { reason_code: Some("gpx_export".into()), reason: Some(GPX_EXPORT_NOTE.into()), ..o },
-            "linked" => o,
-            _ => locked,
+            "imported" => Some(Outcome { reason_code: Some("gpx_export".into()), reason: Some(GPX_EXPORT_NOTE.into()), ..o }),
+            "linked" => Some(o),
+            _ => None,
         })
     }
 }
@@ -348,7 +353,12 @@ fn rejected(code: &str, reason: String) -> Outcome {
     Outcome { status: "rejected", activity_id: None, reason_code: Some(code.into()), reason: Some(reason) }
 }
 
-/// Importiert eine geladene FIT- oder GPX-Datei ohne Rückfrage über die normale Importstrecke.
+/// `reason_code` einer zurückgestellten Session mit Fahrzeugabschnitt (`defer_vehicle`); wird nie gespeichert,
+/// weil danach der GPX-Export oder der markierte Import folgt.
+const DEFERRED_VEHICLE: &str = "vehicle_deferred";
+
+/// Importiert eine geladene FIT- oder GPX-Datei ohne Rückfrage über die normale Importstrecke. Mit `defer_vehicle`
+/// wird eine Session mit Fahrzeugabschnitt nicht gespeichert (`locked` mit [`DEFERRED_VEHICLE`]), sonst markiert (#153).
 pub async fn import(
     cfg: &Arc<Validated>,
     db: &Db,
@@ -356,6 +366,7 @@ pub async fn import(
     fit: Vec<u8>,
     kind: FileKind,
     type_key: Option<&str>,
+    defer_vehicle: bool,
 ) -> anyhow::Result<Outcome> {
     let id = new_id();
     let dir = import_job::staging_dir(cfg, &id);
@@ -376,7 +387,7 @@ pub async fn import(
     // Eine Wiederholung, falls sich zwischen Anlegen und Bestätigen etwas ändert (etwa ein paralleler Import).
     let mut view = view;
     for attempt in 0..2 {
-        let plan = plan(&view)?;
+        let plan = plan(&view, defer_vehicle)?;
         match import_job::confirm(cfg, db, &id, &plan.decision).await {
             Ok(done) => return Ok(plan.outcome(&done.job)),
             Err(ConfirmError::StateChanged) if attempt == 0 => {
@@ -395,6 +406,8 @@ struct Plan {
     decision: ImportDecision,
     linked: Option<String>,
     locked: Option<(String, String)>,
+    /// Meldung, wenn eine übernommene Session einen Fahrzeugabschnitt hat (#153)
+    flagged: Option<String>,
 }
 
 impl Plan {
@@ -410,7 +423,11 @@ impl Plan {
             };
         }
         if let Some(id) = imported {
-            return Outcome { status: "imported", activity_id: Some(id), reason_code: None, reason: None };
+            let (reason_code, reason) = match &self.flagged {
+                Some(r) => (Some("vehicle_flagged".to_string()), Some(r.clone())),
+                None => (None, None),
+            };
+            return Outcome { status: "imported", activity_id: Some(id), reason_code, reason };
         }
         if let Some(id) = &self.linked {
             return Outcome { status: "linked", activity_id: Some(id.clone()), reason_code: None, reason: None };
@@ -421,10 +438,10 @@ impl Plan {
 }
 
 /// Entscheidung je Session aus der Ansicht des Vorgangs.
-fn plan(view: &Value) -> anyhow::Result<Plan> {
+fn plan(view: &Value, defer_vehicle: bool) -> anyhow::Result<Plan> {
     let token = view["state_token"].as_str().ok_or_else(|| anyhow::anyhow!("Vorgang ohne state_token"))?.to_string();
     let mut sessions = vec![];
-    let (mut linked, mut locked) = (None, None);
+    let (mut linked, mut locked, mut flagged) = (None, None, None);
     for s in view["sessions"].as_array().into_iter().flatten() {
         let index = s["session_index"].as_i64().ok_or_else(|| anyhow::anyhow!("Session ohne Index"))?;
         let candidate = s["duplicate_candidates"].as_array().and_then(|c| c.first()).and_then(|c| c["activity_id"].as_str());
@@ -437,7 +454,16 @@ fn plan(view: &Value) -> anyhow::Result<Plan> {
                 linked.get_or_insert(candidate.unwrap_or_default().to_string());
                 DecisionAction::Skip
             }
-            Some("selectable") => DecisionAction::Import,
+            Some("selectable") if defer_vehicle && s["vehicle_reason"].is_string() => {
+                locked.get_or_insert((DEFERRED_VEHICLE.to_string(), s["vehicle_reason"].as_str().unwrap_or_default().to_string()));
+                DecisionAction::Skip
+            }
+            Some("selectable") => {
+                if let Some(r) = s["vehicle_reason"].as_str() {
+                    flagged.get_or_insert(r.to_string());
+                }
+                DecisionAction::Import
+            }
             Some("locked_existing") => {
                 if let Some(id) = s["existing_activity_id"].as_str() {
                     linked.get_or_insert(id.to_string());
@@ -461,7 +487,7 @@ fn plan(view: &Value) -> anyhow::Result<Plan> {
             total_time_ms: None,
         });
     }
-    Ok(Plan { decision: ImportDecision { state_token: token, sessions }, linked, locked })
+    Ok(Plan { decision: ImportDecision { state_token: token, sessions }, linked, locked, flagged })
 }
 
 #[cfg(test)]
@@ -485,18 +511,36 @@ mod tests {
                 { "session_index": 0, "state": "selectable", "time_input_required": false, "duplicate_candidates": [] },
                 { "session_index": 1, "state": "selectable", "time_input_required": false,
                   "duplicate_candidates": [{ "activity_id": "a1" }] },
-                { "session_index": 2, "state": "locked_vehicle", "lock_reason": "Auto", "duplicate_candidates": [] },
+                { "session_index": 2, "state": "locked_limit", "lock_reason": "Zu viele Punkte", "duplicate_candidates": [] },
                 { "session_index": 3, "state": "locked_existing", "existing_activity_id": "a2", "duplicate_candidates": [] },
             ],
         });
-        let p = plan(&view).unwrap();
+        let p = plan(&view, true).unwrap();
         let actions: Vec<_> = p.decision.sessions.iter().map(|s| s.action).collect();
         assert_eq!(actions, [DecisionAction::Import, DecisionAction::Skip, DecisionAction::Skip, DecisionAction::Skip]);
         assert_eq!(p.linked.as_deref(), Some("a1"));
-        assert_eq!(p.locked, Some(("locked_vehicle".into(), "Auto".into())));
+        assert_eq!(p.locked, Some(("locked_limit".into(), "Zu viele Punkte".into())));
         let o = p.outcome(&json!({ "status": "done", "imported_activity_ids": ["n1"] }));
         assert_eq!((o.status, o.activity_id.as_deref()), ("imported", Some("n1")));
         let o = p.outcome(&json!({ "status": "done", "imported_activity_ids": [] }));
         assert_eq!((o.status, o.activity_id.as_deref()), ("linked", Some("a1")));
+    }
+
+    #[test]
+    fn plan_defers_or_flags_vehicle() {
+        let view = json!({
+            "state_token": "st_x",
+            "sessions": [{ "session_index": 0, "state": "selectable", "time_input_required": false,
+                           "vehicle_reason": "Auto", "duplicate_candidates": [] }],
+        });
+        // erst zurückstellen (GPX-Export versuchen)
+        let p = plan(&view, true).unwrap();
+        assert_eq!(p.decision.sessions[0].action, DecisionAction::Skip);
+        assert_eq!(p.locked, Some((DEFERRED_VEHICLE.into(), "Auto".into())));
+        // dann markiert übernehmen (#153)
+        let p = plan(&view, false).unwrap();
+        assert_eq!(p.decision.sessions[0].action, DecisionAction::Import);
+        let o = p.outcome(&json!({ "status": "done", "imported_activity_ids": ["n1"] }));
+        assert_eq!((o.status, o.reason_code.as_deref(), o.reason.as_deref()), ("imported", Some("vehicle_flagged"), Some("Auto")));
     }
 }

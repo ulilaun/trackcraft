@@ -42,6 +42,7 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
     (31, include_str!("../migrations/0031_sensor_backfill.sql")),
     (32, include_str!("../migrations/0032_power_zones.sql")),
     (33, include_str!("../migrations/0033_activity_merge.sql")),
+    (34, include_str!("../migrations/0034_vehicle_flag.sql")),
 ];
 
 /// Schemaversion dieses Programms.

@@ -99,7 +99,8 @@ pub async fn candidates(db: &Db, id: &str) -> anyhow::Result<Option<Vec<Value>>>
     };
     let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
         "SELECT * FROM ({BASE}) x WHERE x.sport_class = ? AND x.id <> ? \
-         AND (x.distance_m IS NULL OR x.distance_m BETWEEN ? AND ?)"
+         AND (x.distance_m IS NULL OR x.distance_m BETWEEN ? AND ?) AND {}",
+        crate::activities::evaluated("x")
     )))
     .bind(&class)
     .bind(id)

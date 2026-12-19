@@ -594,6 +594,16 @@ pub async fn merge(cfg: &Validated, db: &Db, id: &str, input: &MergeInput) -> Re
         }
     }
     queue_histories(&mut tx, b, now).await?;
+    // Fahrzeugvermerk (#153): ist der angehängte Teil markiert und die Aktivität nicht, übernimmt sie seinen Fund
+    sqlx::query(
+        "UPDATE activities SET vehicle_status = 'flagged', \
+         vehicle_finding = (SELECT vehicle_finding FROM activities WHERE id = ?2) \
+         WHERE id = ?1 AND vehicle_status IS NOT 'flagged' AND (SELECT vehicle_status FROM activities WHERE id = ?2) = 'flagged'",
+    )
+    .bind(a)
+    .bind(b)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("DELETE FROM activities WHERE id = ?").bind(b).execute(&mut *tx).await?;
 
     // Kennzahlen aus allen Teilen

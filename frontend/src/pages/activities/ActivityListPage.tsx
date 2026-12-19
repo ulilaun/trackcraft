@@ -40,6 +40,7 @@ import { SportFilterPill } from "../../components/SportFilterPill";
 import { MoreMenu } from "../../components/MoreMenu";
 import { csvFileName, fetchAll, saveFile, toCsv } from "./csvExport";
 import { EditedMark } from "../../components/EditedMark";
+import { VehicleBadge } from "../../components/VehicleBadge";
 import { DayInput } from "../../components/DayInput";
 
 /** Zeitraum unter der Kennzahl „Aktivitäten“. */
@@ -372,6 +373,7 @@ export function ActivityListPage() {
                           {a.title}
                         </Link>
                         <EditedMark show={!!a.track_edit} merged={!!a.merge} className="ml-1" />
+                        <VehicleBadge vehicle={a.vehicle} />
                       </span>
                     </td>
                     <td className="num px-3 py-2.5 text-right">{dateTime(a.start_time, tz)}</td>

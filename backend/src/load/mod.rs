@@ -543,9 +543,12 @@ fn hash(v: &Value) -> String {
 }
 
 async fn activity_rows(cfg: &Validated, db: &Db) -> anyhow::Result<Vec<(ActivityRow, i64)>> {
-    let rows = sqlx::query("SELECT id, sport_class, start_time_ms, total_time_ms, avg_heart_rate_bpm, revision FROM activities")
-        .fetch_all(&db.reader)
-        .await?;
+    // Fahrzeugvermerk `flagged`: keine Belastung (#153)
+    let rows = sqlx::query(
+        "SELECT id, sport_class, start_time_ms, total_time_ms, avg_heart_rate_bpm, revision FROM activities a WHERE a.vehicle_status IS NOT 'flagged'",
+    )
+    .fetch_all(&db.reader)
+    .await?;
     Ok(rows
         .iter()
         .map(|r| {
@@ -598,6 +601,10 @@ pub async fn pending(cfg: &Validated, db: &Db) -> anyhow::Result<usize> {
 /// Rechnet alle fehlenden oder veralteten Belastungen; liefert die Zahl der berechneten Aktivitäten.
 pub async fn refresh(cfg: &Validated, db: &Db) -> anyhow::Result<usize> {
     let _guard = RUNNING.lock().await;
+    // Markierte Aktivitäten (#153) verlieren ihre Belastung, auch die ihrer Versuche
+    sqlx::query("DELETE FROM activity_loads WHERE activity_id IN (SELECT id FROM activities WHERE vehicle_status = 'flagged')")
+        .execute(&db.writer)
+        .await?;
     let s = settings(db).await?;
     let sets = zone_sets(db).await?;
     let list = todo(cfg, db, &s, &sets).await?;

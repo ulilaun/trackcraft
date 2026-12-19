@@ -43,4 +43,5 @@ pub mod startup;
 pub mod stats;
 pub mod tls;
 pub mod track_edit;
+pub mod vehicle;
 pub mod version;

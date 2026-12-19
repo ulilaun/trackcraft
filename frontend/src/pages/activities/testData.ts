@@ -24,6 +24,7 @@ export function activity(over: Partial<Activity> = {}): Activity {
     elevation_correction: null,
     track_edit: null,
     merge: null,
+    vehicle: null,
     avg_speed_kmh: 25,
     avg_heart_rate_bpm: 128,
     filtered_outliers_count: 0,
