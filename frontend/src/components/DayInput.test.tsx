@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { DayInput, plausibleDay } from "./DayInput";
+import { DayInput, TimeInput, plausibleDay } from "./DayInput";
 
 /** Halbe Eingabe wie im Browser: Wert leer, `validity.badInput` gesetzt (jsdom kennt das nicht). */
 function half(el: HTMLElement, bad: boolean) {
@@ -64,6 +64,37 @@ describe("DayInput (#154)", () => {
     fireEvent.blur(el);
     expect(onChange).not.toHaveBeenCalled();
     expect(el.value).toBe("2026-09-27");
+  });
+
+  it("commit=blur: Tippen speichert nichts, erst Verlassen oder Enter", () => {
+    const onChange = vi.fn();
+    render(<DayInput aria-label="Tag" commit="blur" value="2026-05-01" onChange={onChange} />);
+    const el = screen.getByLabelText("Tag");
+    half(el, false);
+    // Tag 01 → 28: „02“ ist schon ein fertiger Tag, darf aber noch nicht speichern
+    fireEvent.change(el, { target: { value: "2026-05-02" } });
+    fireEvent.change(el, { target: { value: "2026-05-28" } });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.blur(el);
+    expect(onChange.mock.calls).toEqual([["2026-05-28"]]);
+    fireEvent.change(el, { target: { value: "2026-06-28" } });
+    fireEvent.keyDown(el, { key: "Enter" });
+    expect(onChange.mock.calls.at(-1)).toEqual(["2026-06-28"]);
+  });
+
+  it("TimeInput: Zwischenstände der Stunde speichern nicht, halbe Eingabe wird verworfen", () => {
+    const onChange = vi.fn();
+    render(<TimeInput aria-label="Zeit" commit="blur" value="03:00" onChange={onChange} />);
+    const el = screen.getByLabelText("Zeit") as HTMLInputElement;
+    half(el, false);
+    for (const v of ["00:00", "06:00", "06:03", "06:30"]) fireEvent.change(el, { target: { value: v } });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.blur(el);
+    expect(onChange.mock.calls).toEqual([["06:30"]]);
+    half(el, true);
+    fireEvent.change(el, { target: { value: "" } });
+    fireEvent.blur(el);
+    expect(onChange).toHaveBeenCalledTimes(1);
   });
 
   it("Änderung von außen zieht die Eingabe nach", () => {

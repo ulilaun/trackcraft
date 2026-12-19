@@ -265,6 +265,8 @@ describe("Seite Daten", () => {
     const time = await screen.findByLabelText("Uhrzeit der täglichen Sicherung");
     expect(screen.queryByRole("button", { name: /Vorgaben/ })).not.toBeInTheDocument();
     fireEvent.change(time, { target: { value: "22:30" } });
+    // Zwischenstände beim Tippen speichern nicht, erst Verlassen (#154)
+    fireEvent.blur(time);
     await waitFor(() => expect(screen.getByLabelText("Uhrzeit der täglichen Sicherung")).toHaveValue("22:30"));
     fireEvent.change(screen.getByLabelText("Zahl der aufbewahrten Stände"), { target: { value: "10" } });
     await waitFor(() => expect(screen.getByLabelText("Zahl der aufbewahrten Stände")).toHaveValue("10"));

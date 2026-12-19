@@ -306,6 +306,7 @@ export function GarminSettings() {
               <span>{t("garmin.startDate")}</span>
               <DayInput
                 className={input}
+                commit="blur"
                 value={s.start_date}
                 disabled={busy || s.running}
                 onChange={(day) => save.mutate({ start_date: day })}
