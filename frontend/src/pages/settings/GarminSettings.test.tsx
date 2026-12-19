@@ -130,6 +130,8 @@ describe("Einstellungen → Garmin Connect", () => {
     fireEvent.change(screen.getByLabelText("Abrufintervall"), { target: { value: "60" } });
     await waitFor(() => expect(writes).toHaveLength(2));
     fireEvent.change(screen.getByLabelText(/Ab Datum/), { target: { value: "2020-01-01" } });
+    // gespeichert erst beim Verlassen (#154)
+    fireEvent.blur(screen.getByLabelText(/Ab Datum/));
     await waitFor(() => expect(writes).toHaveLength(3));
     expect(writes.map((w) => w.body)).toEqual([{ enabled: true }, { interval_minutes: 60 }, { start_date: "2020-01-01" }]);
 

@@ -43,6 +43,7 @@ import {
   type FosterPoint,
   type WeekBar,
 } from "./formModel";
+import { DayInput } from "../../components/DayInput";
 
 /** Gemeinsame Zeitachse: Überfahren zeigt in allen Tagesdiagrammen denselben Tag (#25). */
 const SYNC = "form-days";
@@ -529,8 +530,8 @@ export function FormPage() {
     setParams(p, { replace: true });
   };
   const setPeriod = (z: ListPeriod) => write(z, forecast);
-  const setRange = (side: "from" | "to", day: string) => {
-    if (period.kind === "range") setPeriod({ ...period, [side]: day || null });
+  const setRange = (side: "from" | "to", day: string | null) => {
+    if (period.kind === "range") setPeriod({ ...period, [side]: day });
   };
 
   const span = periodDays(period, today, pickedSeason);
@@ -628,9 +629,9 @@ export function FormPage() {
             </PeriodButton>
             {period.kind === "range" && (
               <span className="flex items-center gap-1.5">
-                <input type="date" className={periodSelect} aria-label={t("list.rangeStart")} value={period.from ?? ""} onChange={(e) => setRange("from", e.target.value)} />
+                <DayInput className={periodSelect} aria-label={t("list.rangeStart")} value={period.from} onChange={(day) => setRange("from", day)} />
                 <span className="text-muted">–</span>
-                <input type="date" className={periodSelect} aria-label={t("list.rangeEnd")} value={period.to ?? ""} onChange={(e) => setRange("to", e.target.value)} />
+                <DayInput className={periodSelect} aria-label={t("list.rangeEnd")} value={period.to} onChange={(day) => setRange("to", day)} />
               </span>
             )}
           </div>

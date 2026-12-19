@@ -18,6 +18,7 @@ import { useModules } from "../../hooks/useModules";
 import { t, type TextKey } from "../../i18n";
 import { dateOnly, dateTime, num } from "../../utils/format";
 import { finishedRun, garminState, intervalOptions, pollInterval, UNSETTLED, unsettledCount } from "./garminModel";
+import { DayInput } from "../../components/DayInput";
 
 const input = "rounded-lg border border-line bg-card-2 px-2 py-1 text-sm text-text disabled:opacity-60";
 const button =
@@ -303,12 +304,12 @@ export function GarminSettings() {
             </label>
             <label className="flex flex-wrap items-center gap-2">
               <span>{t("garmin.startDate")}</span>
-              <input
+              <DayInput
                 className={input}
-                type="date"
-                value={s.start_date ?? ""}
+                commit="blur"
+                value={s.start_date}
                 disabled={busy || s.running}
-                onChange={(e) => save.mutate({ start_date: e.target.value || null })}
+                onChange={(day) => save.mutate({ start_date: day })}
               />
               <span className="text-xs text-muted">{t("garmin.startDateHint")}</span>
             </label>
