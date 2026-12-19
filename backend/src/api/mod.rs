@@ -94,6 +94,7 @@ pub fn router(state: AppState) -> Router {
         .route("/activities/{id}/elevation-correction", put(elevation::apply).delete(elevation::remove))
         .route("/activities/{id}/elevation-correction/preview", post(elevation::preview))
         .route("/activities/{id}/track-edit", put(track_edit::apply).delete(track_edit::remove))
+        .route("/activities/{id}/vehicle", put(track_edit::vehicle))
         .route("/activities/{id}/merge", post(merge::apply).delete(merge::split))
         .route("/activities/{id}/merge-candidates", get(merge::candidates))
         .route("/elevation/settings", get(elevation::get_settings).patch(elevation::update_settings))

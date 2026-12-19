@@ -10,6 +10,7 @@ function session(over: Partial<ImportSession> = {}): ImportSession {
     session_index: 0,
     state: "selectable",
     lock_reason: null,
+    vehicle_reason: null,
     preselected: true,
     title: "Morgenrunde",
     source_sport: "cycling",
@@ -66,6 +67,10 @@ const uploads: Record<string, { status: number; body: unknown }> = {
         }),
       ]),
     },
+  },
+  "auto.fit": {
+    status: 201,
+    body: { data: job("d", "auto.fit", [session({ title: "Ausfahrt", vehicle_reason: "Zwischen 13:05 und 13:08 bis zu 68 km/h." })]) },
   },
   "route.gpx": { status: 400, body: { error: { code: "gpx_without_time", message: "no time" } } },
   "fahrt.fit": {
@@ -219,6 +224,17 @@ describe("Importdialog", () => {
     renderPage([new File(["x"], "a.gpx")]);
     await screen.findByText("Zu den Aktivitäten");
     expect(confirmed).toHaveLength(1);
+  });
+
+  it("Session mit Fahrzeugabschnitt wird importiert und als markiert angezeigt (#153)", async () => {
+    renderPage();
+    drop(["auto.fit"]);
+    await screen.findByText("Zu den Aktivitäten");
+    expect(confirmed).toEqual([{ id: "d", body: { state_token: "st_d", sessions: [{ session_index: 0, action: "import" }] } }]);
+    const imported = screen.getByText("Importiert", { selector: "h2", exact: false }).closest("section")!;
+    expect(within(imported).getByText("Ausfahrt")).toBeInTheDocument();
+    expect(within(imported).getByTestId("import-vehicle")).toHaveTextContent(/Fahrzeug erkannt.*68 km\/h/);
+    expect(screen.queryByText("Nicht importierbar", { selector: "h2" })).not.toBeInTheDocument();
   });
 
   it("ohne Konflikt geht es direkt zum Ergebnis", async () => {

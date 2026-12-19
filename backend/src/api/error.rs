@@ -64,6 +64,7 @@ impl ApiError {
     pub const SEGMENT_NOT_FOUND: Self = Self::new(StatusCode::NOT_FOUND, "segment_not_found", "Segment not found");
     pub const JOB_NOT_FOUND: Self = Self::new(StatusCode::NOT_FOUND, "job_not_found", "Job not found");
     pub const JOB_NOT_RETRYABLE: Self = Self::new(StatusCode::CONFLICT, "job_not_retryable", "Job has not failed");
+    pub const NO_VEHICLE_FINDING: Self = Self::new(StatusCode::CONFLICT, "no_vehicle_finding", "Activity has no vehicle finding");
     pub const SEGMENT_TOO_SHORT: Self =
         Self::new(StatusCode::BAD_REQUEST, "segment_too_short", "Segment is shorter than the minimum length");
     pub const ROUTE_ALREADY_MATCHED: Self =

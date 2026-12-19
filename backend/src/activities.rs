@@ -38,7 +38,7 @@ pub(crate) const BASE: &str = "SELECT a.id, a.title, a.description, a.location, 
     coalesce(te.section_count, (SELECT count(*) FROM track_sections t WHERE t.activity_id = a.id)) AS section_count, \
     (SELECT coalesce(sum(t.point_count), 0) FROM track_sections t WHERE t.activity_id = a.id) - coalesce(te.removed_point_count, 0) \
     AS point_count, \
-    coalesce(a.has_position, 0) AS has_position, a.session_index, a.processing_status, a.created_at_ms, a.updated_at_ms, a.revision, \
+    coalesce(a.has_position, 0) AS has_position, a.vehicle_status, a.vehicle_finding, a.session_index, a.processing_status, a.created_at_ms, a.updated_at_ms, a.revision, \
     (SELECT count(*) FROM segment_efforts e WHERE e.activity_id = a.id AND e.status = 'valid' \
      AND e.calculation_version_id = (SELECT id FROM calculation_versions WHERE status = 'published') \
      AND NOT EXISTS (SELECT 1 FROM segment_efforts p WHERE p.segment_id = e.segment_id AND p.status = 'valid' \
@@ -53,6 +53,26 @@ pub(crate) const BASE: &str = "SELECT a.id, a.title, a.description, a.location, 
     LEFT JOIN elevation_corrections ec ON ec.activity_id = a.id \
     LEFT JOIN track_edits te ON te.activity_id = a.id \
     LEFT JOIN activity_merges am ON am.activity_id = a.id";
+
+/// Bedingung für Aktivitäten, die ausgewertet werden: nicht mit Fahrzeugvermerk `flagged` (#153, RFC-0008 Abschnitt 5.1).
+/// `alias` ist der Tabellen- oder Unterabfrage-Alias mit der Spalte `vehicle_status`.
+pub(crate) fn evaluated(alias: &str) -> String {
+    format!("{alias}.vehicle_status IS NOT 'flagged'")
+}
+
+/// `Activity.vehicle`: `null` ohne Fund, sonst Zustand, Meldung und Abschnitt des letzten Funds.
+pub(crate) fn vehicle_json(status: Option<String>, finding: Option<String>) -> Value {
+    let Some(status) = status else { return Value::Null };
+    let f: Value = finding.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null);
+    json!({
+        "status": status,
+        "message": f["message"],
+        "from": f["from_ms"].as_i64().map(timestamp),
+        "to": f["to_ms"].as_i64().map(timestamp),
+        "max_speed_kmh": f["max_kmh"],
+        "limit_kmh": f["limit_kmh"],
+    })
+}
 
 fn avg_speed(distance: Option<f64>, total_ms: i64) -> Option<f64> {
     match distance {
@@ -100,6 +120,8 @@ pub(crate) fn activity_json(r: &SqliteRow) -> Value {
         "track_edit": crate::track_edit::edit_json(cuts, r.get("te_removed"), r.get("te_created_at_ms"), r.get("te_updated_at_ms")),
         // Zusammengefügt (#132)
         "merge": crate::merge::merge_json(r.get("am_part_count"), r.get("am_created_at_ms"), r.get("am_updated_at_ms")),
+        // Fahrzeugvermerk (#153)
+        "vehicle": vehicle_json(r.get("vehicle_status"), r.get("vehicle_finding")),
         "avg_speed_kmh": avg_speed(distance, total),
         "avg_heart_rate_bpm": r.get::<Option<i64>, _>("avg_heart_rate_bpm"),
         "heart_rate_origin": r.get::<Option<String>, _>("heart_rate_origin"),
@@ -318,10 +340,14 @@ pub async fn list(cfg: &Validated, db: &Db, q: &ListQuery) -> anyhow::Result<(Ve
          coalesce(sum(x.segment_success_count), 0) AS successes, sum(x.load_trimp) AS load, \
          sum(x.power_avg_w * x.power_seconds) AS power_weighted, sum(CASE WHEN x.power_avg_w IS NOT NULL THEN x.power_seconds END) AS power_time, \
          sum(x.power_tss) AS tss \
-         FROM ({BASE}) x WHERE {where_sql}"
+         FROM ({BASE}) x WHERE {where_sql} AND {}",
+        evaluated("x")
     );
     let s = bind_all!(sqlx::query(sqlx::AssertSqlSafe(sum_sql)), &binds).fetch_one(&db.reader).await?;
     let n: i64 = s.get("n");
+    // Gesamtzahl der Liste mit markierten Aktivitäten (#153); die Summen zählen sie nicht
+    let total_sql = format!("SELECT count(*) FROM ({BASE}) x WHERE {where_sql}");
+    let total: i64 = bind_all!(sqlx::query_scalar(sqlx::AssertSqlSafe(total_sql)), &binds).fetch_one(&db.reader).await?;
     let dist: Option<f64> = s.get("dist");
     let time_with_dist: Option<i64> = s.get("time_with_dist");
     let hr_weighted: Option<i64> = s.get("hr_weighted");
@@ -351,7 +377,7 @@ pub async fn list(cfg: &Validated, db: &Db, q: &ListQuery) -> anyhow::Result<(Ve
         },
         "tss": s.get::<Option<f64>, _>("tss").map(f64::round),
     });
-    Ok((rows.iter().map(activity_json).collect(), n, summary))
+    Ok((rows.iter().map(activity_json).collect(), total, summary))
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -830,7 +856,9 @@ pub async fn dashboard(cfg: &Validated, db: &Db, today: NaiveDate) -> anyhow::Re
     let to = year_to.max(week_to);
 
     let sql = format!(
-        "SELECT x.sport_class, x.start_time_ms, x.distance_m, x.total_time_ms, x.elevation FROM ({BASE}) x WHERE x.start_time_ms >= ? AND x.start_time_ms < ?"
+        "SELECT x.sport_class, x.start_time_ms, x.distance_m, x.total_time_ms, x.elevation FROM ({BASE}) x \
+         WHERE x.start_time_ms >= ? AND x.start_time_ms < ? AND {}",
+        evaluated("x")
     );
     let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(local_day_start(from, tz))

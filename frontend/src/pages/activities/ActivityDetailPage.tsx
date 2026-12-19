@@ -34,6 +34,8 @@ import { EditDialog } from "./EditDialog";
 import { MergeDialog } from "./MergeDialog";
 import { ElevationDialog } from "./ElevationDialog";
 import { TrimDialog } from "./TrimDialog";
+import { VehicleNote } from "./VehicleNote";
+import { VehicleBadge } from "../../components/VehicleBadge";
 import { LoadCard } from "./LoadCard";
 import { PlannedUnitCard } from "./PlannedUnitCard";
 import { EffortTable, isRoute, TopResults } from "./SegmentEfforts";
@@ -192,6 +194,8 @@ export function ActivityDetailPage() {
                   {t("detail.merged", { parts: a.merge.part_count })}
                 </span>
               )}
+              {/* Fahrzeugvermerk (#153) */}
+              <VehicleBadge vehicle={a.vehicle} />
             </div>
             <div className="flex flex-wrap items-center gap-x-1 text-sm text-muted" data-testid="detail-meta">
               {[
@@ -243,6 +247,8 @@ export function ActivityDetailPage() {
           </div>
         </div>
       </Card>
+
+      <VehicleNote activity={a} onTrim={() => setDialog("trim")} />
 
       {/* Ohne GPS gibt es weder Strecken noch Segmente */}
       {a.has_position && <TopResults efforts={effortList} loaded={efforts.isSuccess} canCreate={!!cfg} onCreate={setDialog} />}
@@ -349,7 +355,7 @@ export function ActivityDetailPage() {
 
       {modules.plan && <PlannedUnitCard activityId={a.id} />}
 
-      <LoadCard load={a.training_load} />
+      <LoadCard load={a.training_load} flagged={a.vehicle?.status === "flagged"} />
 
       {efforts.error ? (
         <Card>

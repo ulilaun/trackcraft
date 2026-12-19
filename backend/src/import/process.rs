@@ -51,21 +51,45 @@ pub struct VehicleFinding {
     pub limit_kmh: f64,
 }
 
+impl VehicleFinding {
+    /// Gespeicherte Form in `activities.vehicle_finding` (Migration 34), mit der Meldung zur Anzeige
+    pub fn to_json(&self, message: &str) -> serde_json::Value {
+        serde_json::json!({
+            "message": message,
+            "criterion": match self.criterion { VehicleCriterion::Peak => "peak", VehicleCriterion::Average => "average" },
+            "from_ms": self.from_ms,
+            "to_ms": self.to_ms,
+            "max_kmh": self.max_kmh,
+            "limit_kmh": self.limit_kmh,
+        })
+    }
+
+    pub fn from_json(v: &serde_json::Value) -> Option<Self> {
+        Some(Self {
+            criterion: match v["criterion"].as_str()? {
+                "peak" => VehicleCriterion::Peak,
+                "average" => VehicleCriterion::Average,
+                _ => return None,
+            },
+            from_ms: v["from_ms"].as_i64()?,
+            to_ms: v["to_ms"].as_i64()?,
+            max_kmh: v["max_kmh"].as_f64()?,
+            limit_kmh: v["limit_kmh"].as_f64()?,
+        })
+    }
+}
+
+/// Sperre einer Session; ein Fahrzeugabschnitt sperrt seit #153 nicht mehr, siehe [`Prepared::vehicle`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum Lock {
     /// Mehr Punkte als `max_points_per_session`
-    PointLimit {
-        count: usize,
-        max: u64,
-    },
-    Vehicle(VehicleFinding),
+    PointLimit { count: usize, max: u64 },
 }
 
 impl Lock {
     pub fn code(&self) -> &'static str {
         match self {
             Self::PointLimit { .. } => "locked_limit",
-            Self::Vehicle(_) => "locked_vehicle",
         }
     }
 }
@@ -95,6 +119,8 @@ pub struct Prepared {
     pub filtered_outliers_count: usize,
     pub max_speed_threshold_kmh: Option<f64>,
     pub lock: Option<Lock>,
+    /// Erkannter Fahrzeugabschnitt: die Session wird markiert gespeichert (#153, RFC-0008 Abschnitt 5.1)
+    pub vehicle: Option<VehicleFinding>,
     /// Weder GPS-Punkte noch Zeitangaben: Start und Gesamtzeit werden im Dialog abgefragt (RFC-0008 Abschnitt 7)
     pub needs_time_input: bool,
 }
@@ -159,13 +185,11 @@ pub fn prepare(session: &ParsedSession, cfg: &Config, mapping: &SportMapping, tz
         .filter(|s| !s.is_empty())
         .collect();
 
-    // Sperren: Punktlimit vor Fahrzeug
+    // Sperre Punktlimit; ein Fahrzeugabschnitt markiert nur (#153)
     let raw_count = session.point_count();
-    let lock = if raw_count as u64 > cfg.import.max_points_per_session {
-        Some(Lock::PointLimit { count: raw_count, max: cfg.import.max_points_per_session })
-    } else {
-        detect_vehicle(session, &sections, cfg).map(Lock::Vehicle)
-    };
+    let lock = (raw_count as u64 > cfg.import.max_points_per_session)
+        .then_some(Lock::PointLimit { count: raw_count, max: cfg.import.max_points_per_session });
+    let vehicle = if lock.is_none() { detect_vehicle(session, &sections, cfg) } else { None };
 
     // Kennzahlen
     let all: Vec<&Point> = sections.iter().flatten().collect();
@@ -222,6 +246,7 @@ pub fn prepare(session: &ParsedSession, cfg: &Config, mapping: &SportMapping, tz
         filtered_outliers_count,
         max_speed_threshold_kmh: threshold,
         lock,
+        vehicle,
         needs_time_input,
     }
 }
@@ -456,7 +481,7 @@ fn average_window(series: &[(i64, f64)], limit: f64, window_ms: i64, max_pause_m
     found
 }
 
-/// Meldung für `lock_reason` (RFC-0008 Abschnitt 5.1), Zeiten lokal.
+/// Meldung zum Fahrzeugvermerk (RFC-0008 Abschnitt 5.1), Zeiten lokal.
 pub fn vehicle_message(f: &VehicleFinding, sport_class: &str, tz: chrono_tz::Tz, window_s: u64) -> String {
     let hm = |ms: i64| tz.timestamp_millis_opt(ms).single().map(|d| d.format("%H:%M").to_string()).unwrap_or_default();
     let what = match f.criterion {
@@ -467,7 +492,7 @@ pub fn vehicle_message(f: &VehicleFinding, sport_class: &str, tz: chrono_tz::Tz,
         VehicleCriterion::Average => format!("im {window_s}-Sekunden-Schnitt bis zu {:.0} km/h", f.max_kmh),
     };
     format!(
-        "Zwischen {} und {} {what}, über der Grenze für {} ({:.0} km/h). Vermutlich Fahrzeug, bitte Aktivität vor dem Import kürzen.",
+        "Zwischen {} und {} {what}, über der Grenze für {} ({:.0} km/h). Vermutlich Fahrzeug, bitte Aktivität zuschneiden.",
         hm(f.from_ms),
         hm(f.to_ms),
         class_label(sport_class),

@@ -45,6 +45,11 @@ pub async fn apply(State(state): State<AppState>, Path(id): Path<String>, body: 
 
 /// `DELETE /activities/{id}/merge`: „Wieder trennen“; ohne Zusammenfügen unverändert.
 pub async fn split(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
-    merge::split(&state.cfg, &state.db, &id).await.map_err(error)?;
+    // Teile bekommen ihre Zeile samt Fahrzeugvermerk aus dem Schnappschuss zurück; die erste prüft erneut (#153)
+    if let Some(ids) = merge::split(&state.cfg, &state.db, &id).await.map_err(error)? {
+        for part in std::iter::once(&id).chain(ids.iter()) {
+            crate::vehicle::recheck(&state.cfg, &state.db, part).await?;
+        }
+    }
     activity(&state, &id).await
 }

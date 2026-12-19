@@ -49,7 +49,8 @@ struct StatRow {
 async fn rows(cfg: &Validated, db: &Db, f: &Filter) -> anyhow::Result<Vec<StatRow>> {
     let sql = format!(
         "SELECT x.id, x.title, x.sport_class, x.sub_sport, x.start_time_ms, x.distance_m, x.total_time_ms, x.elevation, \
-         x.segment_success_count, x.load_trimp FROM ({BASE}) x ORDER BY x.start_time_ms, x.id"
+         x.segment_success_count, x.load_trimp FROM ({BASE}) x WHERE {} ORDER BY x.start_time_ms, x.id",
+        crate::activities::evaluated("x")
     );
     let all = sqlx::query(sqlx::AssertSqlSafe(sql)).fetch_all(&db.reader).await?;
     let tz = cfg.timezone;

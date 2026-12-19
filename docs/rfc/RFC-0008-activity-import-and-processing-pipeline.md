@@ -19,7 +19,7 @@ Status: Neufassung, Piggy 011 (Entwurf zur Freigabe). Führt die bisher in RFC-0
 | :--- | :--- | :--- |
 | Dateigröße | 50 MB | Datei wird abgewiesen |
 | Punkte je Session | 100.000 | Session ist gesperrt, andere Sessions derselben Datei bleiben importierbar |
-| Fahrzeugabschnitt | Abschnitt 5.1 | Session ist gesperrt, andere Sessions derselben Datei bleiben importierbar |
+| Fahrzeugabschnitt | Abschnitt 5.1 | Session wird importiert und markiert, nicht ausgewertet bis zum Zuschneiden oder zur Bestätigung (#153) |
 | Upload-Timeout | 1 Stunde | Upload wird abgebrochen |
 | GPX ohne Zeitangaben | Abschnitt 3 | Datei wird abgewiesen (`gpx_without_time`) |
 | Einzeln gepackte Datei (gzip) | wie Dateigröße | `.fit.gz`/`.gpx.gz` werden im Staging entpackt (Issue #98); die Grenze gilt für den entpackten Inhalt (Schutz gegen gzip-Bomben, `file_too_large`), beschädigtes gzip ist `invalid_file` |
@@ -124,9 +124,9 @@ Im Testkorpus (RFC-0014) verwirft der Filter beim Radfahren 249 von 1,56 Mio. Pu
 
 ### 5.1 Fahrzeugerkennung
 
-Eine Aufzeichnung, die während einer Fahrt im Auto, Bus oder Zug weiterläuft, ist kein GPS-Fehler. Der Outlier-Filter würde die Punkte entfernen, Distanz und Gesamtzeit aus der Datei enthielten die Fahrt aber weiter. TrackCraft kann eine Aktivität in V1 nicht kürzen. Eine solche Session wird deshalb gesperrt und nicht importiert, die Meldung nennt den Abschnitt. Die Aktivität muss vorher außerhalb von TrackCraft gekürzt werden.
+Eine Aufzeichnung, die während einer Fahrt im Auto, Bus oder Zug weiterläuft, ist kein GPS-Fehler. Der Outlier-Filter würde die Punkte entfernen, Distanz und Gesamtzeit aus der Datei enthielten die Fahrt aber weiter. Eine solche Session wird importiert und **markiert** (#153, Uli 19.12.2026; bis dahin gesperrt und nicht importiert). Die Meldung nennt den Abschnitt; die Aktivität wird in TrackCraft zugeschnitten (#106).
 
-Die Prüfung läuft je Session vor dem Speichern, sofern `[processing.vehicle_detection] enabled = true` ist. Die Grenzen werden wie beim Outlier-Filter über `source_sport` gesucht (erst der volle Wert, dann der Sport). Ohne Eintrag, also auch bei `unknown`, gibt es keine Prüfung. Jedes der beiden Kriterien allein sperrt die Session:
+Die Prüfung läuft je Session vor dem Speichern, sofern `[processing.vehicle_detection] enabled = true` ist. Die Grenzen werden wie beim Outlier-Filter über `source_sport` gesucht (erst der volle Wert, dann der Sport). Ohne Eintrag, also auch bei `unknown`, gibt es keine Prüfung. Jedes der beiden Kriterien allein markiert die Session:
 
 1. **Spitze**: Die Geschwindigkeit liegt mindestens `min_duration_s` (30 s) ununterbrochen über `peak_speed_kmh`. Maßgeblich ist die Gerätegeschwindigkeit der Records. Fehlt sie (GPX, FIT ohne Geschwindigkeit), gilt die Geschwindigkeit zwischen aufeinanderfolgenden Punkten vor dem Outlier-Filter. Einzelne GPS-Sprünge erreichen die Dauer nicht.
 2. **Schnitt**: Die Durchschnittsgeschwindigkeit über ein Fenster von `window_s` (300 s) liegt über `avg_speed_kmh`. Maßgeblich ist die Distanz der Records (FIT `distance`), sonst die GPS-Distanz über die Punkte nach dem Outlier-Filter. Ein Fenster, in dem zwei aufeinanderfolgende Punkte mehr als `max_pause_s` (60 s) auseinanderliegen, zählt nicht.
@@ -138,7 +138,20 @@ Die Prüfung läuft je Session vor dem Speichern, sofern `[processing.vehicle_de
 
 Herleitung aus dem Testkorpus: Die schnellste Radfahrt erreicht 82 km/h Spitze und 62 km/h im 5-Minuten-Schnitt, der schnellste Lauf 13,8 km/h und 11,3 km/h. Kürzere Fenster sind empfindlich für Sprünge im Distanzzähler, die der Edge vereinzelt schreibt. Die Erkennung findet beim Radfahren nur Fahrzeugabschnitte über 70 km/h. Eine Fahrt im Stadtverkehr ist von einer schnellen Abfahrt nicht zu unterscheiden.
 
-Die Meldung (`lock_reason`, RFC-0003) nennt Beginn und Ende des ersten erkannten Abschnitts in lokaler Zeit, die höchste Geschwindigkeit, das Kriterium und die Grenze, z. B. „Zwischen 13:05 und 13:08 bis zu 68 km/h, über der Grenze für Laufen (35 km/h). Vermutlich Fahrzeug, bitte Aktivität vor dem Import kürzen.“ Geänderte Grenzen wirken nur auf künftige Importe.
+Die Meldung (`lock_reason`, RFC-0003) nennt Beginn und Ende des ersten erkannten Abschnitts in lokaler Zeit, die höchste Geschwindigkeit, das Kriterium und die Grenze, z. B. „Zwischen 13:05 und 13:08 bis zu 68 km/h, über der Grenze für Laufen (35 km/h). Vermutlich Fahrzeug, bitte Aktivität zuschneiden.“ Geänderte Grenzen wirken nur auf künftige Importe und die erneute Prüfung nach dem Zuschneiden.
+
+**Markierung (#153):** Der Fahrzeugvermerk einer Aktivität hat einen Zustand:
+
+| Zustand | Bedeutung | Ausgewertet |
+| :--- | :--- | :--- |
+| `flagged` | Fahrzeugabschnitt erkannt | nein |
+| `cleared` | nach dem Zuschneiden kein Fahrzeugabschnitt mehr | ja |
+| `confirmed` | von Hand als kein Fahrzeug bestätigt („Kein Fahrzeug, trotzdem werten“, etwa schnelle Abfahrt) | ja |
+
+- **Nicht ausgewertet** heißt (Uli 19.12.2026): keine Segment- und Streckenzeiten (kein Matching, Bestzeiten), keine Statistik, keine Belastung (Form, Plan „erledigt“), keine Leistungskurve, nicht in Wochensummen und Summenzeilen, kein Vergleichskandidat. In der Aktivitätenliste und im Detail ist sie sichtbar und gekennzeichnet.
+- **Erneute Prüfung:** Jede Änderung am Zuschnitt (Schneiden, Zuschnitt zurücknehmen) prüft eine Aktivität im Zustand `flagged` oder `cleared` erneut: die Originaldatei wird gelesen, nur die Rohpunkte in den verbliebenen Zeitabschnitten zählen, Kriterien und Grenzen wie oben (aktuelle Konfiguration). Mit Fund → `flagged` (Meldung neu), ohne → `cleared`. `confirmed` wird nicht mehr geprüft; Zurücknehmen der Bestätigung prüft erneut.
+- Wechselt der Zustand zwischen ausgewertet und nicht ausgewertet, laufen Auswertung (Matching) und Belastung für die Aktivität neu.
+- Beim Zusammenfügen (#132) ist das Ergebnis `flagged`, wenn ein Teil `flagged` ist; sonst übernimmt es keinen Vermerk.
 
 ## 6. Kennzahlen
 
@@ -256,8 +269,8 @@ Neue Aktivitäten und die gesamte Historie kommen ohne Importdialog direkt aus G
 - **Ablauf eines Laufs:** Token holen (24 h gültig, je Lauf neu), Aktivitätenliste seitenweise lesen (100 je Seite, neueste zuerst) und erst danach jede noch unbekannte Aktivität laden (so kennt die Oberfläche die Gesamtzahl und zeigt den Fortschritt „x von n“) (ZIP mit genau einer FIT, bei als GPX hochgeladenen Aktivitäten ohne FIT mit genau einer GPX, #144; entpackt mit der Importgrenze aus Abschnitt 2) und durch die normale Importstrecke schicken (Staging, Prüfung, Duplikate, Speichern, Auswertungsauftrag). Ein Planer prüft jede Minute, ob ein Lauf fällig ist; „Jetzt abrufen“ startet sofort. Es läuft höchstens ein Lauf.
 - **Gesamtimport:** Bis die Liste einmal bis zum Ende bzw. bis zum Anfangsdatum gelesen ist (`backfill_done`), liest jeder Lauf die ganze Liste. Danach endet ein Lauf an der ersten Seite ohne Neues. Ein früheres oder gelöschtes Anfangsdatum setzt `backfill_done` zurück.
 - **Garmin-Typ statt Dateisport:** Der Garmin-Typ (`activityType.typeKey`, z. B. `road_biking`, `cross_country_skiing_ws`) ersetzt den `source_sport` der Datei, wenn sie genau eine Session hat (Uli: Garmin kennt auch nachträglich geänderte Typen, alte FIT-Dateien sagen oft nur `generic`). Die Zuordnung (Abschnitt 4) bringt Vorgaben für die Garmin-Typen mit.
-- **Entscheidung je Session ohne Rückfrage:** frei → importieren; gleiche Datei schon vorhanden oder Duplikatkandidat (Abschnitt 8) → nicht anlegen, nur die Garmin-ID mit der vorhandenen Aktivität verknüpfen (`linked`); gesperrt (Fahrzeug, Punktgrenze) oder ohne Startzeit → überspringen (`locked`, mit Grund). Titel, Beschreibung und Änderungen vorhandener Aktivitäten bleiben unberührt.
-- **In Garmin gekürzt (#144):** Garmin Connect kürzt eine Aktivität nur in seiner Darstellung, die Originaldatei behält die abgeschnittene Strecke. Ist eine FIT wegen Fahrzeug gesperrt (`locked_vehicle`), holt der Abruf einmal den GPX-Export `/download-service/export/gpx/activity/{id}`, den Garmin aus dem aktuellen Stand erzeugt, und schickt ihn durch dieselbe Importstrecke. Wird er übernommen, steht der Eintrag auf `imported` mit `reason_code` `gpx_export` und einem Vermerk (GPX hat keine Runden, Geräteangaben und Kalorien). Ist der Export nicht abrufbar oder ebenfalls gesperrt, bleibt die Aktivität `locked_vehicle`; der Lauf geht weiter.
+- **Entscheidung je Session ohne Rückfrage:** frei → importieren; gleiche Datei schon vorhanden oder Duplikatkandidat (Abschnitt 8) → nicht anlegen, nur die Garmin-ID mit der vorhandenen Aktivität verknüpfen (`linked`); gesperrt (Punktgrenze) oder ohne Startzeit → überspringen (`locked`, mit Grund); Fahrzeugabschnitt → siehe nächster Punkt. Titel, Beschreibung und Änderungen vorhandener Aktivitäten bleiben unberührt.
+- **In Garmin gekürzt (#144):** Garmin Connect kürzt eine Aktivität nur in seiner Darstellung, die Originaldatei behält die abgeschnittene Strecke. Findet die Prüfung in einer FIT einen Fahrzeugabschnitt, holt der Abruf zuerst einmal den GPX-Export `/download-service/export/gpx/activity/{id}`, den Garmin aus dem aktuellen Stand erzeugt, und schickt ihn durch dieselbe Importstrecke. Ist er sauber, steht der Eintrag auf `imported` mit `reason_code` `gpx_export` und einem Vermerk (GPX hat keine Runden, Geräteangaben und Kalorien). Ist der Export nicht abrufbar oder findet auch er einen Fahrzeugabschnitt, wird die FIT markiert importiert (`imported`, `reason_code` `vehicle_flagged`, #153, Uli 19.12.2026). Einträge, die vorher als `locked_vehicle` liegen blieben, setzt Migration 34 einmal zurück, damit der nächste Lauf sie holt.
 - **Herkunft** in `garmin_activities` (eine Zeile je Garmin-ID, Status `imported`, `linked`, `locked`, `rejected`, `failed`). Jede Garmin-ID wird nur einmal bearbeitet; nur `failed` (Netz, HTTP-Fehler) wird bei den nächsten Läufen erneut versucht, höchstens fünfmal. Löscht der Benutzer eine abgerufene Aktivität, bleibt der Eintrag ohne Verweis stehen, und der Abruf bringt sie nicht zurück. „Erneut versuchen“ in der Oberfläche vergisst gesperrte, abgewiesene und aufgegebene Einträge (etwa nach geänderten Grenzen).
 - **Fehler:** Schlüssel abgelaufen oder ungültig (401/403) und Ratenbegrenzung (429) brechen den Lauf ab; der Status nennt den Grund (`garmin_key_invalid` mit „neuen Schlüssel eintragen“, `garmin_rate_limited`). Drei Netzfehler hintereinander brechen ebenfalls ab. Eine bei Garmin gelöschte Aktivität (404) oder ein unlesbares Archiv wird `rejected`.
 - **Netz:** Das Backend braucht dafür ausgehendes HTTPS zu `personal.connectapi.garmin.com` (rustls mit den Mozilla-Wurzelzertifikaten, auf allen Plattformen gleich).

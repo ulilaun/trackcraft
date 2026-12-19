@@ -100,7 +100,7 @@ Dieser Katalog ist die Quelle der Fehlercodes, der Vertrag verweist darauf. Weit
 ## 8. Import
 
 1. `POST /activities/import` mit der Datei. Das Backend prüft die Limits (50 MB, 100.000 Punkte je Session, 1 h Timeout, RFC-0008), parst und liefert einen Importvorgang mit Sessions samt Duplikatkandidaten und einem `state_token`. Gespeichert wird nichts. Wird die Datei abgewiesen, entsteht kein Importvorgang und nichts bleibt liegen.
-2. Eine Session ist `selectable`, `locked_existing` (identische Session schon importiert, bei GPX die identische Aktivität) `locked_limit` (Punktlimit) oder `locked_vehicle` (Fahrzeugabschnitt erkannt, RFC-0008 Abschnitt 5.1, `lock_reason` nennt Zeitraum, Geschwindigkeit und Grenze). Gesperrte Sessions sind nicht wählbar. Ist keine Session wählbar, etwa bei einer GPX-Datei mit Fahrzeugabschnitt, kann der Vorgang nur abgebrochen werden.
+2. Eine Session ist `selectable`, `locked_existing` (identische Session schon importiert, bei GPX die identische Aktivität) oder `locked_limit` (Punktlimit). Gesperrte Sessions sind nicht wählbar. Eine wählbare Session mit Fahrzeugabschnitt (RFC-0008 Abschnitt 5.1) trägt `vehicle_reason` (Zeitraum, Geschwindigkeit, Grenze) und wird markiert gespeichert (#153; bis dahin `locked_vehicle`).
 3. `POST /import/jobs/{id}/confirm` mit `state_token` und je Session einer Entscheidung: `import` (zusätzlich speichern), `replace` (mit `replace_activity_id`, optional `carry_over` für Titel, Beschreibung, Ort, Sportklasse, Untertyp) oder `skip`. Bei `time_input_required` sind `start_time` (lokal) und `total_time_ms` Pflicht. Optional setzt `title` den Titel der neuen Aktivität (sonst Titel nach RFC-0008), bei `replace` mit `carry_over.title` gilt der übernommene Titel. Ein Ersetzungsziel darf je Vorgang nur einmal vorkommen.
 4. Vor der Ausführung prüft das Backend Kandidaten und Metadaten erneut. Bei entscheidungsrelevanter Änderung antwortet es mit 409 `import_state_changed`, bei unabhängigen Änderungen führt es aus. Danach 202 mit Status `running`, der Client fragt `GET /import/jobs/{id}` ab, bis `done`, `failed` oder `rolled_back` erreicht ist.
 5. Die gewählten Sessions werden gemeinsam gespeichert oder gemeinsam zurückgenommen. `done` bedeutet: gespeichert. Die Auswertung (Matching, Statistik) läuft danach als Aufträge (`/jobs`) und ist wiederholbar, ohne die Datei erneut zu importieren (`POST /jobs/{id}/retry`).
@@ -135,7 +135,7 @@ Die verbindliche Liste mit Parametern und DTOs steht im Vertrag, hier die Gruppe
 | Gruppe | Endpunkte |
 | :--- | :--- |
 | System | `GET /health`, `/ready`, `/version`, `/system`, `/config` |
-| Aktivitäten | `GET /activities`, `GET/PATCH/DELETE /activities/{id}`, `GET /activities/{id}/deletion-preview`, `/track`, `/efforts` |
+| Aktivitäten | `GET /activities`, `GET/PATCH/DELETE /activities/{id}`, `GET /activities/{id}/deletion-preview`, `/track`, `/efforts`, `PUT /activities/{id}/vehicle` (Fahrzeugvermerk bestätigen oder zurücknehmen, #153) |
 | Import | `POST /activities/import`, `GET /import/jobs`, `GET/DELETE /import/jobs/{id}`, `POST /import/jobs/{id}/confirm` |
 | Segmente | `GET /segments`, `POST /segments/from-activity`, `GET/PATCH/DELETE /segments/{id}`, `/deletion-preview`, `/track`, `/leaderboard`, `/attempts` |
 | Statistik | `GET /stats/dashboard`, `/stats` (Auswahl aus Zeitraum, Sportklasse, Untertyp), `/stats/periods` (Kurzsummen je Saison und Jahr) |

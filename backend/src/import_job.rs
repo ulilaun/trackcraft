@@ -96,9 +96,12 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SessionSummary {
     pub session_index: i64,
-    /// `locked_limit` oder `locked_vehicle`; `locked_existing` wird bei jeder Abfrage neu bestimmt
+    /// `locked_limit` (in Vorgängen vor #153 auch `locked_vehicle`); `locked_existing` wird bei jeder Abfrage neu bestimmt
     pub lock_code: Option<String>,
     pub lock_reason: Option<String>,
+    /// Meldung zum erkannten Fahrzeugabschnitt; die Session bleibt wählbar und wird markiert gespeichert (#153)
+    #[serde(default)]
+    pub vehicle_reason: Option<String>,
     /// Titel aus der Datei oder Ersatztitel; ohne Start erst nach der Zeiteingabe bestimmbar
     pub title: Option<String>,
     pub source_sport: Option<String>,
@@ -130,15 +133,14 @@ fn summarize(p: &Prepared, cfg: &Validated) -> SessionSummary {
         Some(l @ Lock::PointLimit { count, max }) => {
             (Some(l.code().to_string()), Some(format!("Die Session hat {count} Punkte, erlaubt sind höchstens {max}.")))
         }
-        Some(l @ Lock::Vehicle(f)) => (
-            Some(l.code().to_string()),
-            Some(process::vehicle_message(f, p.sport_class, cfg.timezone, cfg.raw.processing.vehicle_detection.window_s)),
-        ),
     };
+    let vehicle_reason =
+        p.vehicle.as_ref().map(|f| process::vehicle_message(f, p.sport_class, cfg.timezone, cfg.raw.processing.vehicle_detection.window_s));
     SessionSummary {
         session_index: p.session_index as i64,
         lock_code,
         lock_reason,
+        vehicle_reason,
         title: p.title.clone(),
         source_sport: p.source_sport.clone(),
         sport_class: p.sport_class.to_string(),
@@ -422,6 +424,7 @@ fn session_json(s: &SessionSummary, l: Option<&LiveSession>) -> Value {
         "session_index": s.session_index,
         "state": state,
         "lock_reason": lock_reason,
+        "vehicle_reason": if state == "selectable" { s.vehicle_reason.clone() } else { None },
         "preselected": state == "selectable",
         "title": s.display_title(),
         "source_sport": s.source_sport,
@@ -1145,6 +1148,17 @@ async fn write_activities(
                 target.clone()
             }
         };
+
+        // Fahrzeugabschnitt: markiert speichern statt sperren (#153, RFC-0008 Abschnitt 5.1)
+        sqlx::query("UPDATE activities SET vehicle_status = ?, vehicle_finding = ? WHERE id = ?")
+            .bind(p.vehicle.as_ref().map(|_| "flagged"))
+            .bind(p.vehicle.as_ref().map(|f| {
+                let message = process::vehicle_message(f, p.sport_class, cfg.timezone, cfg.raw.processing.vehicle_detection.window_s);
+                f.to_json(&message).to_string()
+            }))
+            .bind(&activity_id)
+            .execute(&mut *tx)
+            .await?;
 
         for (i, points) in p.sections.iter().enumerate() {
             let data = track::encode(points)?;
