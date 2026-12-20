@@ -95,12 +95,41 @@ pub async fn usage(
     Ok(Json(json!({ "data": access::usage(&state.db, &id, &from).await? })))
 }
 
+/// `GET /access` (#8): der eigene Zugang eines Tokens mit Bereichen, Modulen und Zeitzone, damit ein Programm
+/// (MCP-Server) nur anbietet, was es lesen darf. Ohne Token 401.
+pub async fn me(State(state): State<AppState>, acc: Option<axum::Extension<Access>>) -> Result<Json<Value>, ApiError> {
+    let Some(axum::Extension(acc)) = acc else {
+        return Err(ApiError::TOKEN_INVALID);
+    };
+    let modules = crate::modules::get(&state.db).await?;
+    let usable: Vec<&str> = acc
+        .areas
+        .iter()
+        .filter(|a| match a {
+            Area::Form => modules.form,
+            Area::Plan => modules.plan,
+            Area::Health => modules.health,
+            _ => true,
+        })
+        .map(|a| a.key())
+        .collect();
+    Ok(Json(json!({ "data": {
+        "id": acc.id,
+        "name": acc.name,
+        "areas": acc.areas.iter().map(|a| a.key()).collect::<Vec<_>>(),
+        "usable_areas": usable,
+        "heart_rate": acc.heart_rate,
+        "modules": modules.to_json(),
+        "timezone": state.cfg.timezone.name(),
+    } })))
+}
+
 fn today(state: &AppState) -> chrono::NaiveDate {
     chrono::Utc::now().with_timezone(&state.cfg.timezone).date_naive()
 }
 
 /// Prüft Anfragen mit Bearer-Token; ohne `Authorization` unverändert weiter (Browser).
-pub async fn token_layer(State(state): State<AppState>, req: Request, next: Next) -> Response {
+pub async fn token_layer(State(state): State<AppState>, mut req: Request, next: Next) -> Response {
     let Some(auth) = req.headers().get(header::AUTHORIZATION) else {
         return next.run(req).await;
     };
@@ -132,6 +161,8 @@ pub async fn token_layer(State(state): State<AppState>, req: Request, next: Next
         }
     };
 
+    // Für `GET /access`: der Handler liest den eigenen Zugang.
+    req.extensions_mut().insert(acc.clone());
     let res = next.run(req).await;
     let now = chrono::Utc::now().timestamp_millis();
     if let Err(e) = access::record_use(&state.db, &acc.id, &operation, &today(&state).to_string(), now).await {

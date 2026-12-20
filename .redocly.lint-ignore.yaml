@@ -6,5 +6,3 @@ docs/api/openapi.yaml:
   # 403 des Browserschutzes gilt für jede Operation und steht deshalb nur in info.description (RFC-0011).
   no-unused-components:
     - '#/components/responses/Forbidden'
-    # 401 der Zugänge (#150) gilt für jede Operation mit `Authorization` und steht deshalb nur in info.description.
-    - '#/components/responses/Unauthorized'

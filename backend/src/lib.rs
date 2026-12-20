@@ -26,6 +26,7 @@ pub mod jobs;
 pub mod load;
 pub mod localtime;
 pub mod logging;
+pub mod mcp;
 pub mod merge;
 pub mod modules;
 pub mod places;

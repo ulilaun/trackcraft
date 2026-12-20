@@ -100,6 +100,7 @@ pub fn router(state: AppState) -> Router {
         .route("/activities/{id}/merge-candidates", get(merge::candidates))
         .route("/elevation/settings", get(elevation::get_settings).patch(elevation::update_settings))
         .route("/modules", get(modules::get).patch(modules::update))
+        .route("/access", get(access::me))
         .route("/access-tokens", get(access::list).post(access::create))
         .route("/access-tokens/{id}", patch(access::update).delete(access::delete))
         .route("/access-tokens/{id}/usage", get(access::usage))

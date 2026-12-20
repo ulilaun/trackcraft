@@ -18,7 +18,7 @@ info:
     - Teiländerungen nur mit PATCH (JSON, nur gesendete Felder ändern sich, `null` löscht nur nullbare Felder). PUT wird in V1 nicht verwendet.
     - Es gibt keinen App-Login, daher kein 401.
     - Jede Operation kann mit 403 (`host_not_allowed`, `origin_not_allowed`) und jede Operation mit Body mit 415 (`unsupported_media_type`) antworten (Browserschutz, RFC-0011). Diese Antworten (`Forbidden`, `UnsupportedMediaType`) stehen nicht einzeln an den Operationen.
-    - Zugänge (#150, RFC-0011 „Zugänge“): Programme außerhalb des Browsers schicken `Authorization: Bearer <Token>`. Erreichbar sind nur die Operationen mit `security` `accessToken`, nur lesend und nur in den Bereichen des Zugangs. Koordinaten (`GeoPoint`) sind in diesen Antworten `null`, ohne Unterschalter Herzfrequenz auch Ø/max HF, Herkunft der HF, gemessene Belastung (`load` als Zahl, `load_method`, `training_load`), Zeit in HF-Zonen und die Ist-Werte verknüpfter Plan-Einheiten; geplante Belastung, Leistungszonen und die Formkurven bleiben. Ein fehlendes, falsches oder widerrufenes Token antwortet 401 (`token_invalid`, `Unauthorized`), eine nicht freigegebene Operation 403 (`access_read_only`, `access_not_allowed`, `access_area_not_granted`, `access_area_disabled`, `access_kind_required`).
+    - Zugänge (#150, RFC-0011 „Zugänge“): Programme außerhalb des Browsers schicken `Authorization: Bearer <Token>`. Erreichbar sind nur die Operationen mit `security` `accessToken` (`GET /access` nennt den eigenen Zugang), nur lesend und nur in den Bereichen des Zugangs. Koordinaten (`GeoPoint`) sind in diesen Antworten `null`, ohne Unterschalter Herzfrequenz auch Ø/max HF, Herkunft der HF, gemessene Belastung (`load` als Zahl, `load_method`, `training_load`), Zeit in HF-Zonen und die Ist-Werte verknüpfter Plan-Einheiten; geplante Belastung, Leistungszonen und die Formkurven bleiben. Ein fehlendes, falsches oder widerrufenes Token antwortet 401 (`token_invalid`, `Unauthorized`), eine nicht freigegebene Operation 403 (`access_read_only`, `access_not_allowed`, `access_area_not_granted`, `access_area_disabled`, `access_kind_required`).
 servers:
   - url: /api/v1
 tags:
@@ -559,6 +559,16 @@ paths:
       responses:
         '200': {description: 'Geändert', content: {application/json: {schema: {$ref: '#/components/schemas/ModulesResponse'}}}}
         '400': {$ref: '#/components/responses/BadRequest'}
+  /access:
+    get:
+      tags: [Access]
+      operationId: getOwnAccess
+      summary: Eigener Zugang eines Tokens
+      description: 'Nur mit Token (#8): Name, Bereiche, davon nutzbare (Modul an), Unterschalter Herzfrequenz, Module und Zeitzone. Für Programme wie den MCP-Server, die nur anbieten, was sie lesen dürfen. Ohne Token 401.'
+      security: [{accessToken: []}]
+      responses:
+        '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/OwnAccessResponse'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
   /access-tokens:
     get:
       tags: [Access]
@@ -2205,6 +2215,27 @@ components:
       required: [data]
       properties:
         data: {type: array, items: {$ref: '#/components/schemas/Access'}}
+    OwnAccessResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [id, name, areas, usable_areas, heart_rate, modules, timezone]
+          properties:
+            id: {$ref: '#/components/schemas/Uuid'}
+            name: {type: string}
+            areas: {type: array, items: {$ref: '#/components/schemas/AccessArea'}}
+            usable_areas: {type: array, items: {$ref: '#/components/schemas/AccessArea'}, description: 'Freigegeben und Modul an'}
+            heart_rate: {type: boolean}
+            modules:
+              type: object
+              required: [health, form, plan]
+              properties:
+                health: {type: boolean}
+                form: {type: boolean}
+                plan: {type: boolean}
+            timezone: {type: string, description: 'IANA-Zeitzone der Konfiguration, für lokale Tage'}
     AccessUsageResponse:
       type: object
       required: [data]
