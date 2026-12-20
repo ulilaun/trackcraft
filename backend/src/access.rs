@@ -70,7 +70,7 @@ pub enum Scope {
 pub fn area_for(path: &str) -> Option<Scope> {
     use Area::*;
     let scope = match path {
-        "/health" | "/version" => Scope::Open,
+        "/health" | "/version" | "/access" => Scope::Open,
         "/activities" | "/activities/{id}" | "/sub-sports" => Scope::Area(Activities),
         "/segments" => Scope::SegmentList,
         "/segments/{id}" | "/segments/{id}/leaderboard" | "/segments/{id}/attempts" => Scope::Segment,

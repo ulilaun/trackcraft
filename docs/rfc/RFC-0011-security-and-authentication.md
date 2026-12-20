@@ -91,7 +91,7 @@ Festgelegt am 19./20.12.2026 (#150). Programme außerhalb des Browsers (MCP-Serv
 
 **Nur lesend**: Jede andere Methode als `GET` oder `HEAD` antwortet 403 `access_read_only`. Schreiben kommt später als eigener Schalter je Zugang.
 
-**Bereiche** entsprechen den Hauptmenüpunkten. Erreichbar ist nur, was hier steht; alles andere antwortet 403 `access_not_allowed`, darunter Tracks, Originale, GPX, Export, Sicherung, Wiederherstellung, Garmin, alle Einstellungen und `/access-tokens`. `GET /health` und `GET /version` sind für jeden Zugang offen.
+**Bereiche** entsprechen den Hauptmenüpunkten. Erreichbar ist nur, was hier steht; alles andere antwortet 403 `access_not_allowed`, darunter Tracks, Originale, GPX, Export, Sicherung, Wiederherstellung, Garmin, alle Einstellungen und `/access-tokens`. `GET /health`, `GET /version` und `GET /access` (der eigene Zugang, #8) sind für jeden Zugang offen.
 
 | Bereich | Operationen |
 | :--- | :--- |
@@ -112,3 +112,5 @@ Ob `/segments/{id}…` zu Segmenten oder Strecken gehört, entscheidet die Art d
 **Protokoll** (Uli 20.12.2026): Zugelassene Anfragen zählt die Tabelle `access_usage` je Zugang, Operation (Methode und Pfadvorlage) und lokalem Tag mit Anzahl und erstem/letztem Zeitpunkt, dazu `last_used_at` am Zugang; eine Zeile je Anfrage wäre bei minütlicher Abfrage durch Home Assistant über 500.000 Zeilen im Jahr. Die Nutzung ist nicht sicherungsrelevant und wird nach einem Jahr gelöscht. Abgewiesene Anfragen (401, 403) stehen einzeln im Audit-Protokoll (Aktion `access`, Objekt `access_token`, Operation, Status, Code), ohne Antwortinhalt.
 
 **Einstellungen in der Datenbank** (`access_tokens`), nicht in der TOML; Anlegen, Ändern und Widerrufen sind sicherungsrelevant. Eine Wiederherstellung bringt die Zugänge im Stand der Sicherung zurück. Später gehören Zugänge einem Benutzer (#39).
+
+**MCP-Server** (#8, Uli 20.12.2026): `trackcraft mcp --url https://<name>` läuft auf dem Rechner des KI-Assistenten als MCP-Server über stdio und liest nur über diese API, mit dem Token aus der Umgebungsvariable `TRACKCRAFT_TOKEN` (nicht auf der Kommandozeile, damit es nicht in Prozesslisten steht). Das Zertifikat prüft der Zertifikatsspeicher des Systems, nicht die eingebauten öffentlichen Wurzeln; dort steht die TrackCraft-CA nach der Einrichtung. `http://` nimmt der Befehl nur für `localhost`, `127.0.0.1` und `::1` an, das Token verlässt den Rechner dann nicht. `GET /access` nennt einem Token den eigenen Zugang (Bereiche, davon nutzbare, Herzfrequenz, Module, Zeitzone); der Server bietet nur Werkzeuge der nutzbaren Bereiche an und kürzt die Antworten auf Kennzahlen mit Einheit im Feldnamen. Was der Assistent liest, geht an dessen Anbieter; deshalb ein eigener Zugang je Assistent. Anleitung: `docs/anleitungen/ki-assistent.md`.

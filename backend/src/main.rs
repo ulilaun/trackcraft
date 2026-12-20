@@ -63,6 +63,12 @@ enum Cmd {
         #[command(subcommand)]
         action: ServiceAction,
     },
+    /// MCP-Server über stdio für KI-Assistenten (#8): liest mit dem Token aus TRACKCRAFT_TOKEN über die REST-API
+    Mcp {
+        /// Adresse des TrackCraft-Dienstes, z. B. https://trackcraft.fritz.box
+        #[arg(long)]
+        url: String,
+    },
     /// Einstieg für den Dienststeuerungs-Manager
     #[cfg(windows)]
     #[command(hide = true)]
@@ -155,6 +161,7 @@ fn main() -> ExitCode {
                 ServiceAction::Status => ServiceCommand::Status,
             })
         }
+        Some(Cmd::Mcp { url }) => trackcraft::mcp::run(&url),
         #[cfg(windows)]
         Some(Cmd::ServiceRun) => platform::windows::service::run_dispatcher(),
     };
