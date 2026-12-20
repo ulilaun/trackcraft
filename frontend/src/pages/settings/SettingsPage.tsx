@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
-import { Activity, ArrowLeft, CalendarRange, ChevronRight, LayoutGrid, MapPin, Palette, RefreshCw, Server, type LucideIcon } from "lucide-react";
+import { Activity, ArrowLeft, CalendarRange, ChevronRight, KeyRound, LayoutGrid, MapPin, Palette, RefreshCw, Server, type LucideIcon } from "lucide-react";
 import { useModules } from "../../hooks/useModules";
 import { t, type TextKey } from "../../i18n";
+import { AccessSettings } from "./AccessSettings";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { ElevationSettings } from "./ElevationSettings";
 import { GarminSettings } from "./GarminSettings";
@@ -28,6 +29,7 @@ const SECTIONS: Section[] = [
   },
   { slug: "bereiche", title: "settings.modules", hint: "settings.modulesHint", icon: LayoutGrid, render: () => <ModuleSettings /> },
   { slug: "darstellung", title: "settings.appearance", hint: "settings.appearanceHint", icon: Palette, render: () => <AppearanceSettings /> },
+  { slug: "zugaenge", title: "settings.access", hint: "settings.accessHint", icon: KeyRound, render: () => <AccessSettings /> },
   { slug: "system", title: "settings.system", hint: "settings.systemHint", icon: Server, render: () => <SystemPage /> },
 ];
 

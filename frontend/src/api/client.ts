@@ -537,6 +537,45 @@ export interface ModulesResponse {
   data: { health: boolean; form: boolean; plan: boolean };
 }
 
+/** Bereiche eines Zugangs (#150) = Hauptmenüpunkte. */
+export type AccessArea = "activities" | "segments" | "routes" | "statistics" | "form" | "plan" | "health";
+
+/** GET /access-tokens: Zugang für ein externes Programm (#150); das Token selbst steht nur in `AccessCreated`. */
+export interface Access {
+  id: string;
+  name: string;
+  token_hint: string;
+  areas: AccessArea[];
+  heart_rate: boolean;
+  created_at: string;
+  updated_at: string;
+  last_used_at: string | null;
+}
+
+export interface AccessInput {
+  name?: string;
+  areas?: AccessArea[];
+  heart_rate?: boolean;
+}
+
+export interface AccessListResponse {
+  data: Access[];
+}
+
+export interface AccessResponse {
+  data: Access;
+}
+
+/** POST /access-tokens: Token nur in dieser Antwort. */
+export interface AccessCreatedResponse {
+  data: Access & { token: string };
+}
+
+/** GET /access-tokens/{id}/usage: je lokalem Tag und Operation. */
+export interface AccessUsageResponse {
+  data: { day: string; operation: string; count: number; first_at: string; last_at: string }[];
+}
+
 export interface ElevationSettingsResponse {
   data: { download_enabled: boolean };
 }

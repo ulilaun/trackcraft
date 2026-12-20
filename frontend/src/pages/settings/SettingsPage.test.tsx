@@ -124,6 +124,7 @@ describe("Einstellungen als Master-Detail", () => {
       "/einstellungen/orte",
       "/einstellungen/bereiche",
       "/einstellungen/darstellung",
+      "/einstellungen/zugaenge",
       "/einstellungen/system",
     ]);
     expect(links[0]).toHaveAttribute("aria-current", "page");
