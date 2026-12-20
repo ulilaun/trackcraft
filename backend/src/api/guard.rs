@@ -43,6 +43,12 @@ pub fn check(guard: &GuardConfig, method: &Method, path: &str, headers: &HeaderM
     if !is_api {
         return Ok(());
     }
+    // Zugänge (#150): Programme außerhalb des Browsers schicken weder Fetch-Metadaten noch `Origin`. Das Token
+    // prüft `access::token_layer` nach dem Routing; ein Browser kann den Header von fremden Seiten nicht setzen
+    // (kein CORS). Nur lesende Methoden, ändernde weist die Token-Prüfung ab.
+    if headers.contains_key(header::AUTHORIZATION) {
+        return Ok(());
+    }
 
     // 2. Fetch-Metadaten, auch beim Lesen
     if let Some(site) = headers.get("sec-fetch-site") {

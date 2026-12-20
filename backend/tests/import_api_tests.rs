@@ -567,7 +567,7 @@ async fn retention_removes_orphans_and_old_entries() {
         .unwrap();
 
     let c = import_job::cleanup(&f.cfg, &f.db, now + 25 * hour).await.unwrap();
-    assert_eq!(c, import_job::Cleaned { orphaned_imports: 1, finished_imports: 1, finished_jobs: 1, audit_entries: 1 });
+    assert_eq!(c, import_job::Cleaned { orphaned_imports: 1, finished_imports: 1, finished_jobs: 1, audit_entries: 1, access_usage: 0 });
     assert!(!import_job::staging_dir(&f.cfg, &id).exists());
     let (s, _) = get(&f, &format!("/api/v1/import/jobs/{id}")).await;
     assert_eq!(s, StatusCode::NOT_FOUND);

@@ -124,6 +124,7 @@ impl Contract {
     /// Pointer der Antwort (Response-Objekt) für Operation + Status, `$ref` aufgelöst.
     fn response_pointer(&self, template: Option<&str>, method: &Method, status: StatusCode) -> Result<String, String> {
         let generic = match status.as_u16() {
+            401 => Some("/components/responses/Unauthorized"),
             403 => Some("/components/responses/Forbidden"),
             415 => Some("/components/responses/UnsupportedMediaType"),
             _ => None,
@@ -131,7 +132,7 @@ impl Contract {
         let Some(template) = template else {
             // Unbekannter Pfad: nur die Rückfälle des Routers sind erlaubt.
             return match status.as_u16() {
-                403 | 415 => Ok(generic.unwrap().to_string()),
+                401 | 403 | 415 => Ok(generic.unwrap().to_string()),
                 404 | 405 => Ok(String::new()),
                 _ => Err(format!("Pfad nicht im Vertrag (Status {status})")),
             };
