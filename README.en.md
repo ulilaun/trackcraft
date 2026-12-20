@@ -37,14 +37,14 @@ All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/dem
 **Import**
 - FIT and GPX files by drag and drop, many at once; files without conflicts are saved without asking.
 - Detects duplicates, fixes wrong device clocks and remembers rejected files.
-- Filters GPS outliers, smooths elevation and detects rides in a car or train.
+- Filters GPS outliers, smooths elevation and detects rides in a car or train: such activities are imported flagged and only count in analyses once trimmed or confirmed as "no vehicle".
 - Reads heart rate, power (watts) and cadence from FIT and GPX; existing activities get power and cadence read once from the stored originals when you update.
 - **Moving from Strava:** upload the Strava data export as one ZIP (compressed `.gz` files too); sport, title and description come along ([guide](docs/anleitungen/strava.en.md)).
-- **Garmin Connect:** uses the personal Garmin API to fetch your whole history from a start date, then new activities periodically, and optionally weight and body composition; activities uploaded to Garmin as GPX or trimmed in Garmin come along too.
+- **Garmin Connect:** uses the personal Garmin API to fetch your whole history from a start date, then new activities periodically, and optionally weight and body composition; activities uploaded to Garmin as GPX or trimmed in Garmin come along too. Name and description from Garmin Connect are taken over; a title given in TrackCraft stays.
 
 **Activities**
 - List with filters (sport, period, season, route) and totals, sortable by every column (including title, speed, heart rate, average power and TSS); CSV export from the “⋯” menu.
-- Detail page with key figures, OpenStreetMap map and a chart with two selectable curves (elevation, speed, heart rate, power, cadence), map and chart with a shared cursor; maps can go full screen on desktop and tablet.
+- Detail page with key figures, OpenStreetMap map and a chart with two selectable curves (elevation, speed, heart rate, power, cadence), map and chart with a shared cursor; smoothing per value type (none, light, strong), in the comparison too; maps can go full screen on desktop and tablet.
 - **Zones:** coloured heart rate or power zones behind the curve and the time per zone below it, also for a zoomed-in stretch; the map then draws the track in zone colours. The stretch is picked on a rail with handles below the chart, by touch too, and highlighted on the map.
 - **Power:** tiles with average and max power, NP, work (kJ), IF and TSS plus average cadence (steps per minute for running).
 - Edit title, sport, place, description and time; an empty place is suggested from your other activities or OpenStreetMap.

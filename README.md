@@ -37,15 +37,15 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 **Import**
 - FIT- und GPX-Dateien per Drag-and-drop, viele auf einmal; Dateien ohne Konflikt werden ohne Rückfrage gespeichert.
 - Erkennt Duplikate, korrigiert falsche Gerätezeiten und merkt sich abgelehnte Dateien.
-- Filtert GPS-Ausreißer, glättet die Höhe und erkennt Fahrten im Auto oder Zug.
+- Filtert GPS-Ausreißer, glättet die Höhe und erkennt Fahrten im Auto oder Zug: Solche Aktivitäten werden importiert und markiert und zählen erst in Auswertungen, wenn sie zugeschnitten oder als „kein Fahrzeug“ bestätigt sind.
 - Liest auch FIT-Dateien mit falscher Prüfsumme, solange sie lesbar sind.
 - Übernimmt Herzfrequenz, Leistung (Watt) und Trittfrequenz aus FIT und GPX; schon vorhandene Aktivitäten bekommen Leistung und Trittfrequenz beim Update einmalig aus den gespeicherten Originalen nachgelesen.
 - **Umzug von Strava:** den Datenexport von Strava als ganzes ZIP hochladen (auch gepackte `.gz`-Dateien); Sportart, Titel und Beschreibung kommen mit ([Anleitung](docs/anleitungen/strava.md)).
-- **Garmin Connect:** holt mit der persönlichen Garmin-API alle Aktivitäten ab einem Startdatum und danach regelmäßig die neuen (mit Fortschrittsanzeige), auf Wunsch auch Gewicht und Körperwerte; als GPX hochgeladene und in Garmin gekürzte Aktivitäten kommen ebenfalls mit.
+- **Garmin Connect:** holt mit der persönlichen Garmin-API alle Aktivitäten ab einem Startdatum und danach regelmäßig die neuen (mit Fortschrittsanzeige), auf Wunsch auch Gewicht und Körperwerte; als GPX hochgeladene und in Garmin gekürzte Aktivitäten kommen ebenfalls mit. Name und Beschreibung aus Garmin Connect werden übernommen, ein in TrackCraft vergebener Titel bleibt.
 
 **Aktivitäten**
 - Liste mit Filtern (Sportklasse, Zeitraum, Saison, Strecke) und Summenzeile, nach jeder Spalte sortierbar (auch Titel, Geschwindigkeit, Puls, Ø Leistung und TSS); Export als CSV über das Menü „⋯“.
-- Detailseite mit Kennzahlen, Karte (OpenStreetMap) und Verlauf mit zwei wählbaren Kurven (Höhe, Geschwindigkeit, Puls, Leistung, Trittfrequenz), Karte und Verlauf mit gemeinsamer Markierung; Karten am PC und Tablet auch im Vollbild.
+- Detailseite mit Kennzahlen, Karte (OpenStreetMap) und Verlauf mit zwei wählbaren Kurven (Höhe, Geschwindigkeit, Puls, Leistung, Trittfrequenz), Karte und Verlauf mit gemeinsamer Markierung; Glättung je Werteklasse (ungeglättet, leicht, stark), im Vergleich ebenso; Karten am PC und Tablet auch im Vollbild.
 - **Zonen:** farbige Puls- oder Leistungszonen hinter der Kurve und die Zeit je Zone darunter, auch für einen herangezoomten Ausschnitt; die Karte zeigt die Linie dann in den Zonenfarben. Den Ausschnitt wählt man über eine Schiene mit Griffen unter dem Diagramm, auch per Touch, die Karte hebt ihn hervor.
 - **Leistung:** Kacheln mit Ø und max. Leistung, NP, Arbeit (kJ), IF und TSS sowie Ø Trittfrequenz (beim Laufen Schrittfrequenz).
 - Titel, Sportart, Ort, Beschreibung und Zeit bearbeiten; ein leerer Ort wird aus deinen anderen Aktivitäten oder per OpenStreetMap vorgeschlagen. Löschen mit Vorschau, was dabei wegfällt.
@@ -100,7 +100,7 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 - Einstellungen → **System** zeigt Version, Plattform, Speicherplatz und Warnungen (z. B. fehlgeschlagene Sicherung, wenig Platz, ablaufendes Zertifikat).
 - **Export:** alle Daten als ZIP (Originale, GPX je Aktivität, Fachdaten als JSON), je Aktivität Original oder GPX, die gefilterte Aktivitätenliste als CSV.
 
-**Noch nicht enthalten:** Später denkbar und als [Issues](../../issues) beschrieben: Glättung der Kurven, ein Höhenprofil-Fenster mit 3D-Ansicht, Ausrüstung und Wartung, Laufprognosen, Leistungskurve (Bestwerte je Dauer), mehrere Benutzer mit Anmeldung, zuschaltbare Erweiterungen (Auswertungen), weitere Importquellen, Routenplanung mit Übertragung aufs Gerät, eine Kartenübersicht aller Aktivitäten als Heatmap, weitere Sprachen, MCP-Server.
+**Noch nicht enthalten:** Später denkbar und als [Issues](../../issues) beschrieben: ein Höhenprofil-Fenster mit 3D-Ansicht, Ausrüstung und Wartung, Laufprognosen, Leistungskurve (Bestwerte je Dauer), mehrere Benutzer mit Anmeldung, zuschaltbare Erweiterungen (Auswertungen), weitere Importquellen, Routenplanung mit Übertragung aufs Gerät, eine Kartenübersicht aller Aktivitäten als Heatmap, weitere Sprachen, MCP-Server.
 
 ## Sicherheit: nur fürs Heimnetz
 
