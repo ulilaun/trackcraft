@@ -41,6 +41,18 @@ impl ApiError {
     pub const INTERNAL: Self = Self::new(StatusCode::INTERNAL_SERVER_ERROR, "internal_error", "Internal error");
     pub const VALIDATION_FAILED: Self = Self::new(StatusCode::BAD_REQUEST, "validation_failed", "Request validation failed");
 
+    // Zugänge (#150)
+    pub const TOKEN_INVALID: Self = Self::new(StatusCode::UNAUTHORIZED, "token_invalid", "Access token is missing, malformed or revoked");
+    pub const ACCESS_READ_ONLY: Self = Self::new(StatusCode::FORBIDDEN, "access_read_only", "Access tokens can only read");
+    pub const ACCESS_NOT_ALLOWED: Self =
+        Self::new(StatusCode::FORBIDDEN, "access_not_allowed", "This operation is not available to access tokens");
+    pub const ACCESS_AREA_NOT_GRANTED: Self =
+        Self::new(StatusCode::FORBIDDEN, "access_area_not_granted", "The area is not granted to this access");
+    pub const ACCESS_AREA_DISABLED: Self = Self::new(StatusCode::FORBIDDEN, "access_area_disabled", "The area is switched off");
+    pub const ACCESS_KIND_REQUIRED: Self =
+        Self::new(StatusCode::FORBIDDEN, "access_kind_required", "Without both areas segments and routes, kind is required");
+    pub const ACCESS_NOT_FOUND: Self = Self::new(StatusCode::NOT_FOUND, "access_not_found", "Access not found");
+
     // Import (RFC-0003 Abschnitt 8)
     pub const INVALID_FILE: Self = Self::new(StatusCode::BAD_REQUEST, "invalid_file", "File is damaged or unreadable");
     pub const GPX_WITHOUT_TIME: Self =

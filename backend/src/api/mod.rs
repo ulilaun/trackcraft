@@ -1,5 +1,6 @@
 //! HTTP-Schicht: Router unter `/api/v1`, Browserschutz, Security-Header und (Windows) Frontend-Auslieferung.
 
+pub mod access;
 pub mod activities;
 pub mod backup;
 pub mod elevation;
@@ -99,6 +100,9 @@ pub fn router(state: AppState) -> Router {
         .route("/activities/{id}/merge-candidates", get(merge::candidates))
         .route("/elevation/settings", get(elevation::get_settings).patch(elevation::update_settings))
         .route("/modules", get(modules::get).patch(modules::update))
+        .route("/access-tokens", get(access::list).post(access::create))
+        .route("/access-tokens/{id}", patch(access::update).delete(access::delete))
+        .route("/access-tokens/{id}/usage", get(access::usage))
         .route("/body-measurements", get(health::list).post(health::create))
         .route("/body-measurements/{id}", patch(health::update).delete(health::delete))
         .route("/activities/{id}/plan", get(plan::for_activity))
@@ -158,6 +162,8 @@ pub fn router(state: AppState) -> Router {
         .route("/import/jobs/{id}/confirm", post(import::confirm))
         .fallback(|| async { ApiError::NOT_FOUND })
         .method_not_allowed_fallback(|| async { ApiError::METHOD_NOT_ALLOWED })
+        // Zugänge (#150): nach dem Routing, damit die Pfadvorlage bekannt ist.
+        .route_layer(middleware::from_fn_with_state(state.clone(), access::token_layer))
         .with_state(state)
         // Auf API-Antworten immer, damit der Schutz nicht allein an Nginx hängt (RFC-0011).
         .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-store")))

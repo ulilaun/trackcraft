@@ -4,7 +4,7 @@ Status: Konsolidierte Regeln, 2026-10-29 (Piggy 006).
 
 ## Betriebsgrenze
 
-Ein Benutzer/Haushalt/eigener Rechner (Windows-PC oder Docker-Host, RFC-0005). V1 ausschließlich LAN/VPN, kein direkter Internetzugriff auf TrackCraft. Keine Router-Portfreigabe oder öffentlich zugängliche Proxyroute. Jeder Anwendungszugriff erlaubt Lesen, Ändern und Löschen.
+Ein Benutzer/Haushalt/eigener Rechner (Windows-PC oder Docker-Host, RFC-0005). V1 ausschließlich LAN/VPN, kein direkter Internetzugriff auf TrackCraft. Keine Router-Portfreigabe oder öffentlich zugängliche Proxyroute. Jeder Zugriff über den Browser erlaubt Lesen, Ändern und Löschen; Zugänge für externe Programme lesen nur (Abschnitt „Zugänge“).
 
 Kein App-Login, keine Passwortverwaltung, Login-Sessions oder Rollen in V1. Der feste Benutzer in `users` mit TOML-Profil und Besitzer-/Erstellerreferenzen ist ein Datenobjekt, kein authentifiziertes Konto. Keine Benutzerauswahl; Profil nicht in UI editierbar. Argon2, Authentik, Keycloak, OIDC, Passkeys/MFA sind spätere Optionen, keine Implementierungspflichten für V1.
 
@@ -52,7 +52,7 @@ Andere Geräte im Netz sind hier nicht Angreifer, die Vertrauensgrenze bleibt da
 
 1. **Host**: Der `Host`-Header muss Host und Port einer erlaubten Herkunft entsprechen, sonst 403 `host_not_allowed`. Das verhindert DNS-Rebinding, auch über einen Zugang ohne TLS-Namensprüfung. Ausgenommen sind `GET /health` und `GET /ready` für den Container-Healthcheck. Unter Windows gilt die Prüfung auch für die ausgelieferten Frontend-Dateien.
 2. **Fetch-Metadaten**: Ist `Sec-Fetch-Site` gesetzt und weder `same-origin` noch `none`, wird der Request mit 403 `origin_not_allowed` abgewiesen, auch beim Lesen.
-3. **Origin**: `POST`, `PATCH` und `DELETE` brauchen einen `Origin`-Header aus `allowed_origins`, sonst 403 `origin_not_allowed`. Ein fehlender `Origin` wird abgewiesen. Browser senden ihn bei diesen Methoden immer, andere Clients gibt es in V1 nicht.
+3. **Origin**: `POST`, `PATCH` und `DELETE` brauchen einen `Origin`-Header aus `allowed_origins`, sonst 403 `origin_not_allowed`. Ein fehlender `Origin` wird abgewiesen. Browser senden ihn bei diesen Methoden immer. Anfragen mit `Authorization`-Header (Zugänge) überspringen die Schritte 2 bis 4; für sie gilt Abschnitt „Zugänge“.
 4. **Content-Type**: JSON-Bodys nur als `application/json`, `multipart/form-data` nur beim Upload (`POST /activities/import`), sonst 415 `unsupported_media_type`. Ein HTML-Formular kann damit keinen JSON-Request nachbilden.
 5. `GET` und `HEAD` ändern nie etwas.
 
@@ -80,3 +80,35 @@ Begründungen:
 - **`style-src 'self'`**: Leaflet und Recharts setzen Stile per Skript, das erlaubt die CSP. Braucht eine Bibliothek trotzdem Inline-Stile, wird die Ausnahme hier mit Grund ergänzt. `'unsafe-inline'` und `'unsafe-eval'` für Skripte sind ausgeschlossen.
 - **`Referrer-Policy`**: Beim Laden der Kacheln sieht der Kartenanbieter nur die Herkunft (den Namen der TrackCraft-Adresse), keine Seitenpfade. Die OSM-Nutzungsrichtlinie verlangt einen gültigen Referer, deshalb nicht `no-referrer`.
 - **HSTS** ohne `includeSubDomains` und `preload`, weil der Name im Heimnetz liegt.
+
+## Zugänge
+
+Festgelegt am 19./20.12.2026 (#150). Programme außerhalb des Browsers (MCP-Server #8, Home-Assistant-Integration #151) bekommen einen eigenen **Zugang**: Name, Token, freigegebene Bereiche und den Unterschalter Herzfrequenz. Verwaltet wird er in den Einstellungen unter „Zugänge“ über `/access-tokens`; diese Operationen sind selbst nur aus dem Browser erreichbar.
+
+**Token**: `tc_` und 64 Hexziffern aus der Zufallsquelle des Systems, als `Authorization: Bearer <Token>`. Es wird nur beim Anlegen einmal angezeigt und nur als SHA-256 gespeichert, dazu die letzten vier Zeichen zum Wiedererkennen. Widerrufen = Zugang löschen; das Token gilt sofort nicht mehr. Ein fehlendes, falsch aufgebautes oder unbekanntes Token antwortet 401 `token_invalid`. Tokens stehen nie im Log und nie im Audit-Protokoll.
+
+**Browserschutz**: Die Host-Prüfung gilt weiter, ein Programm muss TrackCraft also unter einem Namen aus `allowed_origins` aufrufen, nicht per IP. Fetch-Metadaten, `Origin` und Content-Type prüft der Browserschutz bei Anfragen mit `Authorization` nicht: Programme senden sie nicht, und eine fremde Webseite kann den Header ohne CORS-Freigabe nicht setzen. Das Token prüft das Backend nach dem Routing, weil der Bereich an der Pfadvorlage hängt.
+
+**Nur lesend**: Jede andere Methode als `GET` oder `HEAD` antwortet 403 `access_read_only`. Schreiben kommt später als eigener Schalter je Zugang.
+
+**Bereiche** entsprechen den Hauptmenüpunkten. Erreichbar ist nur, was hier steht; alles andere antwortet 403 `access_not_allowed`, darunter Tracks, Originale, GPX, Export, Sicherung, Wiederherstellung, Garmin, alle Einstellungen und `/access-tokens`. `GET /health` und `GET /version` sind für jeden Zugang offen.
+
+| Bereich | Operationen |
+| :--- | :--- |
+| Aktivitäten (`activities`) | `GET /activities`, `GET /activities/{id}`, `GET /sub-sports` |
+| Segmente (`segments`) | `GET /segments?kind=segment`, `GET /segments/{id}`, `…/leaderboard`, `…/attempts` für Segmente |
+| Strecken (`routes`) | dieselben Operationen für Strecken (`kind=route`) |
+| Statistik (`statistics`) | `GET /stats`, `GET /stats/periods`, `GET /stats/dashboard` |
+| Form (`form`) | `GET /form`, `GET /seasons`, `GET /seasons/{id}` |
+| Plan (`plan`) | `GET /plan`, `GET /plan/goals`, `GET /plan/goals/{id}`, `GET /plan/units/{id}` |
+| Gesundheit (`health`) | `GET /body-measurements` |
+
+Ob `/segments/{id}…` zu Segmenten oder Strecken gehört, entscheidet die Art des Segments. `GET /segments` ohne `kind` liefert beides und braucht deshalb beide Bereiche, sonst 403 `access_kind_required`. Ein nicht freigegebener Bereich antwortet 403 `access_area_not_granted`. **Module gelten mit**: Ist Form, Plan oder Gesundheit als Modul aus, antwortet der Bereich für alle Zugänge 403 `access_area_disabled`. Die Ähnlichkeitssuche `POST /segments/similar` gehört zum Dialog „Strecke erstellen“ und ist kein Bereich.
+
+**Keine Koordinaten**: Objekte mit `lat` und `lon` (Start und Ziel von Segmenten und Strecken) sind in Antworten an Zugänge `null`, ohne Schalter. Ortsnamen bleiben.
+
+**Unterschalter Herzfrequenz** (Vorgabe aus): Ist er aus, sind Ø/max HF, Herkunft der HF, gemessene Belastung (TRIMP, `load` als Zahl, `load_method`, `training_load`), Zeit in HF-Zonen und die Ist-Werte verknüpfter Plan-Einheiten in allen Antworten `null`. Geplante Belastung, Leistungszonen und die Kurven des Bereichs Form bleiben; Fitness, Ermüdung und Form sind ohne Belastung nicht darstellbar, wer Form freigibt, gibt sie mit.
+
+**Protokoll** (Uli 20.12.2026): Zugelassene Anfragen zählt die Tabelle `access_usage` je Zugang, Operation (Methode und Pfadvorlage) und lokalem Tag mit Anzahl und erstem/letztem Zeitpunkt, dazu `last_used_at` am Zugang; eine Zeile je Anfrage wäre bei minütlicher Abfrage durch Home Assistant über 500.000 Zeilen im Jahr. Die Nutzung ist nicht sicherungsrelevant und wird nach einem Jahr gelöscht. Abgewiesene Anfragen (401, 403) stehen einzeln im Audit-Protokoll (Aktion `access`, Objekt `access_token`, Operation, Status, Code), ohne Antwortinhalt.
+
+**Einstellungen in der Datenbank** (`access_tokens`), nicht in der TOML; Anlegen, Ändern und Widerrufen sind sicherungsrelevant. Eine Wiederherstellung bringt die Zugänge im Stand der Sicherung zurück. Später gehören Zugänge einem Benutzer (#39).

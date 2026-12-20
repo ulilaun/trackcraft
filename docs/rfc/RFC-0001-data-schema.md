@@ -204,12 +204,12 @@ CREATE TABLE import_jobs (
 CREATE INDEX idx_import_jobs_status ON import_jobs (status, created_at_ms);
 CREATE INDEX idx_jobs_finished ON jobs (status, finished_at_ms);
 
--- Audit-Protokoll (C11, RFC-0011), Migration 2
+-- Audit-Protokoll (C11, RFC-0011), Migration 2; `access`/`access_token` seit Migration 36 (#150)
 CREATE TABLE audit_log (
     id          TEXT PRIMARY KEY,
     at_ms       INTEGER NOT NULL,
-    action      TEXT NOT NULL CHECK (action IN ('import', 'replace', 'delete', 'backup', 'restore')),
-    object_type TEXT NOT NULL CHECK (object_type IN ('activity', 'segment', 'import_job', 'backup')),
+    action      TEXT NOT NULL CHECK (action IN ('import', 'replace', 'delete', 'backup', 'restore', 'access')),
+    object_type TEXT NOT NULL CHECK (object_type IN ('activity', 'segment', 'import_job', 'backup', 'access_token')),
     object_id   TEXT,
     outcome     TEXT NOT NULL CHECK (outcome IN ('ok', 'failed')),
     details     TEXT
@@ -317,6 +317,12 @@ CREATE TABLE data_state (
 
 - `activity_merges`: höchstens eine Zeile je zusammengefügter Aktivität (`ON DELETE CASCADE`, RFC-0017 „Aktivitäten zusammenfügen“) mit `original_row`, der JSON-Zeile der Aktivität vor dem ersten Zusammenfügen (Spaltenname → Wert), für „Wieder trennen“.
 - `activity_merge_parts`: die angehängten Teile in zeitlicher Reihenfolge (`position` ab 1, `ON DELETE CASCADE` über `activity_merges`). `part_id` ist die frühere ID des Teils, `snapshot` seine JSON-Zeile; `first_section_index`/`section_count` nennen seine Abschnitte in der zusammengefügten Aktivität (`track_sections` wechseln nur `activity_id` und `section_index`, die Punkte bleiben). `original_file_id` (`ON DELETE RESTRICT`) und `session_index` halten sein Original für Download, Dublettenprüfung und Sicherung: ein Original gilt als verwendet, solange eine Aktivität oder ein Teil darauf zeigt. `garmin_ids` und `planned_unit_id` merken die Verweise des Teils für das Trennen. Baut eine künftige Migration Spalten von `activities` um (nicht nur ergänzen), muss sie die Schnappschüsse mitziehen; ergänzte Spalten bekommen beim Trennen ihren Vorgabewert.
+
+### Zugänge (Schemaversion 36, #150)
+
+- `access_tokens`: eine Zeile je Zugang mit `name`, `token_hash` (SHA-256, eindeutig), `token_hint` (letzte vier Zeichen), `areas` (JSON-Liste der Bereiche), `heart_rate` (0/1, Vorgabe 0) und `last_used_at_ms`. Widerrufen löscht die Zeile. Regeln in RFC-0011 „Zugänge“.
+- `access_usage`: Nutzung je Zugang, lokalem Tag und Operation (`count`, `first_at_ms`, `last_at_ms`, `ON DELETE CASCADE`), ein Jahr aufbewahrt.
+- `audit_log` kennt zusätzlich die Aktion `access` und die Objektart `access_token` für abgewiesene Anfragen mit Token (Tabelle neu aufgebaut, Inhalt übernommen).
 
 ## 3. Zuordnung zu den Fachregeln
 

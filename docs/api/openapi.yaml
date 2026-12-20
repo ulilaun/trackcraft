@@ -18,6 +18,7 @@ info:
     - Teiländerungen nur mit PATCH (JSON, nur gesendete Felder ändern sich, `null` löscht nur nullbare Felder). PUT wird in V1 nicht verwendet.
     - Es gibt keinen App-Login, daher kein 401.
     - Jede Operation kann mit 403 (`host_not_allowed`, `origin_not_allowed`) und jede Operation mit Body mit 415 (`unsupported_media_type`) antworten (Browserschutz, RFC-0011). Diese Antworten (`Forbidden`, `UnsupportedMediaType`) stehen nicht einzeln an den Operationen.
+    - Zugänge (#150, RFC-0011 „Zugänge“): Programme außerhalb des Browsers schicken `Authorization: Bearer <Token>`. Erreichbar sind nur die Operationen mit `security` `accessToken`, nur lesend und nur in den Bereichen des Zugangs. Koordinaten (`GeoPoint`) sind in diesen Antworten `null`, ohne Unterschalter Herzfrequenz auch Ø/max HF, Herkunft der HF, gemessene Belastung (`load` als Zahl, `load_method`, `training_load`), Zeit in HF-Zonen und die Ist-Werte verknüpfter Plan-Einheiten; geplante Belastung, Leistungszonen und die Formkurven bleiben. Ein fehlendes, falsches oder widerrufenes Token antwortet 401 (`token_invalid`, `Unauthorized`), eine nicht freigegebene Operation 403 (`access_read_only`, `access_not_allowed`, `access_area_not_granted`, `access_area_disabled`, `access_kind_required`).
 servers:
   - url: /api/v1
 tags:
@@ -51,11 +52,14 @@ tags:
     description: Gesamtexport und Downloads je Aktivität (RFC-0019)
   - name: Jobs
     description: Hintergrundaufträge und lange Operationen
+  - name: Access
+    description: Zugänge für externe Programme mit Token und Bereichen (#150, RFC-0011 „Zugänge“)
 paths:
   /health:
     get:
       tags: [System]
       operationId: getHealth
+      security: [{}, {accessToken: []}]
       summary: Gesundheitszustand von Backend, Datenbank und Speicher
       responses:
         '200': {description: 'Gesund oder eingeschränkt', content: {application/json: {schema: {$ref: '#/components/schemas/HealthResponse'}}}}
@@ -72,6 +76,7 @@ paths:
     get:
       tags: [System]
       operationId: getVersion
+      security: [{}, {accessToken: []}]
       summary: Versionen von Anwendung, API und Schema
       responses:
         '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/VersionResponse'}}}}
@@ -94,6 +99,7 @@ paths:
     get:
       tags: [Activities]
       operationId: listActivities
+      security: [{}, {accessToken: []}]
       summary: Aktivitäten auflisten
       parameters:
         - {name: sport_class, in: query, schema: {$ref: '#/components/schemas/SportClass'}}
@@ -152,6 +158,7 @@ paths:
     get:
       tags: [Activities]
       operationId: getActivity
+      security: [{}, {accessToken: []}]
       summary: Aktivität abrufen
       responses:
         '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/ActivityResponse'}}}}
@@ -552,10 +559,71 @@ paths:
       responses:
         '200': {description: 'Geändert', content: {application/json: {schema: {$ref: '#/components/schemas/ModulesResponse'}}}}
         '400': {$ref: '#/components/responses/BadRequest'}
+  /access-tokens:
+    get:
+      tags: [Access]
+      operationId: listAccessTokens
+      summary: Zugänge auflisten
+      description: 'Älteste zuerst. Das Token selbst steht nie in der Antwort, nur seine letzten vier Zeichen.'
+      responses:
+        '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/AccessListResponse'}}}}
+    post:
+      tags: [Access]
+      operationId: createAccessToken
+      summary: Zugang anlegen
+      description: 'Das Token steht nur in dieser Antwort (`data.token`) und wird nur als SHA-256 gespeichert. Ohne Angabe keine Bereiche und Herzfrequenz aus. Sicherungsrelevant.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccessInput'}
+      responses:
+        '201': {description: 'Angelegt', content: {application/json: {schema: {$ref: '#/components/schemas/AccessCreatedResponse'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /access-tokens/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    patch:
+      tags: [Access]
+      operationId: updateAccessToken
+      summary: Name, Bereiche oder Herzfrequenz ändern
+      description: 'Fehlende Felder bleiben unverändert; `areas` ersetzt die Liste. Das Token bleibt. Sicherungsrelevant.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccessInput'}
+      responses:
+        '200': {description: 'Geändert', content: {application/json: {schema: {$ref: '#/components/schemas/AccessResponse'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      tags: [Access]
+      operationId: deleteAccessToken
+      summary: Zugang widerrufen
+      description: 'Löscht den Zugang samt Nutzung; das Token gilt sofort nicht mehr. Abweisungen im Audit-Protokoll bleiben. Sicherungsrelevant.'
+      responses:
+        '204': {description: 'Widerrufen'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /access-tokens/{id}/usage:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    get:
+      tags: [Access]
+      operationId: getAccessTokenUsage
+      summary: Nutzung je Tag und Operation
+      description: 'Zusammengefasst je lokalem Tag und Operation (Anzahl, erster und letzter Zugriff), neueste Tage zuerst. Aufbewahrung ein Jahr.'
+      parameters:
+        - {name: days, in: query, description: 'Letzte n Tage einschließlich heute', schema: {type: integer, minimum: 1, maximum: 366, default: 30}}
+      responses:
+        '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/AccessUsageResponse'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
   /body-measurements:
     get:
       tags: [Health]
       operationId: listBodyMeasurements
+      security: [{}, {accessToken: []}]
       summary: Messungen von Gewicht und Körperzusammensetzung
       description: '#9. Älteste zuerst, ohne Grenzen alle. Massen in Gramm, Anteile in Prozent.'
       parameters:
@@ -617,6 +685,7 @@ paths:
     get:
       tags: [Plan]
       operationId: getPlan
+      security: [{}, {accessToken: []}]
       summary: Geplante Einheiten im Zeitraum und Ziel
       parameters:
         - {name: from, in: query, schema: {type: string, format: date}, description: 'Vorgabe: heute − 7 Tage'}
@@ -640,6 +709,7 @@ paths:
     get:
       tags: [Plan]
       operationId: getPlannedUnit
+      security: [{}, {accessToken: []}]
       summary: Einheit mit Belastung und Ist-Werten
       responses:
         '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/PlannedUnitResponse'}}}}
@@ -703,6 +773,7 @@ paths:
     get:
       tags: [Plan]
       operationId: listPlanGoals
+      security: [{}, {accessToken: []}]
       summary: Alle Ziele nach Datum
       responses:
         '200': {description: 'OK', content: {application/json: {schema: {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/PlanGoal'}}}}}}}
@@ -721,6 +792,7 @@ paths:
     get:
       tags: [Plan]
       operationId: getPlanGoal
+      security: [{}, {accessToken: []}]
       summary: Ein Ziel
       responses:
         '200': {description: 'OK', content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/PlanGoal'}}}}}}
@@ -885,6 +957,7 @@ paths:
     get:
       tags: [Segments]
       operationId: listSegments
+      security: [{}, {accessToken: []}]
       summary: Segmente auflisten
       parameters:
         - {name: q, in: query, description: 'Teilzeichenkette in Name, Beschreibung oder Ort', schema: {type: string, minLength: 1}}
@@ -950,6 +1023,7 @@ paths:
     get:
       tags: [Segments]
       operationId: getSegment
+      security: [{}, {accessToken: []}]
       summary: Segment mit Zusammenfassung der Versuche abrufen
       responses:
         '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/SegmentResponse'}}}}
@@ -1027,6 +1101,7 @@ paths:
     get:
       tags: [Segments]
       operationId: getSegmentLeaderboard
+      security: [{}, {accessToken: []}]
       summary: Rangliste der gültigen eigenen Versuche
       description: |
         Aufsteigend nach Dauer, Gleichstand nach Startzeitpunkt, Aktivitäts-ID und Versuchsposition (RFC-0009).
@@ -1048,6 +1123,7 @@ paths:
     get:
       tags: [Segments]
       operationId: listSegmentAttempts
+      security: [{}, {accessToken: []}]
       summary: Alle Versuche inklusive nicht gewerteter mit Grund
       parameters:
         - {name: status, in: query, schema: {$ref: '#/components/schemas/EffortStatus'}}
@@ -1206,6 +1282,7 @@ paths:
     get:
       tags: [Load]
       operationId: getForm
+      security: [{}, {accessToken: []}]
       summary: Formkurve mit aktuellem Stand und Vorschau
       description: >-
         Fitness und Ermüdung als exponentiell gleitende Mittel der Tagesbelastung (Standardmodell), Form = Fitness − Ermüdung
@@ -1243,6 +1320,7 @@ paths:
     get:
       tags: [Seasons]
       operationId: listSeasons
+      security: [{}, {accessToken: []}]
       summary: Alle Saisons, neueste zuerst
       description: '`meta.default_season_id` ist die laufende, sonst die zuletzt beendete Saison (RFC-0009 „Saisons“), `null` ohne solche.'
       responses:
@@ -1267,6 +1345,7 @@ paths:
     get:
       tags: [Seasons]
       operationId: getSeason
+      security: [{}, {accessToken: []}]
       summary: Eine Saison
       responses:
         '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/SeasonResponse'}}}}
@@ -1396,6 +1475,7 @@ paths:
     get:
       tags: [Sports]
       operationId: listSubSports
+      security: [{}, {accessToken: []}]
       summary: Untertyp-Katalog mit Verwendung, je Sportklasse in Anzeigereihenfolge
       responses:
         '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/SubSportListResponse'}}}}
@@ -1445,6 +1525,7 @@ paths:
     get:
       tags: [Statistics]
       operationId: getDashboardStats
+      security: [{}, {accessToken: []}]
       summary: Laufende ISO-Woche, laufender Monat und laufende oder zuletzt beendete Saison nach Kalendertagen
       responses:
         '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/DashboardStatsResponse'}}}}
@@ -1452,6 +1533,7 @@ paths:
     get:
       tags: [Statistics]
       operationId: getStatistics
+      security: [{}, {accessToken: []}]
       summary: Kennzahlen, Balken je Monat und ISO-Woche, Bestzeiten und Rekorde für eine Auswahl
       description: |
         Bei Abfrage berechnet (C4). Aktivitäten nach lokalem Startdatum (korrigierter Start), `from` und `to` sind
@@ -1469,6 +1551,7 @@ paths:
     get:
       tags: [Statistics]
       operationId: getStatisticsPeriods
+      security: [{}, {accessToken: []}]
       summary: Kurzsummen je Saison und je Kalenderjahr für die Kacheln der Statistikseite
       description: Jahre mit Aktivitäten und das laufende Jahr, neueste zuerst. Saisons in der Reihenfolge von `listSeasons`.
       parameters:
@@ -1608,6 +1691,11 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
 components:
+  securitySchemes:
+    accessToken:
+      type: http
+      scheme: bearer
+      description: 'Token eines Zugangs (#150), Form `tc_` + 64 Hexziffern. Der Browser kommt ohne Token aus (Schutz über Host und Herkunft, RFC-0011).'
   parameters:
     Id:
       name: id
@@ -1635,8 +1723,13 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ErrorResponse'}
+    Unauthorized:
+      description: Token fehlt, ist falsch aufgebaut oder widerrufen (`token_invalid`, #150). Nur bei Anfragen mit `Authorization`.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
     NotFound:
-      description: Objekt nicht gefunden (`activity_not_found`, `segment_not_found`, `import_job_not_found`, `job_not_found`, `season_not_found`, `hr_zone_set_not_found`, `planned_unit_not_found`, `plan_goal_not_found`, `backup_not_found`, `operation_not_found`, `original_missing`).
+      description: Objekt nicht gefunden (`activity_not_found`, `segment_not_found`, `import_job_not_found`, `job_not_found`, `season_not_found`, `hr_zone_set_not_found`, `planned_unit_not_found`, `plan_goal_not_found`, `backup_not_found`, `operation_not_found`, `original_missing`, `access_not_found`).
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -2068,6 +2161,65 @@ components:
             health: {type: boolean}
             form: {type: boolean}
             plan: {type: boolean}
+    AccessArea:
+      type: string
+      enum: [activities, segments, routes, statistics, form, plan, health]
+      description: 'Bereiche = Hauptmenüpunkte. Form, Plan und Gesundheit gelten nur, solange das Modul an ist. Daten und Einstellungen sind nie ein Bereich.'
+    AccessInput:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 80, description: 'Pflicht beim Anlegen; Leerzeichen am Rand zählen nicht'}
+        areas: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/AccessArea'}}
+        heart_rate: {type: boolean, description: 'Unterschalter Herzfrequenz unter Aktivitäten; aus = Ø/max HF, Belastung (TRIMP) und Zeit in HF-Zonen fehlen in allen Antworten'}
+    Access:
+      type: object
+      required: [id, name, token_hint, areas, heart_rate, created_at, updated_at, last_used_at]
+      properties:
+        id: {$ref: '#/components/schemas/Uuid'}
+        name: {type: string}
+        token_hint: {type: string, minLength: 4, maxLength: 4, description: 'Letzte vier Zeichen des Tokens'}
+        areas: {type: array, items: {$ref: '#/components/schemas/AccessArea'}}
+        heart_rate: {type: boolean}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        updated_at: {$ref: '#/components/schemas/Timestamp'}
+        last_used_at: {oneOf: [{$ref: '#/components/schemas/Timestamp'}, {type: 'null'}]}
+    AccessResponse:
+      type: object
+      required: [data]
+      properties:
+        data: {$ref: '#/components/schemas/Access'}
+    AccessCreatedResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          allOf:
+            - {$ref: '#/components/schemas/Access'}
+            - type: object
+              required: [token]
+              properties:
+                token: {type: string, pattern: '^tc_[0-9a-f]{64}$', description: 'Nur in dieser Antwort'}
+    AccessListResponse:
+      type: object
+      required: [data]
+      properties:
+        data: {type: array, items: {$ref: '#/components/schemas/Access'}}
+    AccessUsageResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [day, operation, count, first_at, last_at]
+            properties:
+              day: {type: string, format: date, description: 'Lokaler Tag'}
+              operation: {type: string, description: 'Methode und Pfadvorlage, z. B. `GET /activities/{id}`'}
+              count: {type: integer, minimum: 1}
+              first_at: {$ref: '#/components/schemas/Timestamp'}
+              last_at: {$ref: '#/components/schemas/Timestamp'}
     ElevationSettingsResponse:
       type: object
       required: [data]
@@ -2680,8 +2832,8 @@ components:
         elevation_gain_m: {type: [number, 'null'], minimum: 0, description: 'Abgeleitet aus der Referenz (Hysterese)'}
         elevation_loss_m: {type: [number, 'null'], minimum: 0, description: 'Abgeleitet aus der Referenz (Hysterese)'}
         average_grade_pct: {type: [number, 'null'], description: 'Ø-Steigung in Prozent aus Start- und Zielhöhe der Referenz, eine Nachkommastelle'}
-        start: {$ref: '#/components/schemas/GeoPoint'}
-        end: {$ref: '#/components/schemas/GeoPoint'}
+        start: {oneOf: [{$ref: '#/components/schemas/GeoPoint'}, {type: 'null'}], description: '`null` in Antworten an Zugänge (#150)'}
+        end: {oneOf: [{$ref: '#/components/schemas/GeoPoint'}, {type: 'null'}], description: '`null` in Antworten an Zugänge (#150)'}
         history: {$ref: '#/components/schemas/HistoryState'}
         summary: {$ref: '#/components/schemas/SegmentSummary'}
         created_at: {$ref: '#/components/schemas/Timestamp'}
@@ -3403,7 +3555,7 @@ components:
                   count: {type: integer, minimum: 1}
                   distance_m: {type: number}
                   total_time_ms: {type: integer}
-                  load: {type: number, minimum: 0, description: 'Summe der Belastung (TRIMP); Aktivitäten ohne berechnete Belastung zählen 0'}
+                  load: {type: [number, 'null'], minimum: 0, description: 'Summe der Belastung (TRIMP); Aktivitäten ohne berechnete Belastung zählen 0. `null` für Zugänge ohne Herzfrequenz (#150)'}
             records: {type: array, items: {$ref: '#/components/schemas/RecordItem'}, description: 'Eine Kategorie fehlt, wenn keine Aktivität der Sportklasse in der Auswahl einen Wert hat'}
         meta:
           type: object

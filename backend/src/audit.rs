@@ -16,6 +16,8 @@ pub enum Action {
     Delete,
     Backup,
     Restore,
+    /// Abgewiesene Anfrage mit Zugangstoken (#150)
+    Access,
 }
 
 impl Action {
@@ -26,6 +28,7 @@ impl Action {
             Self::Delete => "delete",
             Self::Backup => "backup",
             Self::Restore => "restore",
+            Self::Access => "access",
         }
     }
 }

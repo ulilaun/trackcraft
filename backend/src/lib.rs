@@ -1,5 +1,6 @@
 //! TrackCraft-Backend. Modulaufteilung nach RFC-0004; Fachmodule (domain, geo, import, segment …) folgen ab M1.
 
+pub mod access;
 pub mod activities;
 pub mod api;
 pub mod audit;

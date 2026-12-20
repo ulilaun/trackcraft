@@ -1309,6 +1309,8 @@ pub struct Cleaned {
     pub finished_imports: u64,
     pub finished_jobs: u64,
     pub audit_entries: u64,
+    /// Nutzungszeilen der Zugänge (#150), wie das Audit-Protokoll ein Jahr
+    pub access_usage: u64,
 }
 
 /// Aufbewahrung nach C12 und C11; läuft beim Start und stündlich.
@@ -1337,6 +1339,8 @@ pub async fn cleanup(cfg: &Validated, db: &Db, now: i64) -> anyhow::Result<Clean
         .rows_affected();
     c.audit_entries =
         sqlx::query("DELETE FROM audit_log WHERE at_ms < ?").bind(now - audit::RETENTION_MS).execute(&db.writer).await?.rows_affected();
+    let before = chrono::DateTime::from_timestamp_millis(now - audit::RETENTION_MS).unwrap_or_default().with_timezone(&cfg.timezone);
+    c.access_usage = crate::access::cleanup(db, &before.date_naive().to_string()).await?;
     if c != Cleaned::default() {
         tracing::info!(?c, "Aufbewahrung angewendet");
     }
