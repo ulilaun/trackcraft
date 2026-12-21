@@ -7,6 +7,8 @@
 //! Aktivität werden beim Schneiden aus den gemerkten Ausgangswerten neu gesetzt:
 //! - Start: erster verbliebener Punkt, wenn der Anfang abgeschnitten wurde
 //! - Gesamtzeit: Ausgangswert minus der Zeit der Schnitte; eine Lücke zählt nicht (Uli 06.12.)
+//!   Ist der Ausgangswert kürzer als die Spanne der Punkte (Gerät hat Pausen nicht mitgezählt), gilt die Spanne als
+//!   Ausgangswert, sonst würde eine Zeit mit Pausen von einer ohne Pausen abgezogen (#169)
 //! - Distanz: GPS der verbliebenen Punkte (Uli 06.12.), ohne GPS bleibt der Ausgangswert
 //! - Herzfrequenz: Mittel der verbliebenen Punkte, ohne Werte bleibt der Ausgangswert
 //! - Aufstieg: Hysterese über die verbliebenen Punkte (der Dateiwert gilt nicht mehr)
@@ -142,6 +144,13 @@ pub fn removed_ms(sections: &[Vec<Point>], cuts: &[Cut]) -> i64 {
     removed
 }
 
+/// Zeit vom ersten bis zum letzten gespeicherten Punkt mit Zeitstempel (0 ohne Zeiten).
+fn point_span_ms(sections: &[Vec<Point>]) -> i64 {
+    let mut times = sections.iter().flatten().filter_map(|p| p.t_ms);
+    let Some(first) = times.next() else { return 0 };
+    (times.next_back().unwrap_or(first) - first).max(0)
+}
+
 /// Neu gesetzte Kennzahlen nach dem Schneiden; `None` = Ausgangswert bleibt.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Totals {
@@ -156,7 +165,9 @@ pub fn totals(stored: &[Vec<Point>], cuts: &[Cut], original_total_ms: i64) -> To
     let first_cut = cuts.iter().any(|c| c.start == 0 && stored.iter().take(c.section).all(Vec::is_empty));
     let start_ms = if first_cut { kept.iter().flatten().find_map(|p| p.t_ms) } else { None };
     let removed = removed_ms(stored, cuts);
-    let total_ms = (removed > 0).then(|| (original_total_ms - removed).max(0));
+    // Die entfernte Zeit ist Uhrzeit samt Pausen; eine kürzere Ausgangszeit (ohne Pausen) passt nicht dazu (#169).
+    let base = original_total_ms.max(point_span_ms(stored));
+    let total_ms = (removed > 0).then(|| (base - removed).max(0));
     let hrs: Vec<f64> = kept.iter().flatten().filter_map(|p| p.hr.map(f64::from)).collect();
     let avg_hr = (!hrs.is_empty()).then(|| round_half_away(hrs.iter().sum::<f64>() / hrs.len() as f64));
     Totals { start_ms, total_ms, distance_m: gps_distance(&kept), avg_hr }
@@ -438,6 +449,22 @@ mod tests {
         assert_eq!(t.start_ms, None);
         // Lücke von 39 s bis 60 s
         assert_eq!(t.total_ms, Some(78_000));
+    }
+
+    #[test]
+    fn shorter_file_time_counts_from_the_point_span() {
+        // Datei sagt 40 s (Pausen nicht gezählt), die Punkte reichen über 99 s; Ende ab 60 s geschnitten (#169)
+        let s = vec![sec(0, 100)];
+        let t = totals(&s, &[cut(0, 60, 99)], 40_000);
+        assert_eq!(t.total_ms, Some(59_000));
+    }
+
+    #[test]
+    fn longer_file_time_keeps_the_difference() {
+        // Datei zählt 5 s mehr als die Punkte; die bleiben nach dem Schnitt erhalten
+        let s = vec![sec(0, 100)];
+        let t = totals(&s, &[cut(0, 90, 99)], 104_000);
+        assert_eq!(t.total_ms, Some(94_000));
     }
 
     #[test]
