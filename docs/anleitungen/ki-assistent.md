@@ -34,25 +34,57 @@ die CA einmal importieren, wie in der Betriebsanleitung deiner Installation besc
 
 Die Adresse muss ein Name aus `allowed_origins` des Dienstes sein, keine IP-Adresse.
 
-## 3. Claude Desktop einrichten
+## 3. Im Assistenten eintragen
 
-In Claude Desktop **Einstellungen → Entwickler → Konfiguration bearbeiten** öffnet die Datei
-`claude_desktop_config.json`. Dort den Server eintragen (Pfad, Adresse und Token anpassen):
+Claude Desktop startet lokale MCP-Server aus einer Konfigurationsdatei. Der Chat und der Code-Tab haben je eine
+eigene; trage TrackCraft dort ein, wo du fragen willst. Die Einstellungsseiten der App ändern sich von Version zu
+Version, die Dateien bleiben.
+
+Den Server in beiden Fällen so eintragen (Pfad, Adresse und Token anpassen):
+
+```json
+"trackcraft": {
+  "command": "C:\\Program Files\\TrackCraft\\trackcraft.exe",
+  "args": ["mcp", "--url", "https://trackcraft.fritz.box"],
+  "env": { "TRACKCRAFT_TOKEN": "tc_…" }
+}
+```
+
+Das Token steht in `env`, nicht in `args`, damit es nicht in Prozesslisten erscheint. In JSON braucht jeder
+Backslash im Pfad einen zweiten.
+
+### Chat
+
+Datei `claude_desktop_config.json`, Eintrag unter `"mcpServers"`:
+
+- Installation aus dem Microsoft Store: `%LOCALAPPDATA%\Packages\Claude_<Kennung>\LocalCache\Roaming\Claude\`
+- sonst: `%APPDATA%\Claude\`
+
+Gibt es die Datei noch nicht, sieht sie mit TrackCraft als einzigem Server so aus:
 
 ```json
 {
   "mcpServers": {
-    "trackcraft": {
-      "command": "C:\\Program Files\\TrackCraft\\trackcraft.exe",
-      "args": ["mcp", "--url", "https://trackcraft.fritz.box"],
-      "env": { "TRACKCRAFT_TOKEN": "tc_…" }
-    }
+    "trackcraft": { "command": "…", "args": ["mcp", "--url", "…"], "env": { "TRACKCRAFT_TOKEN": "tc_…" } }
   }
 }
 ```
 
-Das Token steht in `env`, nicht in `args`, damit es nicht in Prozesslisten erscheint. Danach Claude Desktop ganz
-beenden und neu starten. Andere MCP-Clients, die lokale Server über stdio starten, richtest du genauso ein.
+Danach Claude Desktop ganz beenden (auch im Infobereich der Taskleiste) und neu starten.
+
+### Code-Tab (Claude Code)
+
+Datei `%USERPROFILE%\.claude.json`, Eintrag unter dem obersten `"mcpServers"` (gilt dann für alle Projekte), mit
+zusätzlich `"type": "stdio"`. Die Datei enthält viele andere Einstellungen: nur diesen Eintrag ergänzen und die
+App vorher beenden. Wer die Kommandozeile `claude` installiert hat, nimmt stattdessen:
+
+```powershell
+claude mcp add --scope user trackcraft --env TRACKCRAFT_TOKEN=tc_… -- "C:\Program Files\TrackCraft\trackcraft.exe" mcp --url https://trackcraft.fritz.box
+```
+
+Die Werkzeuge stehen in jeder danach begonnenen Sitzung bereit.
+
+Andere MCP-Clients, die lokale Server über stdio starten, richtest du genauso ein.
 
 ## Werkzeuge
 
@@ -74,7 +106,14 @@ Die Antworten sind knappes JSON in metrischen Einheiten; die Einheit steht im Fe
 
 ## Wenn es nicht klappt
 
-Meldungen des Befehls zeigt Claude Desktop im Protokoll des Servers (**Einstellungen → Entwickler**).
+Zuerst den Befehl von Hand in PowerShell starten (Token und Adresse wie in der Konfiguration):
+
+```powershell
+$env:TRACKCRAFT_TOKEN = "tc_…"; & "C:\Program Files\TrackCraft\trackcraft.exe" mcp --url https://trackcraft.fritz.box
+```
+
+Klappt die Verbindung, meldet er `TrackCraft MCP: verbunden mit … als Zugang „…“` und wartet auf den Assistenten;
+mit Strg+C beenden. Sonst nennt er den Grund:
 
 | Meldung | Ursache |
 | :--- | :--- |
@@ -83,3 +122,6 @@ Meldungen des Befehls zeigt Claude Desktop im Protokoll des Servers (**Einstellu
 | `… nicht erreichbar` | Adresse falsch, Dienst aus, oder das Zertifikat gilt auf diesem Rechner nicht (CA fehlt) |
 | `GET /access antwortet 403 host_not_allowed` | Die Adresse ist kein Name aus `allowed_origins` des Dienstes |
 | `Der Dienst kennt GET /access nicht` | TrackCraft auf dem Server ist älter als der Befehl; den Dienst aktualisieren |
+
+Läuft der Befehl von Hand, der Assistent zeigt die Werkzeuge aber nicht: Pfad und JSON der Konfiguration prüfen
+(fehlendes Komma, einfacher Backslash) und den Assistenten ganz neu starten.

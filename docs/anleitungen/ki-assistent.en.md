@@ -34,25 +34,56 @@ import the CA once, as described in the operating guide of your installation.
 
 The address must be a name from the service's `allowed_origins`, not an IP address.
 
-## 3. Set up Claude Desktop
+## 3. Add it to the assistant
 
-In Claude Desktop, **Settings → Developer → Edit config** opens `claude_desktop_config.json`. Add the server there
-(adjust path, address and token):
+Claude Desktop starts local MCP servers from a configuration file. Chat and the Code tab each have their own; add
+TrackCraft where you want to ask. The app's settings pages change from version to version, the files stay.
+
+In both cases the server entry looks like this (adjust path, address and token):
+
+```json
+"trackcraft": {
+  "command": "C:\\Program Files\\TrackCraft\\trackcraft.exe",
+  "args": ["mcp", "--url", "https://trackcraft.fritz.box"],
+  "env": { "TRACKCRAFT_TOKEN": "tc_…" }
+}
+```
+
+The token goes in `env`, not in `args`, so it does not show up in process lists. In JSON every backslash in the
+path needs a second one.
+
+### Chat
+
+File `claude_desktop_config.json`, entry under `"mcpServers"`:
+
+- installed from the Microsoft Store: `%LOCALAPPDATA%\Packages\Claude_<id>\LocalCache\Roaming\Claude\`
+- otherwise: `%APPDATA%\Claude\`
+
+If the file does not exist yet, with TrackCraft as the only server it looks like this:
 
 ```json
 {
   "mcpServers": {
-    "trackcraft": {
-      "command": "C:\\Program Files\\TrackCraft\\trackcraft.exe",
-      "args": ["mcp", "--url", "https://trackcraft.fritz.box"],
-      "env": { "TRACKCRAFT_TOKEN": "tc_…" }
-    }
+    "trackcraft": { "command": "…", "args": ["mcp", "--url", "…"], "env": { "TRACKCRAFT_TOKEN": "tc_…" } }
   }
 }
 ```
 
-The token goes in `env`, not in `args`, so it does not show up in process lists. Then quit Claude Desktop
-completely and start it again. Other MCP clients that start local servers over stdio are set up the same way.
+Then quit Claude Desktop completely (including the notification area of the taskbar) and start it again.
+
+### Code tab (Claude Code)
+
+File `%USERPROFILE%\.claude.json`, entry under the top-level `"mcpServers"` (it then applies to all projects), with
+an additional `"type": "stdio"`. The file holds many other settings: only add this entry, and quit the app first.
+If you have the `claude` command line installed, use this instead:
+
+```powershell
+claude mcp add --scope user trackcraft --env TRACKCRAFT_TOKEN=tc_… -- "C:\Program Files\TrackCraft\trackcraft.exe" mcp --url https://trackcraft.fritz.box
+```
+
+The tools are available in every session started afterwards.
+
+Other MCP clients that start local servers over stdio are set up the same way.
 
 ## Tools
 
@@ -75,7 +106,14 @@ command are in German.
 
 ## Troubleshooting
 
-Claude Desktop shows the command's messages in the server log (**Settings → Developer**).
+First start the command by hand in PowerShell (token and address as in the configuration):
+
+```powershell
+$env:TRACKCRAFT_TOKEN = "tc_…"; & "C:\Program Files\TrackCraft\trackcraft.exe" mcp --url https://trackcraft.fritz.box
+```
+
+If the connection works, it reports `TrackCraft MCP: verbunden mit … als Zugang „…“` and waits for the assistant;
+stop it with Ctrl+C. Otherwise it names the reason:
 
 | Message | Cause |
 | :--- | :--- |
@@ -84,3 +122,6 @@ Claude Desktop shows the command's messages in the server log (**Settings → De
 | `… nicht erreichbar` | wrong address, service down, or the certificate is not trusted on this computer (CA missing) |
 | `GET /access antwortet 403 host_not_allowed` | the address is not a name from the service's `allowed_origins` |
 | `Der Dienst kennt GET /access nicht` | TrackCraft on the server is older than the command; update the service |
+
+If the command works by hand but the assistant does not show the tools: check the path and the JSON of the
+configuration (missing comma, single backslash) and restart the assistant completely.
