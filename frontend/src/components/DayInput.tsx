@@ -1,4 +1,4 @@
-import { useState, type InputHTMLAttributes } from "react";
+import { useLayoutEffect, useRef, useState, type InputHTMLAttributes } from "react";
 
 const DAY = /^(\d{4})-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -31,15 +31,21 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "def
  * `00:00`); sofort übernommen, leerte das die Eingabe, fragte je Ziffer ab oder speicherte Zwischenstände,
  * und ein während des Speicherns gesperrtes Feld verlor den Fokus. Eine halbe oder unplausible Eingabe wird
  * beim Verlassen verworfen.
+ *
+ * Das Feld ist ungesteuert und wird nur beschrieben, wenn sich der Wert von außen ändert (#163): Firefox
+ * leert ein Datumsfeld mit ungültigem Zwischenstand (etwa „31.11.“ beim Ändern des Monats eines
+ * Monatsletzten) bei jedem Schreibzugriff, auch über `defaultValue`, und ein gesteuertes Feld schreibt dabei.
  */
 function CommitInput({ type, plausible, value, onChange, commit = "complete", onBlur, onKeyDown, ...rest }: Props & { type: "date" | "time"; plausible: (v: string) => boolean }) {
-  const [draft, setDraft] = useState(value ?? "");
-  const [seen, setSeen] = useState(value);
+  const ref = useRef<HTMLInputElement>(null);
+  // Nur der erste Wert; ein späteres `defaultValue` schriebe ins Feld.
+  const [initial] = useState(value ?? "");
+  const shown = value ?? "";
   // Von außen geändert (Zeitraumknöpfe, Adresse, Antwort des Servers): Eingabe nachziehen.
-  if (value !== seen) {
-    setSeen(value);
-    setDraft(value ?? "");
-  }
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && el.value !== shown) el.value = shown;
+  }, [shown]);
   const pass = (next: string | null) => {
     if (next !== value) onChange(next);
   };
@@ -48,16 +54,17 @@ function CommitInput({ type, plausible, value, onChange, commit = "complete", on
     plausible(el.value) ? el.value : el.value === "" && !el.validity.badInput ? null : undefined;
   const settle = (el: HTMLInputElement) => {
     const v = finished(el);
-    if (v === undefined) setDraft(value ?? "");
-    else pass(v);
+    if (v === undefined) {
+      if (el.value !== shown) el.value = shown;
+    } else pass(v);
   };
   return (
     <input
       {...rest}
+      ref={ref}
       type={type}
-      value={draft}
+      defaultValue={initial}
       onChange={(e) => {
-        setDraft(e.target.value);
         const v = finished(e.target);
         if (commit === "complete" && v !== undefined) pass(v);
       }}
