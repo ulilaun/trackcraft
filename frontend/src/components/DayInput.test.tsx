@@ -97,6 +97,42 @@ describe("DayInput (#154)", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
+  it("ungültiger Zwischenstand (31.11.) schreibt nicht ins Feld (#163)", () => {
+    const onChange = vi.fn();
+    render(<Host start="2027-10-31" onChange={onChange} />);
+    const el = screen.getByLabelText("Tag") as HTMLInputElement;
+    // Jeder Schreibzugriff leert in Firefox die Eingabe: Schreiben über die Instanz und `defaultValue` zählen
+    // (fireEvent geht über den Setter des Prototyps und zählt nicht mit).
+    const valueDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
+    const defaultDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "defaultValue")!;
+    const writes: string[] = [];
+    Object.defineProperty(el, "value", {
+      configurable: true,
+      get: () => valueDesc.get!.call(el),
+      set: (v: string) => {
+        writes.push(`value=${v}`);
+        valueDesc.set!.call(el, v);
+      },
+    });
+    Object.defineProperty(el, "defaultValue", {
+      configurable: true,
+      get: () => defaultDesc.get!.call(el),
+      set: (v: string) => {
+        writes.push(`defaultValue=${v}`);
+        defaultDesc.set!.call(el, v);
+      },
+    });
+    // Monat 10 → 11 bei Tag 31: ungültig, Browser meldet leer mit badInput
+    half(el, true);
+    fireEvent.change(el, { target: { value: "" } });
+    half(el, false);
+    // Tag 31 → 05: fertiger Tag
+    fireEvent.change(el, { target: { value: "2027-11-05" } });
+    expect(writes).toEqual([]);
+    expect(onChange.mock.calls).toEqual([["2027-11-05"]]);
+    expect(valueDesc.get!.call(el)).toBe("2027-11-05");
+  });
+
   it("Änderung von außen zieht die Eingabe nach", () => {
     const { rerender } = render(<DayInput aria-label="Tag" value="2026-01-01" onChange={() => {}} />);
     rerender(<DayInput aria-label="Tag" value="2019-06-30" onChange={() => {}} />);
