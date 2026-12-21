@@ -293,11 +293,20 @@ impl<S: Source> Server<S> {
         self.me.read().expect("me").clone()
     }
 
-    /// Werkzeuge, deren Bereich frei ist; liest den Zugang neu, damit geänderte Bereiche ohne Neustart gelten.
+    /// Liest den eigenen Zugang neu, damit geänderte Bereiche ohne Neustart gelten. `true`, wenn sich Bereiche oder
+    /// der Herzfrequenz-Schalter geändert haben (dann ändert sich die Werkzeugliste). Ist der Dienst gerade nicht
+    /// erreichbar, bleibt der letzte Stand; die API prüft ohnehin jede Anfrage selbst.
+    pub async fn refresh(&self) -> bool {
+        let Ok(me) = fetch_me(&*self.src).await else { return false };
+        let mut cur = self.me.write().expect("me");
+        let changed = cur.usable != me.usable || cur.heart_rate != me.heart_rate;
+        *cur = me;
+        changed
+    }
+
+    /// Werkzeuge, deren Bereich frei ist, nach dem aktuellen Stand des Zugangs.
     pub async fn tools(&self) -> Vec<Tool> {
-        if let Ok(me) = fetch_me(&*self.src).await {
-            *self.me.write().expect("me") = me;
-        }
+        self.refresh().await;
         let me = self.me();
         DEFS.iter()
             .filter(|d| d.areas.is_empty() || d.areas.iter().any(|a| me.can(a)))
@@ -315,6 +324,7 @@ impl<S: Source> Server<S> {
 
     /// Ein Werkzeug ausführen; `Err` ist eine Meldung für das Modell (falsche Eingabe, Bereich gesperrt …).
     pub async fn call(&self, name: &str, args: &Map<String, Value>) -> Result<Value, String> {
+        self.refresh().await;
         let me = self.me();
         let def = DEFS.iter().find(|d| d.name == name).ok_or_else(|| format!("Werkzeug {name} gibt es nicht"))?;
         if !def.areas.is_empty() && !def.areas.iter().any(|a| me.can(a)) {
@@ -648,7 +658,7 @@ async fn fetch_me<S: Source>(src: &S) -> anyhow::Result<Me> {
 
 impl<S: Source> ServerHandler for Server<S> {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_tool_list_changed().build())
             .with_server_info(Implementation::new("trackcraft", crate::version::APP_VERSION))
             .with_instructions(INSTRUCTIONS)
     }
@@ -661,9 +671,15 @@ impl<S: Source> ServerHandler for Server<S> {
         Ok(ListToolsResult::with_all_items(self.tools().await))
     }
 
-    async fn call_tool(&self, request: CallToolRequestParams, _context: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
+    async fn call_tool(&self, request: CallToolRequestParams, context: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
         let args: JsonObject = request.arguments.unwrap_or_default();
-        let result = match self.call(&request.name, &args).await {
+        let before = self.me().usable;
+        let outcome = self.call(&request.name, &args).await;
+        if self.me().usable != before {
+            // Bereiche geändert: der Client soll die Werkzeugliste neu holen.
+            let _ = context.peer.notify_tool_list_changed().await;
+        }
+        let result = match outcome {
             Ok(v) => CallToolResult::success(vec![ContentBlock::text(v.to_string())]),
             Err(e) => CallToolResult::error(vec![ContentBlock::text(e)]),
         };
