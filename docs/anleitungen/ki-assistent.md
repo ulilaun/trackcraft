@@ -18,8 +18,9 @@ Herzfrequenz nur, wenn du den Unterschalter einschaltest.
    Statistik, Form, Plan, Gesundheit). Herzfrequenz nach Bedarf.
 3. **Anlegen** wählen und das Token kopieren. Es wird nur dieses eine Mal angezeigt.
 
-Welche Werkzeuge der Assistent bekommt, richtet sich nach den Bereichen. Änderst du sie später, gilt das, sobald
-der Assistent die Werkzeugliste neu abfragt; spätestens nach einem Neustart des Assistenten.
+Welche Werkzeuge der Assistent bekommt, richtet sich nach den Bereichen. Änderst du sie später, gilt das ab dem
+nächsten Aufruf eines Werkzeugs. Neue Werkzeuge zeigt der Assistent, sobald er die Werkzeugliste neu lädt; TrackCraft
+meldet ihm die Änderung, sonst hilft ein Neustart des Assistenten.
 
 ## 2. Programm und Zertifikat
 

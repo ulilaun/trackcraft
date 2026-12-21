@@ -18,8 +18,9 @@ if you turn on the sub-switch.
    Plan, Health). Heart rate as needed.
 3. Choose **Create** and copy the token. It is shown only this once.
 
-The tools the assistant gets follow the areas. If you change them later, the change applies as soon as the
-assistant asks for the tool list again, at the latest after restarting the assistant.
+The tools the assistant gets follow the areas. If you change them later, the change applies from the
+next tool call. The assistant shows new tools once it reloads the tool list; TrackCraft tells it about the change,
+otherwise restarting the assistant helps.
 
 ## 2. Program and certificate
 

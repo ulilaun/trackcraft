@@ -316,3 +316,59 @@ async fn speaks_mcp_over_a_stream() {
     drop(ask);
     running.abort();
 }
+
+/// Bereiche ändern sich bei laufendem Server: der nächste Aufruf kennt sie, der Client erfährt es.
+#[tokio::test]
+async fn area_changes_apply_without_restart() {
+    use rmcp::ServiceExt;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    let f = fixture().await;
+    seed(&f).await;
+    let (id, token) = new_access(&f, json!({ "name": "Claude", "areas": ["routes"] })).await;
+    let s = Server::connect(Local { app: f.app.clone(), token }).await.unwrap();
+    let (ours, theirs) = tokio::io::duplex(1 << 20);
+    let running = tokio::spawn(async move { s.serve(theirs).await.unwrap().waiting().await });
+    let (read, mut write) = tokio::io::split(ours);
+    let mut lines = BufReader::new(read).lines();
+    // Schickt eine Nachricht; bei Anfragen alle Zeilen bis zur Antwort (Benachrichtigungen davor mit).
+    let mut ask = async |msg: Value| -> Vec<Value> {
+        write.write_all(format!("{msg}\n").as_bytes()).await.unwrap();
+        let mut got = Vec::new();
+        if msg.get("id").is_some() {
+            loop {
+                let v: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+                let done = v.get("id").is_some();
+                got.push(v);
+                if done {
+                    break;
+                }
+            }
+        }
+        got
+    };
+
+    let init = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "test", "version": "1" } } });
+    let v = ask(init).await;
+    assert_eq!(v[0]["result"]["capabilities"]["tools"]["listChanged"], true, "{v:?}");
+    ask(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).await;
+
+    let (st, v) =
+        browser(&f, Method::PATCH, &format!("/api/v1/access-tokens/{id}"), Some(json!({ "areas": ["routes", "activities"] }))).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+
+    let call = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "search_activities", "arguments": {} } });
+    let v = ask(call).await;
+    assert_eq!(v.len(), 2, "Benachrichtigung vor der Antwort: {v:?}");
+    assert_eq!(v[0]["method"], "notifications/tools/list_changed", "{v:?}");
+    assert_eq!(v[1]["result"]["isError"], false, "ohne Neustart frei: {v:?}");
+
+    let v = ask(json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "whoami", "arguments": {} } })).await;
+    assert_eq!(v.len(), 1, "keine Änderung, keine Benachrichtigung: {v:?}");
+    let text: Value = serde_json::from_str(v[0]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(text["areas"], json!(["activities", "routes"]), "{text}");
+
+    drop(ask);
+    running.abort();
+}
