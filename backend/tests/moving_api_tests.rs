@@ -1,5 +1,5 @@
 //! Bewegungszeit (#164, RFC-0009): Import mit Pause, Schnitt und Summen, Zuschneiden, Zusammenfügen und Trennen,
-//! Nachrechnen des Bestands samt Timerzeit aus der FIT-Datei.
+//! Nachrechnen des Bestands samt Gerätewert aus der FIT-Datei.
 
 mod common;
 
@@ -83,6 +83,11 @@ fn gpx(start: i64, points: &[(i64, f64)]) -> Vec<u8> {
 
 /// FIT mit 1000 s verstrichener Zeit und durchgehender Fahrt; der Timer lief `timer_s`.
 fn fit(timer_s: u32) -> Vec<u8> {
+    fit_with_speed(timer_s, |_| u32::MAX)
+}
+
+/// Wie [`fit`], mit Gerätegeschwindigkeit in mm/s je Sekunde (`u32::MAX` = keine Angabe).
+fn fit_with_speed(timer_s: u32, speed: impl Fn(i64) -> u32) -> Vec<u8> {
     let mut id = mesgdef::FileId::new();
     id.r#type = typedef::File::ACTIVITY;
     id.manufacturer = typedef::Manufacturer::GARMIN;
@@ -92,6 +97,7 @@ fn fit(timer_s: u32) -> Vec<u8> {
         r.timestamp = DateTime::from_unix_timestamp(T0 + t);
         r.position_lat = 570_000_000 + t as i32 * 500; // gut 4 m je Sekunde
         r.position_long = 140_000_000;
+        r.enhanced_speed = speed(t);
         messages.push(r.into());
     }
     let mut s = mesgdef::Session::new();
@@ -239,4 +245,14 @@ async fn existing_activities_are_computed_in_the_background() {
     let a = detail(&f, &id).await;
     assert_eq!((moving_s(&a), a["moving_time_origin"].as_str()), (800, Some("file")));
     assert_eq!(moving::refresh(&f.cfg, &f.db).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn recorded_speed_decides_before_points() {
+    let f = fixture().await;
+    // 4 s Halt: zu kurz für die Messpunkte, das Gerät hat ihn aufgezeichnet
+    let file = fit_with_speed(1000, |t| if (500..504).contains(&t) { 0 } else { 4_500 });
+    let id = import(&f, "a.fit", &file).await;
+    let a = detail(&f, &id).await;
+    assert_eq!((moving_s(&a), a["moving_time_origin"].as_str()), (996, Some("file")));
 }

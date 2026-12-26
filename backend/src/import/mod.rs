@@ -65,7 +65,7 @@ pub struct FileValues {
 }
 
 /// Messpunkt wie gelesen, vor dem Outlier-Filter. Geschwindigkeit und Distanz der Records dienen nur der
-/// Fahrzeugerkennung und werden nicht gespeichert (RFC-0008 Abschnitt 3).
+/// Fahrzeugerkennung, die Geschwindigkeit auch der Bewegungszeit; beide werden nicht gespeichert (RFC-0008 Abschnitt 3).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct RawPoint {
     pub point: Point,

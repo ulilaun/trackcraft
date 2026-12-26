@@ -239,7 +239,7 @@ pub fn prepare(session: &ParsedSession, cfg: &Config, mapping: &SportMapping, tz
         title,
         start,
         total_time,
-        device_moving_ms: crate::moving::device_moving(&session.file, &cfg.processing.moving_time),
+        device_moving_ms: crate::moving::device_moving(session, &cfg.processing.moving_time),
         distance,
         ascent_file_m: session.file.ascent_m,
         elevation,

@@ -1,14 +1,13 @@
 //! Bewegungszeit (#164, Uli 26.12.2026, RFC-0009 „Bewegungszeit“): Gesamtzeit ohne Pausen.
 //!
-//! - **Messpunkte**: Stillstand ab `min_pause_s` zählt als Pause. Lücken zwischen Abschnitten zählen nie, wie bei der
-//!   Distanz.
-//! - **Gerät**: Hat es selbst Pausen aufgezeichnet (Timerzeit der FIT-Session deutlich kürzer als die verstrichene
-//!   Zeit) und ist seine Timerzeit kürzer als der Wert aus den Punkten, gilt sie. Ein geschnittener Track rechnet immer
-//!   aus den verbliebenen Punkten.
+//! - **Gerät**: Zeit mit aufgezeichneter Geschwindigkeit über 0, höchstens die Timerzeit. So rechnet auch Garmin Connect
+//!   (an einer Radfahrt vom Edge 530 sekundengenau bestätigt). Der Wert hat Vorrang.
+//! - **Messpunkte**: ohne Gerätewert (GPX) und für einen geschnittenen Track. Stillstand ab `min_pause_s` zählt als
+//!   Pause. Lücken zwischen Abschnitten zählen nie, wie bei der Distanz.
 //! - **Unbekannt** (keine Positionen und kein Gerätewert): `NULL`, dann gilt beim Lesen die Gesamtzeit.
 //!
 //! Zuschneiden, Zusammenfügen und Trennen rechnen in ihrer Transaktion neu ([`recompute`]). Den Bestand und geänderte
-//! Schwellen holt [`worker`] im Hintergrund nach; er liest dafür die Timerzeit aus den Originaldateien.
+//! Schwellen holt [`worker`] im Hintergrund nach; er liest dafür den Gerätewert aus den Originaldateien.
 
 use serde_json::json;
 use sqlx::{Row, SqliteConnection};
@@ -19,7 +18,7 @@ use crate::db::{Db, bump_revision};
 use crate::domain::track::Point;
 use crate::geo::distance_m;
 use crate::import::process::lookup;
-use crate::import::{self, FileValues};
+use crate::import::{self, FileValues, ParsedSession, RawPoint};
 
 /// Version der Regel; erhöhen, wenn sich die Berechnung ändert.
 const RULE_VERSION: i64 = 1;
@@ -38,15 +37,74 @@ pub fn rule(cfg: &Validated) -> String {
     json!([RULE_VERSION, m.min_pause_s, m.default_min_speed_kmh, m.min_speed_kmh]).to_string()
 }
 
+fn min_speed(cfg: &MovingTimeSection, source_sport: Option<&str>) -> f64 {
+    *lookup(&cfg.min_speed_kmh, source_sport).unwrap_or(&cfg.default_min_speed_kmh)
+}
+
+/// Gerätewert der Datei: Zeit mit aufgezeichneter Geschwindigkeit, höchstens die Timerzeit. Ohne Geschwindigkeit zählt
+/// die Timerzeit, wenn sie Pausen enthält, höchstens aber der Wert aus den Punkten: Der Timer läuft beim Stehen ohne
+/// Auto-Pause weiter.
+pub fn device_moving(session: &ParsedSession, cfg: &MovingTimeSection) -> Option<i64> {
+    let sport = session.source_sport.as_deref();
+    let timer = timer_with_pauses(&session.file, cfg);
+    if let Some(recorded) = recorded_moving_ms(&session.sections, min_speed(cfg, sport)) {
+        return Some(timer.map_or(recorded, |t| t.min(recorded)));
+    }
+    let timer = timer?;
+    let sections: Vec<Vec<Point>> = session.sections.iter().map(|s| s.iter().map(|p| p.point).collect()).collect();
+    Some(from_points(&sections, cfg, sport).map_or(timer, |p| p.min(timer)))
+}
+
+/// Summe der Intervalle, an deren Ende das Gerät eine Geschwindigkeit über 0 aufgezeichnet hat. Punkte ohne Angabe
+/// übernehmen die letzte. Eine Lücke ab [`BLIND_GAP_MS`] ohne nennenswerten Weg ist auch dann eine Pause, wenn der erste
+/// Punkt danach schon wieder fährt. `None`, wenn weniger als die Hälfte der Punkte eine Geschwindigkeit hat oder alle 0
+/// sind (Indoor ohne Sensor).
+fn recorded_moving_ms(sections: &[Vec<RawPoint>], min_kmh: f64) -> Option<i64> {
+    let all = || sections.iter().flatten();
+    if all().filter(|p| p.speed_mps.is_some()).count() * 2 < all().count() {
+        return None;
+    }
+    let mut sum = 0;
+    for section in sections {
+        let mut last: Option<(i64, Option<(i32, i32)>)> = None;
+        let mut speed = None;
+        for p in section {
+            let Some(t) = p.point.t_ms else { continue };
+            // Rückwärts laufende Zeitstempel tragen keine Dauer
+            if last.is_some_and(|l| t <= l.0) {
+                continue;
+            }
+            speed = p.speed_mps.or(speed);
+            if let Some((t0, p0)) = last {
+                let dt = t - t0;
+                let blind = dt >= BLIND_GAP_MS && gap_is_pause(p0, p.point.pos, dt, min_kmh);
+                if speed.is_some_and(|v| v > 0.0) && !blind {
+                    sum += dt;
+                }
+            }
+            last = Some((t, p.point.pos));
+        }
+    }
+    (sum > 0).then_some(sum)
+}
+
+/// Lange Lücke zwischen zwei Punkten: Deren Durchschnittsgeschwindigkeit entscheidet (Tunnel zählt, Einkehr nicht),
+/// ohne Position an einem Ende die Dauer.
+fn gap_is_pause(a: Option<(i32, i32)>, b: Option<(i32, i32)>, dt_ms: i64, min_kmh: f64) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => distance_m(a, b) / (dt_ms as f64 / 1000.0) * 3.6 < min_kmh,
+        _ => dt_ms >= BLIND_GAP_MS,
+    }
+}
+
 /// Timerzeit der Datei, wenn das Gerät Pausen aufgezeichnet hat (mindestens `min_pause_s` kürzer als die Gesamtzeit).
-pub fn device_moving(file: &FileValues, cfg: &MovingTimeSection) -> Option<i64> {
+fn timer_with_pauses(file: &FileValues, cfg: &MovingTimeSection) -> Option<i64> {
     let (timer, elapsed) = (file.timer_ms?, file.elapsed_ms?);
     (timer > 0 && elapsed - timer >= cfg.min_pause_s as i64 * 1000).then_some(timer)
 }
 
 /// Bewegungszeit eines Abschnitts. Ein Zeitraum ab `min_pause_ms`, in dem alle Punkte im Umkreis der Strecke bleiben, die
-/// man mit `min_kmh` in `min_pause_ms` zurücklegt, ist eine Pause; bei einer langen Lücke zwischen zwei Punkten
-/// entscheidet deren Durchschnittsgeschwindigkeit (Tunnel zählt, Einkehr nicht).
+/// man mit `min_kmh` in `min_pause_ms` zurücklegt, ist eine Pause; über eine lange Lücke entscheidet [`gap_is_pause`].
 fn section_moving_ms(points: &[Point], min_pause_ms: i64, min_kmh: f64) -> i64 {
     let mut pts: Vec<(i64, Option<(i32, i32)>)> = Vec::with_capacity(points.len());
     for p in points {
@@ -64,10 +122,7 @@ fn section_moving_ms(points: &[Point], min_pause_ms: i64, min_kmh: f64) -> i64 {
         let (t0, p0) = pts[i];
         let dt = pts[i + 1].0 - t0;
         if dt >= min_pause_ms {
-            paused[i] = match (p0, pts[i + 1].1) {
-                (Some(a), Some(b)) => distance_m(a, b) / (dt as f64 / 1000.0) * 3.6 < min_kmh,
-                _ => dt >= BLIND_GAP_MS,
-            };
+            paused[i] = gap_is_pause(p0, pts[i + 1].1, dt, min_kmh);
             continue;
         }
         let Some(a) = p0 else { continue };
@@ -89,15 +144,13 @@ fn section_moving_ms(points: &[Point], min_pause_ms: i64, min_kmh: f64) -> i64 {
 /// Bewegungszeit aus den Messpunkten; `None` ohne Positionen mit Zeit.
 pub fn from_points(sections: &[Vec<Point>], cfg: &MovingTimeSection, source_sport: Option<&str>) -> Option<i64> {
     sections.iter().flatten().filter(|p| p.pos.is_some() && p.t_ms.is_some()).nth(1)?;
-    let min_kmh = *lookup(&cfg.min_speed_kmh, source_sport).unwrap_or(&cfg.default_min_speed_kmh);
+    let min_kmh = min_speed(cfg, source_sport);
     Some(sections.iter().map(|s| section_moving_ms(s, cfg.min_pause_s as i64 * 1000, min_kmh)).sum())
 }
 
-/// Der kürzere Wert gilt: Der Timer läuft beim Stehen ohne Auto-Pause weiter, und die Messpunkte kennen kein Stoppen in
-/// Bewegung.
+/// Der Gerätewert hat Vorrang vor den Messpunkten.
 fn combine(device: Option<i64>, points: Option<i64>) -> (Option<i64>, Option<&'static str>) {
     match (device, points) {
-        (Some(d), Some(p)) if p < d => (Some(p), Some("gps_points")),
         (Some(d), _) => (Some(d), Some("file")),
         (None, p) => (p, p.map(|_| "gps_points")),
     }
@@ -115,7 +168,7 @@ pub async fn recompute(cfg: &Validated, conn: &mut SqliteConnection, id: &str) -
     let sections = crate::calculation::sections(&mut *conn, id).await?;
     let sport: Option<String> = r.get("source_sport");
     let points = from_points(&sections, &cfg.raw.processing.moving_time, sport.as_deref());
-    // Die Timerzeit gilt für die ganze Aufzeichnung, nicht für einen geschnittenen Track
+    // Der Gerätewert gilt für die ganze Aufzeichnung, nicht für einen geschnittenen Track
     let device: Option<i64> = if r.get("edited") { None } else { r.get("device_moving_ms") };
     let (ms, origin) = combine(device, points);
     if ms == r.get::<Option<i64>, _>("moving_time_ms") && origin == r.get::<Option<String>, _>("moving_time_origin").as_deref() {
@@ -151,7 +204,7 @@ async fn read_device(cfg: &Validated, db: &Db, id: &str) -> anyhow::Result<Optio
         };
         let Ok(parsed) = tokio::task::spawn_blocking(move || import::parse(&bytes)).await? else { return Ok(None) };
         let Some(s) = parsed.sessions.iter().find(|s| s.session_index as i64 == index) else { return Ok(None) };
-        sum = sum.zip(device_moving(&s.file, &cfg.raw.processing.moving_time)).map(|(a, b)| a + b);
+        sum = sum.zip(device_moving(s, &cfg.raw.processing.moving_time)).map(|(a, b)| a + b);
     }
     Ok(Some(sum.filter(|_| !originals.is_empty())))
 }
@@ -283,8 +336,8 @@ mod tests {
     }
 
     #[test]
-    fn shorter_value_wins() {
-        assert_eq!(combine(Some(100), Some(90)), (Some(90), Some("gps_points")));
+    fn device_value_wins() {
+        assert_eq!(combine(Some(100), Some(90)), (Some(100), Some("file")));
         assert_eq!(combine(Some(100), Some(110)), (Some(100), Some("file")));
         assert_eq!(combine(Some(100), None), (Some(100), Some("file")));
         assert_eq!(combine(None, Some(90)), (Some(90), Some("gps_points")));
@@ -292,11 +345,58 @@ mod tests {
     }
 
     #[test]
-    fn device_value_only_with_recorded_pauses() {
+    fn timer_counts_only_with_recorded_pauses() {
         let f = |timer, elapsed| FileValues { timer_ms: timer, elapsed_ms: elapsed, ..Default::default() };
-        assert_eq!(device_moving(&f(Some(3_000_000), Some(3_600_000)), &cfg()), Some(3_000_000));
-        assert_eq!(device_moving(&f(Some(3_599_000), Some(3_600_000)), &cfg()), None);
-        assert_eq!(device_moving(&f(None, Some(3_600_000)), &cfg()), None);
-        assert_eq!(device_moving(&f(Some(3_000_000), None), &cfg()), None);
+        assert_eq!(timer_with_pauses(&f(Some(3_000_000), Some(3_600_000)), &cfg()), Some(3_000_000));
+        assert_eq!(timer_with_pauses(&f(Some(3_599_000), Some(3_600_000)), &cfg()), None);
+        assert_eq!(timer_with_pauses(&f(None, Some(3_600_000)), &cfg()), None);
+        assert_eq!(timer_with_pauses(&f(Some(3_000_000), None), &cfg()), None);
+    }
+
+    fn session(points: Vec<RawPoint>, timer_s: i64, elapsed_s: i64) -> ParsedSession {
+        ParsedSession {
+            source_sport: Some("cycling".into()),
+            file: FileValues { timer_ms: Some(timer_s * 1000), elapsed_ms: Some(elapsed_s * 1000), ..Default::default() },
+            sections: vec![points],
+            ..Default::default()
+        }
+    }
+
+    fn raw(t: i64, north_m: f64, speed: Option<f64>) -> RawPoint {
+        RawPoint { point: p(t, north_m), speed_mps: speed, distance_m: None }
+    }
+
+    #[test]
+    fn recorded_speed_above_zero_is_moving() {
+        // Auch ein kurzer Halt zählt als Pause; maßgeblich ist die Geschwindigkeit am Ende des Intervalls
+        let pts = vec![
+            raw(0, 0.0, Some(5.0)),
+            raw(10, 50.0, Some(5.0)),
+            raw(13, 50.0, Some(0.0)),
+            raw(16, 51.0, Some(0.5)),
+            raw(17, 51.0, None),
+            raw(20, 60.0, Some(5.0)),
+        ];
+        assert_eq!(device_moving(&session(pts.clone(), 20, 20), &cfg()), Some(17_000));
+        assert_eq!(device_moving(&session(pts, 10, 20), &cfg()), Some(10_000), "höchstens die Timerzeit");
+    }
+
+    #[test]
+    fn long_gap_without_distance_is_a_pause_despite_speed() {
+        let pts = vec![raw(0, 0.0, Some(5.0)), raw(10, 50.0, Some(5.0)), raw(610, 53.0, Some(4.0)), raw(620, 100.0, Some(5.0))];
+        assert_eq!(device_moving(&session(pts, 620, 620), &cfg()), Some(20_000));
+        let tunnel = vec![raw(0, 0.0, Some(5.0)), raw(100, 500.0, Some(5.0))];
+        assert_eq!(device_moving(&session(tunnel, 100, 100), &cfg()), Some(100_000));
+    }
+
+    #[test]
+    fn without_usable_speed_the_timer_decides() {
+        let ride = |v: Option<f64>| (0..=100).map(|t| raw(t, t as f64 * 5.0, v)).collect::<Vec<_>>();
+        assert_eq!(device_moving(&session(ride(None), 100, 100), &cfg()), None);
+        assert_eq!(device_moving(&session(ride(Some(0.0)), 100, 100), &cfg()), None, "Sensor ohne Werte");
+        assert_eq!(device_moving(&session(ride(None), 80, 100), &cfg()), Some(80_000));
+        let stop = (0..=100).map(|t| raw(t, t.min(40) as f64 * 5.0, None)).collect();
+        let m = device_moving(&session(stop, 80, 100), &cfg()).unwrap();
+        assert!((38_000..=42_000).contains(&m), "Stehen mit laufendem Timer: {m}");
     }
 }

@@ -326,8 +326,8 @@ CREATE TABLE data_state (
 
 ### Bewegungszeit (Schemaversion 37, #164)
 
-- `activities.moving_time_ms` und `moving_time_origin` (`file` = Timer des Geräts, `gps_points`): Bewegungszeit nach RFC-0009; `NULL` = nicht bestimmbar oder noch nicht berechnet, dann gilt die Gesamtzeit.
-- `device_moving_ms`: Timerzeit aus der FIT-Session, nur wenn das Gerät Pausen aufgezeichnet hat. Sie bleibt beim Zuschneiden stehen.
+- `activities.moving_time_ms` und `moving_time_origin` (`file` = aus Geschwindigkeit und Timer des Geräts, `gps_points`): Bewegungszeit nach RFC-0009; `NULL` = nicht bestimmbar oder noch nicht berechnet, dann gilt die Gesamtzeit.
+- `device_moving_ms`: Gerätewert aus der FIT-Datei (RFC-0009). Er bleibt beim Zuschneiden stehen.
 - `moving_time_rule`: Regelversion und Schwellen, mit denen die Originaldatei zuletzt gelesen wurde. Fehlt der Stand oder weicht er ab, rechnet ein Hintergrundlauf die Aktivität neu, so auch den Bestand nach der Migration. Ist das Original nicht lesbar, gelten die Messpunkte.
 
 ## 3. Zuordnung zu den Fachregeln

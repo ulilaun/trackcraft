@@ -2,8 +2,8 @@
 -- Aktivitäten (0033) gültig bleiben.
 --
 -- `moving_time_ms`: Zeit ohne Pausen; NULL = nicht bestimmbar oder noch nicht berechnet, dann gilt die Gesamtzeit.
--- `moving_time_origin`: 'file' = Timer des Geräts, 'gps_points' = aus den Messpunkten.
--- `device_moving_ms`: Timerzeit der FIT-Session, nur wenn das Gerät Pausen aufgezeichnet hat; bleibt beim Zuschneiden
+-- `moving_time_origin`: 'file' = aus den Angaben des Geräts, 'gps_points' = aus den Messpunkten.
+-- `device_moving_ms`: Zeit mit aufgezeichneter Geschwindigkeit bzw. Timerzeit der FIT-Session; bleibt beim Zuschneiden
 -- stehen, damit „Original wiederherstellen“ sie wieder nutzen kann.
 -- `moving_time_rule`: Regelstand (Version und Schwellen), mit dem die Originaldatei zuletzt gelesen wurde. Weicht er ab
 -- oder fehlt er, rechnet der Hintergrundlauf die Aktivität neu; so kommt auch der Bestand zu seinen Werten.

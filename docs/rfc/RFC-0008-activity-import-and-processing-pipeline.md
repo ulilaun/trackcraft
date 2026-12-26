@@ -62,7 +62,7 @@ Die Kennzahlen (Abschnitt 6) kommen aus der Session-Message, die Messpunkte aus 
 | `power` (ab Formatversion 2) | `power` | Watt; über 4.000 W gilt als fehlend |
 | `cad` (ab Formatversion 2) | `cadence` + `fractional_cadence` | 1/min, gerundet; beim Laufen Doppelschritte wie in FIT |
 
-Nur für die Fahrzeugerkennung (Abschnitt 5.1) und nicht gespeichert: `enhanced_speed`, sonst `speed` (mm/s, Skalierung 1000), und `distance` (cm, Skalierung 100) aus den Records.
+Nur für die Fahrzeugerkennung (Abschnitt 5.1), die Geschwindigkeit auch für die Bewegungszeit (RFC-0009), und nicht gespeichert: `enhanced_speed`, sonst `speed` (mm/s, Skalierung 1000), und `distance` (cm, Skalierung 100) aus den Records.
 
 Sessions, Records und Abschnitte:
 
@@ -159,7 +159,7 @@ Die Meldung (`lock_reason`, RFC-0003) nennt Beginn und Ende des ersten erkannten
 | :--- | :--- | :--- |
 | Distanz | Dateiwert (vorhanden und größer 0, 0 gilt als fehlend), sonst GPS-Berechnung auf WGS84 ohne Höhe über die gefilterten Punkte je Abschnitt | sonst unbekannt (`NULL`) |
 | Gesamtzeit (inklusive Pausen) | Dateiwert, sonst erster bis letzter GPS-Punkt, sonst manuelle Eingabe | Herkunft wird gespeichert |
-| Bewegungszeit (ohne Pausen) | kürzerer Wert aus Messpunkten und Timerzeit der FIT-Session (RFC-0009 „Bewegungszeit“) | ohne Positionen und Gerätewert gilt die Gesamtzeit |
+| Bewegungszeit (ohne Pausen) | aufgezeichnete Gerätegeschwindigkeit und Timerzeit, sonst Messpunkte (RFC-0009 „Bewegungszeit“) | ohne Positionen und Gerätewert gilt die Gesamtzeit |
 | Start | Dateiwert, sonst erster Punkt, sonst manuelle Eingabe | jede Aktivität hat einen Start |
 | Aufstieg | Dateiwert (größer 0), sonst Hysterese über die Höhen der gespeicherten Messpunkte. Nach „Höhe korrigieren“ mit Methode `dem` (RFC-0017) nur noch die Hysterese über die korrigierten Höhen; der Dateiwert bleibt als Gerätewert sichtbar. Methode `offset` ändert den Aufstieg nicht | Hysteresewert gehört zur Berechnungsversion (RFC-0007), fehlende Höhe ist unbekannt, nicht 0 |
 | Durchschnitt | Distanz geteilt durch Bewegungszeit | bei Bewegungszeit 0 oder fehlender Distanz kein Wert, Herkunft wird angezeigt |

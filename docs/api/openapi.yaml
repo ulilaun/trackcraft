@@ -1888,7 +1888,7 @@ components:
         start_time_original: {oneOf: [{$ref: '#/components/schemas/Timestamp'}, {type: 'null'}], description: 'Nur bei Korrektur gesetzt'}
         total_time_ms: {type: integer, minimum: 0, description: 'Gesamtzeit inklusive Pausen'}
         moving_time_ms: {type: integer, minimum: 0, description: 'Bewegungszeit: Gesamtzeit ohne Pausen, höchstens die Gesamtzeit (RFC-0009)'}
-        moving_time_origin: {type: string, enum: [file, gps_points, total_time], description: 'file = Timer des Geräts, gps_points = aus den Messpunkten, total_time = Pausen nicht bestimmbar, es gilt die Gesamtzeit'}
+        moving_time_origin: {type: string, enum: [file, gps_points, total_time], description: 'file = aus Geschwindigkeit und Timer des Geräts, gps_points = aus den Messpunkten, total_time = Pausen nicht bestimmbar, es gilt die Gesamtzeit'}
         total_time_origin: {type: string, enum: [file, gps_points, manual, manual_corrected]}
         total_time_original_ms: {type: [integer, 'null'], minimum: 0}
         distance_m: {type: [number, 'null'], minimum: 0}

@@ -62,10 +62,14 @@ Unbekannt nicht null, Herkunft anzeigen.
 
 ### Bewegungszeit
 
-Zwei Quellen, der kürzere Wert gilt. Der Timer läuft beim Stehen ohne Auto-Pause weiter, und die Messpunkte kennen kein Stoppen in Bewegung.
+Zwei Quellen, der Gerätewert hat Vorrang.
 
-1. **Messpunkte:** Je Abschnitt zählt die Zeit zwischen den Punkten ohne Pausen. Pause ist ein Zeitraum ab `min_pause_s` (Vorgabe 10 s), in dem alle Punkte im Umkreis der Strecke bleiben, die man mit der Mindestgeschwindigkeit in `min_pause_s` zurücklegt (2 km/h: 5,6 m). Das verträgt das Wandern der GPS-Position im Stand. Bei einer Lücke ab `min_pause_s` zwischen zwei Punkten entscheidet deren Durchschnittsgeschwindigkeit: Ein Tunnel zählt, eine Einkehr nicht. Fehlt an einem Ende die Position, ist eine Lücke ab 60 s eine Pause. Lücken zwischen Abschnitten (GPX-Segmente, Schnitte, zusammengefügte Teile) zählen nie.
-2. **Gerät:** die Timerzeit der FIT-Session, wenn sie mindestens `min_pause_s` kürzer als die verstrichene Zeit ist, das Gerät also Stopps oder Auto-Pause aufgezeichnet hat. Bei zusammengefügten Aktivitäten die Summe, wenn jeder Teil einen solchen Wert hat. Für einen zugeschnittenen Track gelten nur die Messpunkte.
+1. **Gerät (FIT):** die Zeit, in der das Gerät eine Geschwindigkeit über 0 aufgezeichnet hat. Maßgeblich ist der Punkt am Ende jedes Intervalls, auch kurze Halte zählen also als Pause. So rechnet Garmin Connect: An einer Radfahrt vom Edge 530 ohne Auto-Pause ergab die Regel sekundengenau dessen „Zeit in Bewegung“ (Uli, 26.12.2026). Garmin veröffentlicht die Regel nicht; für Laufen und Gehen ist sie nicht geprüft.
+   - Der Wert ist höchstens die Timerzeit der FIT-Session, wenn sie mindestens `min_pause_s` kürzer als die verstrichene Zeit ist, das Gerät also Stopps oder Auto-Pause aufgezeichnet hat.
+   - Eine Lücke ab 60 s unter der Mindestgeschwindigkeit ist eine Pause, auch wenn der erste Punkt danach wieder fährt.
+   - Hat weniger als die Hälfte der Punkte eine Geschwindigkeit oder ist sie überall 0, gilt der kürzere Wert aus Timerzeit und Messpunkten, ohne aufgezeichnete Stopps nur die Messpunkte.
+   - Bei zusammengefügten Aktivitäten die Summe, wenn jeder Teil einen Gerätewert hat, sonst die Messpunkte.
+2. **Messpunkte (GPX, zugeschnittener Track):** Je Abschnitt zählt die Zeit zwischen den Punkten ohne Pausen. Pause ist ein Zeitraum ab `min_pause_s` (Vorgabe 10 s), in dem alle Punkte im Umkreis der Strecke bleiben, die man mit der Mindestgeschwindigkeit in `min_pause_s` zurücklegt (2 km/h: 5,6 m). Das verträgt das Wandern der GPS-Position im Stand. Bei einer Lücke ab `min_pause_s` zwischen zwei Punkten entscheidet deren Durchschnittsgeschwindigkeit: Ein Tunnel zählt, eine Einkehr nicht. Fehlt an einem Ende die Position, ist eine Lücke ab 60 s eine Pause. Lücken zwischen Abschnitten (GPX-Segmente, Schnitte, zusammengefügte Teile) zählen nie. Gespeicherte Punkte enthalten keine Geschwindigkeit, deshalb rechnet auch ein zugeschnittener FIT-Track so.
 
 Die Mindestgeschwindigkeit ist 2 km/h, beim Wandern, Gehen und Schwimmen 1 km/h (`[processing.moving_time]`, RFC-0021). Ohne Positionen und ohne Gerätewert sind Pausen nicht bestimmbar, dann gilt die Gesamtzeit (`moving_time_origin` = `total_time`). Die Bewegungszeit ist nie länger als die Gesamtzeit, auch nach deren Korrektur von Hand.
 
