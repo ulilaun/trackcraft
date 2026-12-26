@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { SegmentKind } from "../../api/client";
 import { t } from "../../i18n";
-import { distanceUnit, distWithUnit, duration, lengthText, num, shortLength, toDistance } from "../../utils/format";
+import { distanceUnit, distWithUnit, duration, lengthText, num, shortLength, speed, toDistance } from "../../utils/format";
 import {
   GAP_A,
   GAP_W,
@@ -20,6 +20,7 @@ import {
   type SelPoint,
   type XMode,
 } from "./createModel";
+import type { Curve } from "./trimModel";
 
 interface Props {
   points: SelPoint[];
@@ -38,6 +39,14 @@ interface Props {
   onXMode?: (m: XMode) => void;
   /** „Auf Auswahl zoomen“ (#119): Auswahl beim Druck auf den Knopf; null = ganze Aufzeichnung (Knopf unter der Karte). */
   zoom?: Range | null;
+  /** Geschwindigkeit in km/h je Punkt (#165); nur nötig, wenn `curve` sie zeigen kann. */
+  speeds?: (number | null)[];
+  /** Gezeigte Kurve; ohne Angabe die Höhe. */
+  curve?: Curve;
+  /** Ohne Rückruf kein Umschalter Höhe/Geschwindigkeit. */
+  onCurve?: (c: Curve) => void;
+  /** Erkannter Fahrzeugabschnitt (#165), in Warnfarbe hinterlegt. */
+  vehicle?: Range | null;
 }
 
 const W = 1000;
@@ -129,13 +138,15 @@ function pointText(p: SelPoint | undefined, d0: number): string {
 }
 
 /**
- * Höhenprofil mit Auswahl und zwei gekoppelten Reglern (RFC-0016). Die Strecke zeigt eine gebrochene Achse:
+ * Höhenprofil (beim Zuschneiden wahlweise Geschwindigkeit, #165) mit Auswahl und zwei gekoppelten Reglern (RFC-0016). Die Strecke zeigt eine gebrochene Achse:
  * erster und letzter Kilometer breit, die Mitte als schmale Lücke.
  */
-export function SelectionBar({ points, axis: distanceAxis, kind, range, onChange, onHover, removed, tone = "keep", xMode, onXMode, zoom }: Props) {
+export function SelectionBar({ points, axis: distanceAxis, kind, range, onChange, onHover, removed, tone = "keep", xMode, onXMode, zoom, speeds, curve, onCurve, vehicle }: Props) {
   const [s, e] = range;
   const timeOk = useMemo(() => hasTime(points), [points]);
   const mode: XMode = xMode === "time" && timeOk ? "time" : "distance";
+  const speedOk = useMemo(() => !!speeds?.some((v) => v != null), [speeds]);
+  const shownCurve: Curve = curve === "speed" && speedOk ? "speed" : "ele";
   // Geometrie rechnet auf `xs` (d = Meter bzw. Sekunden); Texte nennen immer Distanz und Zeit der echten Punkte.
   const xs = useMemo(() => axisPoints(points, mode), [points, mode]);
   const base = useMemo(() => (mode === "time" ? makeAxis("segment", total(xs), 0, 0) : distanceAxis), [mode, xs, distanceAxis]);
@@ -152,12 +163,22 @@ export function SelectionBar({ points, axis: distanceAxis, kind, range, onChange
 
   const profile = useMemo(() => {
     const shown = (m: number) => (axis.broken ? m <= axis.edge || m >= axis.totalM - axis.edge : m >= axis.from && m <= axis.to);
-    const heights = xs.flatMap((p) => (p.ele != null && shown(p.d - d0) ? [p.ele] : []));
-    if (heights.length < 2) return null;
-    const lo = Math.min(...heights);
-    let hi = Math.max(...heights);
+    const value = (i: number) => (shownCurve === "speed" ? speeds?.[i] : xs[i]!.ele) ?? null;
+    let count = 0;
+    let lo = Infinity;
+    let hi = -Infinity;
+    xs.forEach((p, i) => {
+      const v = value(i);
+      if (v == null || !shown(p.d - d0)) return;
+      count++;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    });
+    if (count < 2) return null;
+    // Geschwindigkeit ab 0, damit Stehen und Fahren vergleichbar bleiben
+    if (shownCurve === "speed") lo = 0;
     if (hi - lo < 10) hi = lo + 10;
-    const step = axis.broken ? 1 : Math.max(1, Math.floor(heights.length / W));
+    const step = axis.broken ? 1 : Math.max(1, Math.floor(count / W));
     // Linear: vom Punkt vor dem Ausschnitt bis zum Punkt danach, damit die Linie bis an beide Ränder reicht (Zoom, #119)
     let first = 0;
     let last = xs.length - 1;
@@ -176,9 +197,10 @@ export function SelectionBar({ points, axis: distanceAxis, kind, range, onChange
         cur = null;
         continue;
       }
-      if (p.ele == null) continue;
+      const v = value(i);
+      if (v == null) continue;
       if (!cur) parts.push((cur = []));
-      cur.push([axis.fx(p.d - d0) * W, H - 4 - ((p.ele - lo) / (hi - lo)) * (H - 10)]);
+      cur.push([axis.fx(p.d - d0) * W, H - 4 - ((v - lo) / (hi - lo)) * (H - 10)]);
     }
     const path = (pp: [number, number][]) => pp.map(([x, y], k) => `${k ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join("");
     return {
@@ -188,7 +210,7 @@ export function SelectionBar({ points, axis: distanceAxis, kind, range, onChange
         .map((pp) => `M${pp[0]![0].toFixed(1)},${H}` + path(pp).replace(/^M/, "L") + `L${pp[pp.length - 1]![0].toFixed(1)},${H}Z`)
         .join(""),
     };
-  }, [xs, axis, d0]);
+  }, [xs, axis, d0, shownCurve, speeds]);
 
   const fraction = (clientX: number, box: DOMRect) => Math.min(1, Math.max(0, (clientX - box.left) / box.width));
   const indexAtX = (clientX: number, box: DOMRect) => idxAt(xs, axis.fm(fraction(clientX, box)));
@@ -238,19 +260,39 @@ export function SelectionBar({ points, axis: distanceAxis, kind, range, onChange
   const thumb = "absolute top-1.5 h-[22px] w-[18px] -ml-[9px] cursor-ew-resize rounded-md border-2 border-white shadow focus-visible:outline-3 focus-visible:outline-accent";
   const fine = "grid min-h-9 min-w-9 place-items-center rounded-md border border-line bg-card-2 p-1 hover:border-accent";
   const hovered = cursor == null ? undefined : points[cursor];
+  const curveChoice = onCurve && speedOk;
+  const hoverValue = () => {
+    if (shownCurve === "speed") {
+      const v = speed(cursor == null ? null : speeds?.[cursor], false);
+      return v.value === "–" ? "–" : `${v.value} ${v.unit}`;
+    }
+    return hovered?.ele == null ? "–" : shortLength(hovered.ele);
+  };
+  const choice = "inline-flex overflow-hidden rounded-md border border-line";
+  const option = (on: boolean) => `min-h-8 px-2.5 ${on ? "bg-accent text-white" : "bg-card hover:text-accent"}`;
+  const mark = vehicle ? ([axis.fx(at(vehicle[0])), axis.fx(at(vehicle[1]))] as const) : null;
 
   return (
     <div className="grid gap-1 rounded-xl border border-line bg-card-2 px-3 pt-2 pb-3">
-      {((onXMode && timeOk && !base.broken) || zoomed) && (
+      {(curveChoice || (onXMode && timeOk && !base.broken) || zoomed) && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
+          {curveChoice && (
+            <div className={choice} role="group" aria-label={t("trim.curve")}>
+              {(["ele", "speed"] as const).map((c) => (
+                <button key={c} type="button" aria-pressed={shownCurve === c} className={option(shownCurve === c)} onClick={() => onCurve(c)}>
+                  {t(c === "ele" ? "detail.chart.ele" : "detail.chart.speed")}
+                </button>
+              ))}
+            </div>
+          )}
           {onXMode && timeOk && !base.broken && (
-            <div className="inline-flex overflow-hidden rounded-md border border-line" role="group" aria-label={t("create.axis")}>
+            <div className={choice} role="group" aria-label={t("create.axis")}>
               {(["time", "distance"] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
                   aria-pressed={mode === m}
-                  className={`min-h-8 px-2.5 ${mode === m ? "bg-accent text-white" : "bg-card hover:text-accent"}`}
+                  className={option(mode === m)}
                   onClick={() => onXMode(m)}
                 >
                   {t(m === "time" ? "create.axis.time" : "create.axis.distance")}
@@ -288,6 +330,16 @@ export function SelectionBar({ points, axis: distanceAxis, kind, range, onChange
               <rect x={(ls / 100) * W} y={0} width={Math.max(1, ((le - ls) / 100) * W)} height={H} />
             </clipPath>
           </defs>
+          {mark && mark[1] >= 0 && mark[0] <= 1 && (
+            <rect
+              data-testid="vehicle-range"
+              x={pct(mark[0]) * 10}
+              y={0}
+              width={Math.max(4, (pct(mark[1]) - pct(mark[0])) * 10)}
+              height={H}
+              className="fill-warn opacity-35"
+            />
+          )}
           {profile && (
             <>
               <path d={profile.area} className="fill-muted opacity-30" />
@@ -314,7 +366,7 @@ export function SelectionBar({ points, axis: distanceAxis, kind, range, onChange
           <>
             <div className="pointer-events-none absolute top-0 h-full border-l border-dashed border-text" style={{ left: `${pct(axis.fx(at(cursor)))}%` }} />
             <div className="pointer-events-none absolute top-0 right-0 rounded bg-card px-1.5 text-[11px]">
-              {pointText(hovered, p0)} · {hovered.ele == null ? "–" : shortLength(hovered.ele)}
+              {pointText(hovered, p0)} · {hoverValue()}
             </div>
           </>
         )}

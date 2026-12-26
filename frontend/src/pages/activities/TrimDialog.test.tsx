@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import type { Activity } from "../../api/client";
@@ -38,6 +38,7 @@ const section = {
 };
 
 beforeEach(() => {
+  localStorage.clear();
   calls.length = 0;
   vi.stubGlobal(
     "fetch",
@@ -160,5 +161,48 @@ describe("Track zuschneiden", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "km" }));
     fireEvent.click(within(dialog).getByRole("radio", { name: /Abschnitt ausschneiden/ }));
     expect(within(dialog).getByRole("button", { name: "km" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  const pressed = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-pressed") === "true";
+
+  it("schaltet zwischen Höhe und Geschwindigkeit um und merkt sich die Wahl (#165)", async () => {
+    setup();
+    await screen.findByRole("slider", { name: "Start" });
+    expect(pressed("Höhe")).toBe(true);
+    expect(screen.queryByTestId("trim-vehicle")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("vehicle-range")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Geschwindigkeit" }));
+    expect(pressed("Geschwindigkeit")).toBe(true);
+    cleanup();
+    setup();
+    await screen.findByRole("slider", { name: "Start" });
+    expect(pressed("Geschwindigkeit")).toBe(true);
+  });
+
+  it("zeigt bei offenem Fahrzeugvermerk die Geschwindigkeit und wählt den erkannten Abschnitt aus (#165)", async () => {
+    setup(
+      activity({
+        has_position: true,
+        vehicle: { status: "flagged", message: "Vermutlich Fahrzeug", from: "2026-07-01T08:00:50.000Z", to: "2026-07-01T08:01:10.000Z", max_speed_kmh: 68, limit_kmh: 35 },
+      }),
+    );
+    await screen.findByRole("slider", { name: "Start" });
+    expect(pressed("Geschwindigkeit")).toBe(true);
+    expect(screen.getByTestId("vehicle-range")).toBeInTheDocument();
+    // Umschalten hier ändert die gemerkte Wahl nicht
+    fireEvent.click(screen.getByRole("button", { name: "Höhe" }));
+    expect(localStorage.length).toBe(0);
+    const select = screen.getByRole("button", { name: "Erkannten Abschnitt auswählen" });
+    fireEvent.click(select);
+    expect(screen.getByRole("radio", { name: /Abschnitt ausschneiden/ })).toBeChecked();
+    expect(screen.getByRole("slider", { name: "Start" })).toHaveAttribute("aria-valuenow", "5");
+    expect(screen.getByRole("slider", { name: "Ziel" })).toHaveAttribute("aria-valuenow", "7");
+    // Nach dem Verschieben setzt ein weiterer Druck die Auswahl zurück
+    fireEvent.keyDown(screen.getByRole("slider", { name: "Start" }), { key: "ArrowLeft" });
+    fireEvent.click(select);
+    expect(screen.getByRole("slider", { name: "Start" })).toHaveAttribute("aria-valuenow", "5");
+    fireEvent.click(screen.getByRole("button", { name: "Ausschneiden" }));
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ cuts: [{ section_index: 0, start_index: 5, end_index: 7 }] }));
   });
 });
