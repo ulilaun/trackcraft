@@ -211,7 +211,7 @@ impl Tile {
                 weight += w;
             }
         }
-        Ok((weight > 0.0).then(|| sum / weight))
+        Ok((weight > 0.0).then_some(sum / weight))
     }
 
     /// Bereits entpackte Blöcke (für die Begrenzung des Speichers).

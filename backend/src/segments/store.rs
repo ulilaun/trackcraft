@@ -1023,77 +1023,6 @@ pub async fn reference(db: &Db, id: &str) -> anyhow::Result<Option<Vec<(f64, f64
     Ok(Some(reference_points(&r.get::<Vec<u8>, _>("reference"), r.get("reference_point_count"))?))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::domain::track::deg_to_e7;
-
-    /// Punkte aus (Ost, Nord) in Metern um 48° N, 8° O mit Höhe in Metern.
-    fn pts(xy: &[(f64, f64, f64)]) -> Vec<Point> {
-        let k = 48f64.to_radians().cos() * 111_320.0;
-        xy.iter()
-            .map(|&(x, y, h)| Point {
-                t_ms: None,
-                pos: Some((deg_to_e7(48.0 + y / 110_574.0), deg_to_e7(8.0 + x / k))),
-                ele_dm: Some((h * 10.0) as i32),
-                ..Default::default()
-            })
-            .collect()
-    }
-
-    fn line(from: (f64, f64), to: (f64, f64), n: usize) -> Vec<(f64, f64, f64)> {
-        (0..=n).map(|i| (from.0 + (to.0 - from.0) * i as f64 / n as f64, from.1 + (to.1 - from.1) * i as f64 / n as f64, 0.0)).collect()
-    }
-
-    #[test]
-    fn segment_category_follows_average_grade_with_two_percent_threshold() {
-        let climb = pts(&[(0.0, 0.0, 100.0), (1000.0, 0.0, 120.0)]);
-        assert_eq!(auto_category("segment", &climb, 1000.0, 750.0), Some("climb"));
-        let barely = pts(&[(0.0, 0.0, 100.0), (1000.0, 0.0, 119.0)]);
-        assert_eq!(auto_category("segment", &barely, 1000.0, 750.0), Some("rolling"));
-        let down = pts(&[(0.0, 0.0, 100.0), (1000.0, 0.0, 70.0)]);
-        assert_eq!(auto_category("segment", &down, 1000.0, 750.0), Some("descent"));
-        let mut no_ele = climb.clone();
-        no_ele[0].ele_dm = None;
-        assert_eq!(auto_category("segment", &no_ele, 1000.0, 750.0), None);
-    }
-
-    #[test]
-    fn route_category_distinguishes_loop_out_and_back_and_point_to_point() {
-        let a2b = pts(&line((0.0, 0.0), (3000.0, 0.0), 300));
-        assert_eq!(auto_category("route", &a2b, 3000.0, 750.0), Some("point_to_point"));
-        // Quadrat 1 km: Start = Ziel, Rückweg woanders
-        let mut sq = line((0.0, 0.0), (1000.0, 0.0), 100);
-        sq.extend(line((1000.0, 0.0), (1000.0, 1000.0), 100));
-        sq.extend(line((1000.0, 1000.0), (0.0, 1000.0), 100));
-        sq.extend(line((0.0, 1000.0), (0.0, 0.0), 100));
-        assert_eq!(auto_category("route", &pts(&sq), 4000.0, 750.0), Some("loop"));
-        // Hin und auf demselben Weg 10 m daneben zurück
-        let mut ob = line((0.0, 0.0), (2000.0, 0.0), 200);
-        ob.extend(line((2000.0, 10.0), (0.0, 10.0), 200));
-        assert_eq!(auto_category("route", &pts(&ob), 4000.0, 750.0), Some("out_and_back"));
-    }
-
-    #[test]
-    fn route_ending_360_m_from_start_is_still_a_loop() {
-        // Runde, deren Aufzeichnung 360 m vor dem Start endet
-        let mut r = line((0.0, 0.0), (5000.0, 0.0), 500);
-        r.extend(line((5000.0, 0.0), (5000.0, 3000.0), 300));
-        r.extend(line((5000.0, 3000.0), (0.0, 3000.0), 500));
-        r.extend(line((0.0, 3000.0), (0.0, 360.0), 264));
-        assert_eq!(auto_category("route", &pts(&r), 15640.0, 750.0), Some("loop"));
-        // Mit dem alten Radius von 200 m wäre es eine Strecke gewesen
-        assert_eq!(auto_category("route", &pts(&r), 15640.0, 200.0), Some("point_to_point"));
-        // Ende 800 m vom Start: Strecke
-        let mut far = line((0.0, 0.0), (5000.0, 0.0), 500);
-        far.extend(line((5000.0, 0.0), (0.0, 800.0), 500));
-        assert_eq!(auto_category("route", &pts(&far), 10100.0, 750.0), Some("point_to_point"));
-        // Kurze Gerade (333 m) bleibt Strecke, obwohl Start und Ziel weniger als 750 m auseinander liegen
-        let short = pts(&line((0.0, 0.0), (333.0, 0.0), 30));
-        assert_eq!(auto_category("route", &short, 333.0, 750.0), Some("point_to_point"));
-    }
-}
-
 // ---------------------------------------------------------------------------------------------------------
 // Streckenname auf Aktivitäten übernehmen (#23)
 
@@ -1266,4 +1195,75 @@ pub async fn set_manual_rank(
     db::bump_revision(&mut tx, now).await?;
     tx.commit().await?;
     Ok(Ok(()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::track::deg_to_e7;
+
+    /// Punkte aus (Ost, Nord) in Metern um 48° N, 8° O mit Höhe in Metern.
+    fn pts(xy: &[(f64, f64, f64)]) -> Vec<Point> {
+        let k = 48f64.to_radians().cos() * 111_320.0;
+        xy.iter()
+            .map(|&(x, y, h)| Point {
+                t_ms: None,
+                pos: Some((deg_to_e7(48.0 + y / 110_574.0), deg_to_e7(8.0 + x / k))),
+                ele_dm: Some((h * 10.0) as i32),
+                ..Default::default()
+            })
+            .collect()
+    }
+
+    fn line(from: (f64, f64), to: (f64, f64), n: usize) -> Vec<(f64, f64, f64)> {
+        (0..=n).map(|i| (from.0 + (to.0 - from.0) * i as f64 / n as f64, from.1 + (to.1 - from.1) * i as f64 / n as f64, 0.0)).collect()
+    }
+
+    #[test]
+    fn segment_category_follows_average_grade_with_two_percent_threshold() {
+        let climb = pts(&[(0.0, 0.0, 100.0), (1000.0, 0.0, 120.0)]);
+        assert_eq!(auto_category("segment", &climb, 1000.0, 750.0), Some("climb"));
+        let barely = pts(&[(0.0, 0.0, 100.0), (1000.0, 0.0, 119.0)]);
+        assert_eq!(auto_category("segment", &barely, 1000.0, 750.0), Some("rolling"));
+        let down = pts(&[(0.0, 0.0, 100.0), (1000.0, 0.0, 70.0)]);
+        assert_eq!(auto_category("segment", &down, 1000.0, 750.0), Some("descent"));
+        let mut no_ele = climb.clone();
+        no_ele[0].ele_dm = None;
+        assert_eq!(auto_category("segment", &no_ele, 1000.0, 750.0), None);
+    }
+
+    #[test]
+    fn route_category_distinguishes_loop_out_and_back_and_point_to_point() {
+        let a2b = pts(&line((0.0, 0.0), (3000.0, 0.0), 300));
+        assert_eq!(auto_category("route", &a2b, 3000.0, 750.0), Some("point_to_point"));
+        // Quadrat 1 km: Start = Ziel, Rückweg woanders
+        let mut sq = line((0.0, 0.0), (1000.0, 0.0), 100);
+        sq.extend(line((1000.0, 0.0), (1000.0, 1000.0), 100));
+        sq.extend(line((1000.0, 1000.0), (0.0, 1000.0), 100));
+        sq.extend(line((0.0, 1000.0), (0.0, 0.0), 100));
+        assert_eq!(auto_category("route", &pts(&sq), 4000.0, 750.0), Some("loop"));
+        // Hin und auf demselben Weg 10 m daneben zurück
+        let mut ob = line((0.0, 0.0), (2000.0, 0.0), 200);
+        ob.extend(line((2000.0, 10.0), (0.0, 10.0), 200));
+        assert_eq!(auto_category("route", &pts(&ob), 4000.0, 750.0), Some("out_and_back"));
+    }
+
+    #[test]
+    fn route_ending_360_m_from_start_is_still_a_loop() {
+        // Runde, deren Aufzeichnung 360 m vor dem Start endet
+        let mut r = line((0.0, 0.0), (5000.0, 0.0), 500);
+        r.extend(line((5000.0, 0.0), (5000.0, 3000.0), 300));
+        r.extend(line((5000.0, 3000.0), (0.0, 3000.0), 500));
+        r.extend(line((0.0, 3000.0), (0.0, 360.0), 264));
+        assert_eq!(auto_category("route", &pts(&r), 15640.0, 750.0), Some("loop"));
+        // Mit dem alten Radius von 200 m wäre es eine Strecke gewesen
+        assert_eq!(auto_category("route", &pts(&r), 15640.0, 200.0), Some("point_to_point"));
+        // Ende 800 m vom Start: Strecke
+        let mut far = line((0.0, 0.0), (5000.0, 0.0), 500);
+        far.extend(line((5000.0, 0.0), (0.0, 800.0), 500));
+        assert_eq!(auto_category("route", &pts(&far), 10100.0, 750.0), Some("point_to_point"));
+        // Kurze Gerade (333 m) bleibt Strecke, obwohl Start und Ziel weniger als 750 m auseinander liegen
+        let short = pts(&line((0.0, 0.0), (333.0, 0.0), 30));
+        assert_eq!(auto_category("route", &short, 333.0, 750.0), Some("point_to_point"));
+    }
 }
