@@ -11,8 +11,15 @@ function support(enabled: boolean, phone = false) {
   Object.defineProperty(window.screen, "height", { value: phone ? 844 : 1080, configurable: true });
 }
 
-function makeMap() {
+/** jsdom kennt kein Layout: Die Größe der Karte wird vorgegeben, sonst wäre sie 0 × 0. */
+function resizeTo(el: HTMLElement, width: number, height: number) {
+  Object.defineProperty(el, "clientWidth", { value: width, configurable: true });
+  Object.defineProperty(el, "clientHeight", { value: height, configurable: true });
+}
+
+function makeMap(width = 800, height = 400) {
   const el = document.createElement("div");
+  resizeTo(el, width, height);
   document.body.appendChild(el);
   const map = L.map(el).setView([48, 8], 12);
   return { el, map };
@@ -71,6 +78,21 @@ describe("Vollbild-Knopf (#89)", () => {
     b.click();
     expect(document.exitFullscreen).toHaveBeenCalledTimes(1);
     expect(b.getAttribute("aria-label")).toBe("Vollbild");
+    map.remove();
+  });
+
+  it("behält Mitte und Zoom, wenn die Karte beim Umschalten keine Fläche hat", () => {
+    support(true);
+    const { el, map } = makeMap(0, 0);
+    addFullscreenControl(map);
+    button(el)!.click();
+    expect(map.getZoom()).toBe(12);
+    expect(map.getCenter().lat).toBeCloseTo(48, 2);
+    expect(map.getCenter().lng).toBeCloseTo(8, 2);
+    // Bekommt sie danach eine Fläche, springt der Zoom nicht auf den gemerkten Punkt.
+    resizeTo(el, 1600, 800);
+    button(el)!.click();
+    expect(map.getZoom()).toBe(12);
     map.remove();
   });
 
