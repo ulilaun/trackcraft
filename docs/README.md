@@ -11,13 +11,13 @@ Das Produkt heißt **TrackCraft** (RFC-0006). „Piggy“ war der Arbeitstitel, 
 1. [V1-Umfang](rfc/RFC-0100-mvp-scope-definition.md): Pflichtumfang v1.0 und Post-MVP-Schnitt (v1.1).
 2. [Frontend & UI-Design](rfc/RFC-0006-frontend-architecture-and-pwa.md): UI-Design-System, Komponenten, Seitenstruktur.
 
-## Neu in Version 1.4: wo es steht
+## Neu in Version 1.5: wo es steht
 
-- Leistung und Trittfrequenz (Messpunktformat V2, Import, Nachlesen aus den Originalen): [RFC-0022](rfc/RFC-0022-track-point-binary-format.md), [RFC-0008](rfc/RFC-0008-activity-import-and-processing-pipeline.md)
-- Leistungszonen, FTP, NP, IF und TSS: [RFC-0009](rfc/RFC-0009-ranking-statistics-and-personal-records.md), Tabellen in [RFC-0001](rfc/RFC-0001-data-schema.md)
-- Puls- und Leistungszonen in Verlauf, Karte und Vergleich, Ausschnitt über die Schiene, metrische oder imperiale Einheiten: [RFC-0006](rfc/RFC-0006-frontend-architecture-and-pwa.md)
-- Gesundheit (Gewicht und Körperzusammensetzung, Garmin-Abruf) und wählbare Bereiche: [RFC-0001](rfc/RFC-0001-data-schema.md), [RFC-0006](rfc/RFC-0006-frontend-architecture-and-pwa.md), [RFC-0008](rfc/RFC-0008-activity-import-and-processing-pipeline.md)
-- Aktivitäten zusammenfügen: [RFC-0017](rfc/RFC-0017-activity-management.md)
+- Bewegungszeit (Pausenregel, Schnitt und Summen): [RFC-0009](rfc/RFC-0009-ranking-statistics-and-personal-records.md), Schwellen in [RFC-0021](rfc/RFC-0021-configuration.md), Spalten in [RFC-0001](rfc/RFC-0001-data-schema.md)
+- Zugänge mit Token und Bereichen, MCP-Server: [RFC-0011](rfc/RFC-0011-security-and-authentication.md), Tabellen in [RFC-0001](rfc/RFC-0001-data-schema.md), Einrichtung in der [Anleitung](anleitungen/ki-assistent.md)
+- Glättung der Kurven, Seite Daten und Einstellungen → Quellen, Filter „Nur mit Fahrzeug“: [RFC-0006](rfc/RFC-0006-frontend-architecture-and-pwa.md)
+- Geschwindigkeit und Fahrzeugabschnitt beim Zuschneiden: [RFC-0017](rfc/RFC-0017-activity-management.md)
+- Zoom beim Feinjustieren von Segmenten: [RFC-0016](rfc/RFC-0016-segment-user-experience.md)
 
 ## Verbindlichkeit
 
