@@ -26,7 +26,7 @@ fn date(params: &HashMap<String, String>, key: &str) -> Result<Option<NaiveDate>
 }
 
 pub async fn list(State(state): State<AppState>, Query(params): Query<HashMap<String, String>>) -> Result<Json<Value>, ApiError> {
-    let (limit, offset) = paging(&params, &["sport_class", "sub_sport", "from", "to", "q", "route_id", "sort"])?;
+    let (limit, offset) = paging(&params, &["sport_class", "sub_sport", "from", "to", "q", "route_id", "vehicle", "sort"])?;
     let sport_class = params.get("sport_class").cloned();
     if let Some(c) = &sport_class
         && !SPORT_CLASSES.contains(&c.as_str())
@@ -41,6 +41,11 @@ pub async fn list(State(state): State<AppState>, Query(params): Query<HashMap<St
     if route_id.as_deref().is_some_and(|r| uuid::Uuid::parse_str(r).is_err()) {
         return Err(ApiError::validation("route_id", "invalid_uuid", "Expected a UUID"));
     }
+    let vehicle_flagged = match params.get("vehicle").map(String::as_str) {
+        None => false,
+        Some("flagged") => true,
+        Some(_) => return Err(ApiError::validation("vehicle", "invalid_value", "Expected flagged")),
+    };
     let sort = match params.get("sort") {
         None => Sort::default(),
         Some(s) => Sort::parse(s).ok_or_else(|| ApiError::validation("sort", "invalid_value", "Unknown sort field"))?,
@@ -52,6 +57,7 @@ pub async fn list(State(state): State<AppState>, Query(params): Query<HashMap<St
         to: date(&params, "to")?,
         q,
         route_id,
+        vehicle_flagged,
         sort,
         limit,
         offset,

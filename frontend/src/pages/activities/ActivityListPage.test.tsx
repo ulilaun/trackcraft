@@ -44,7 +44,7 @@ beforeEach(() => {
       if (url.includes("/segments")) throw new Error(`unerwartet: ${url}`);
       if (url.endsWith("/seasons")) return json(200, { data: seasons, meta: { total: seasons.length, default_season_id: null, today: "2026-11-12" } });
       if (url.endsWith("/stats/periods")) {
-        const y = (year: number, count: number) => ({ year, count, distance_m: 0, total_time_ms: 0 });
+        const y = (year: number, count: number) => ({ year, count, distance_m: 0, total_time_ms: 0, moving_time_ms: 0 });
         return json(200, { data: { seasons: [], years: [y(2019, 3), y(2018, 0)] } });
       }
       calls.push(url);
@@ -234,6 +234,18 @@ describe("Aktivitätenliste", () => {
     fireEvent.click(screen.getByRole("button", { name: "Streckenfilter entfernen" }));
     await waitFor(() => expect(calls.at(-1)).not.toContain("route_id"));
     expect(screen.getByTestId("where").textContent).toBe("/aktivitaeten");
+  });
+
+  it("Knopf „Nur mit Fahrzeug“ filtert und lässt sich wieder ausschalten (#165)", async () => {
+    setup();
+    await screen.findByText("Runde 0");
+    const button = screen.getByRole("button", { name: "Nur mit Fahrzeug" });
+    fireEvent.click(button);
+    await waitFor(() => expect(calls.at(-1)).toContain("vehicle=flagged"));
+    expect(screen.getByTestId("where").textContent).toBe("/aktivitaeten?fahrzeug=1");
+    expect(screen.getByText("Markierte Aktivitäten zählen nicht in Kennzahlen und Summe.")).toBeInTheDocument();
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/aktivitaeten"));
   });
 
   it("Saisonfilter: Zeitraum der Saison, schließt die letzten 12 Wochen aus, unbekannte Saison fällt weg", async () => {

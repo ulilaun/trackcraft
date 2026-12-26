@@ -82,6 +82,7 @@ describe("Geplante Einheit auf der Aktivitätsseite", () => {
           title: "Abendrunde",
           start_time: "2026-11-23T16:42:00.000Z",
           total_time_ms: 4_920_000,
+          moving_time_ms: 4_920_000,
           load: 118,
           anaerobic: 41,
           load_method: "samples",

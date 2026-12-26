@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { X } from "lucide-react";
+import { Car, X } from "lucide-react";
 import { apiDelete, apiGet, apiPut, type Activity, type ActivityResponse, type TrackCut, type TrackResponse, type TrackSection } from "../../api/client";
 import { Dialog, primaryButton, secondaryButton } from "../../components/Dialog";
 import { useFlash } from "../../components/Flash";
@@ -11,7 +11,21 @@ import { makeAxis, selectionPoints, selectionStats, total, type Range, type SelP
 import { SelectionBar, distanceText } from "./SelectionBar";
 import { SelectionMap } from "./SelectionMap";
 import { preventContextMenu } from "./pointerDrag";
-import { cutInfo, cutsForSelection, initialSelection, normalizeCuts, removedRanges, removesEverything, sameCuts, type CutMode } from "./trimModel";
+import {
+  cutInfo,
+  cutsForSelection,
+  initialSelection,
+  loadCurve,
+  normalizeCuts,
+  removedRanges,
+  removesEverything,
+  sameCuts,
+  saveCurve,
+  speedCurve,
+  vehicleRange,
+  type Curve,
+  type CutMode,
+} from "./trimModel";
 
 const input = "w-full rounded-lg border border-line bg-card-2 px-2 py-1.5 text-sm text-text";
 
@@ -41,6 +55,24 @@ export function TrimDialog({ activity: a, tileUrl, attribution, onClose, onCance
   const [section, setSection] = useState(0);
   // Zuschneiden geht meist um Zeitabschnitte (Pause, Stopp vergessen): Zeit ist die Vorgabe (Uli, 06.12.2026, #119)
   const [xMode, setXMode] = useState<XMode>("time");
+  // Fahrzeugfahrten erkennt man an der Geschwindigkeit: bei offenem Vermerk ist sie die Vorgabe, sonst die letzte Wahl (#165)
+  const flagged = a.vehicle?.status === "flagged";
+  const [curve, setCurve] = useState<Curve>(() => (flagged ? "speed" : loadCurve()));
+  const chooseCurve = (c: Curve) => {
+    setCurve(c);
+    if (!flagged) saveCurve(c);
+  };
+  // „Erkannten Abschnitt auswählen“: Auswahl, mit der der Editor neu beginnt; `n` erzwingt den Neubeginn bei jedem Druck
+  const [preset, setPreset] = useState<{ n: number; range: Range } | null>(null);
+  const vehicles = useMemo(() => sections.map((s) => vehicleRange(a.vehicle, s, selectionPoints(s))), [sections, a.vehicle]);
+  const vehicleSection = vehicles.findIndex((r) => r != null);
+  const pickVehicle = () => {
+    const range = vehicles[vehicleSection];
+    if (!range) return;
+    setSection(vehicleSection);
+    setMode("cut");
+    setPreset({ n: (preset?.n ?? 0) + 1, range });
+  };
   const points = useMemo(() => (sections[section] ? selectionPoints(sections[section]) : []), [sections, section]);
 
   const queryClient = useQueryClient();
@@ -76,7 +108,11 @@ export function TrimDialog({ activity: a, tileUrl, attribution, onClose, onCance
   else
     body = (
       <Editor
-        key={`${section}-${mode}`}
+        key={`${section}-${mode}-${preset?.n ?? 0}`}
+        initial={preset?.range ?? null}
+        vehicle={vehicles[section] ?? null}
+        curve={curve}
+        onCurve={chooseCurve}
         mode={mode}
         section={section}
         sec={sections[section]!}
@@ -122,7 +158,11 @@ export function TrimDialog({ activity: a, tileUrl, attribution, onClose, onCance
             <legend className="sr-only">{t("trim.mode")}</legend>
             {(["trim", "cut"] as const).map((m) => (
               <label key={m} className="flex cursor-pointer items-start gap-2 rounded-lg border border-line px-3 py-2 text-sm has-[:checked]:border-accent">
-                <input type="radio" name="trim-mode" className="mt-1" checked={mode === m} onChange={() => setMode(m)} />
+                <input type="radio" name="trim-mode" className="mt-1" checked={mode === m} onChange={() => {
+                    setPreset(null);
+                    setMode(m);
+                  }}
+                />
                 <span className="grid gap-0.5">
                   <span className="font-medium">{t(m === "trim" ? "trim.mode.trim" : "trim.mode.cut")}</span>
                   <span className="text-xs text-muted">{t(m === "trim" ? "trim.mode.trimHint" : "trim.mode.cutHint")}</span>
@@ -133,7 +173,10 @@ export function TrimDialog({ activity: a, tileUrl, attribution, onClose, onCance
           {sections.length > 1 && (
             <label className="grid gap-1">
               <span className="text-xs font-medium text-muted">{t("create.section")}</span>
-              <select className={input} value={section} onChange={(ev) => setSection(Number(ev.target.value))}>
+              <select className={input} value={section} onChange={(ev) => {
+                  setPreset(null);
+                  setSection(Number(ev.target.value));
+                }}>
                 {sections.map((_, k) => (
                   <option key={k} value={k}>
                     {t("create.sectionN", { n: k + 1 })}
@@ -141,6 +184,15 @@ export function TrimDialog({ activity: a, tileUrl, attribution, onClose, onCance
                 ))}
               </select>
             </label>
+          )}
+          {vehicleSection >= 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warn/50 bg-warn/10 px-3 py-2 text-sm" role="note" data-testid="trim-vehicle">
+              <Car size={16} className="shrink-0 text-warn" aria-hidden="true" />
+              <span className="min-w-0 flex-1">{t("trim.vehicle")}</span>
+              <button type="button" className={secondaryButton} disabled={busy} onClick={pickVehicle}>
+                {t("trim.vehicle.select")}
+              </button>
+            </div>
           )}
           {body}
         </div>
@@ -209,6 +261,10 @@ function CutRow({
 
 function Editor({
   mode,
+  initial,
+  vehicle,
+  curve,
+  onCurve,
   section,
   sec,
   points,
@@ -222,6 +278,12 @@ function Editor({
   onAdd,
 }: {
   mode: CutMode;
+  /** Anfangsauswahl statt der Vorgabe der Schnittart. */
+  initial: Range | null;
+  /** Erkannter Fahrzeugabschnitt in diesem Abschnitt (#165). */
+  vehicle: Range | null;
+  curve: Curve;
+  onCurve: (c: Curve) => void;
   section: number;
   sec: TrackSection;
   points: SelPoint[];
@@ -234,10 +296,11 @@ function Editor({
   onXMode: (m: XMode) => void;
   onAdd: (cuts: TrackCut[]) => void;
 }) {
-  const [range, setRange] = useState<Range>(() => initialSelection(mode, points));
+  const [range, setRange] = useState<Range>(() => initial ?? initialSelection(mode, points));
   const [hover, setHover] = useState<number | null>(null);
   const [zoom, setZoom] = useState<Range | null>(null);
   const axis = useMemo(() => makeAxis("segment", total(points), 0, 0), [points]);
+  const speeds = useMemo(() => speedCurve(sec, points), [sec, points]);
   const removed = useMemo(() => removedRanges(cuts, section, points), [cuts, section, points]);
   const more = cutsForSelection(mode, section, points, range, sec.point_count);
   const nothingLeft = more.length > 0 && removesEverything([...cuts, ...more], pointCounts);
@@ -258,6 +321,7 @@ function Editor({
           tileUrl={tileUrl}
           attribution={attribution}
           removed={removed}
+          vehicle={vehicle}
           tone={mode === "cut" ? "remove" : "keep"}
           onFit={(what) => setZoom(what === "sel" ? range : null)}
           grow={zoom != null}
@@ -274,6 +338,10 @@ function Editor({
           xMode={xMode}
           onXMode={onXMode}
           zoom={zoom}
+          speeds={speeds}
+          curve={curve}
+          onCurve={onCurve}
+          vehicle={vehicle}
         />
       </div>
       <div className="flex flex-wrap items-center gap-2">

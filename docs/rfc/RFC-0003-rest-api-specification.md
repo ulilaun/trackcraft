@@ -25,7 +25,7 @@ Status: Neufassung, Piggy 011 (Entwurf zur Freigabe). Der exakte Vertrag (Pfade,
 | Lokale Eingaben | Nur als `LocalTimeInput` (`local` ohne Zone, optional `occurrence`), gültig in der Zeitzone der Konfiguration. Der Server rechnet um. Nicht existierende Frühjahrszeit: eine Stunde später, Hinweis `local_time_shifted` in `meta.notices`. Doppelte Herbstzeit ohne `occurrence`: 400 `local_time_ambiguous` |
 | Dauern | ganze Millisekunden, Feldname endet auf `_ms` |
 | Strecken, Höhen | Meter, Feldnamen enden auf `_m` |
-| Geschwindigkeit | `avg_speed_kmh`, vom Server berechnet (Distanz durch Gesamtzeit), `null` bei fehlender Distanz oder Gesamtzeit 0 |
+| Geschwindigkeit | `avg_speed_kmh`, vom Server berechnet (Distanz durch Bewegungszeit), `null` bei fehlender Distanz oder Bewegungszeit 0 |
 | Unbekannt | `null`, nie 0 (RFC-0009). Summen in Statistiken zählen nur vorhandene Werte und nennen die Zahl der Aktivitäten ohne Wert |
 | Rundung | Die API liefert ungerundete Werte. Rundung für die Anzeige übernimmt das Frontend. Auch Aktivitätsrekorde (`/stats`) kommen ungerundet; verglichen werden sie gerundet wie angezeigt (RFC-0009) |
 | Sportklasse | `cycling`, `ebike`, `running`, `skiing`, `swimming`, `studio`, `unknown`. Segmente, Ranglisten und Rekorde kennen nur `cycling`, `ebike`, `running`, `skiing` |

@@ -309,6 +309,10 @@ export interface Activity {
   start_time_origin: string;
   start_time_original: string | null;
   total_time_ms: number;
+  /** Zeit ohne Pausen (#164), höchstens die Gesamtzeit */
+  moving_time_ms: number;
+  /** `total_time`: Pausen nicht bestimmbar, es gilt die Gesamtzeit */
+  moving_time_origin: "file" | "gps_points" | "total_time";
   total_time_origin: string;
   total_time_original_ms: number | null;
   distance_m: number | null;
@@ -378,6 +382,7 @@ export interface ActivitySummary {
   count: number;
   distance_m: number;
   total_time_ms: number;
+  moving_time_ms: number;
   elevation_gain_m: number;
   activities_without_distance: number;
   activities_without_elevation: number;
@@ -782,6 +787,7 @@ export interface PeriodSummary {
   count: number;
   distance_m: number;
   total_time_ms: number;
+  moving_time_ms: number;
   elevation_gain_m: number;
   activities_without_distance: number;
   activities_without_elevation: number;
@@ -793,6 +799,7 @@ export interface DayBucket {
   count: number;
   distance_m: number;
   total_time_ms: number;
+  moving_time_ms: number;
 }
 
 export interface PeriodBlock {
@@ -874,6 +881,7 @@ export interface StatisticsSummary {
   count: number;
   distance_m: number;
   total_time_ms: number;
+  moving_time_ms: number;
   elevation_gain_m: number;
   activities_without_distance: number;
   activities_without_elevation: number;
@@ -886,6 +894,7 @@ export interface MonthBucket {
   count: number;
   distance_m: number;
   total_time_ms: number;
+  moving_time_ms: number;
   elevation_gain_m: number;
 }
 
@@ -896,6 +905,7 @@ export interface WeekBucket {
   count: number;
   distance_m: number;
   total_time_ms: number;
+  moving_time_ms: number;
   /** Summe der Belastung (TRIMP); Aktivitäten ohne berechnete Belastung zählen 0 */
   load: number;
 }
@@ -928,6 +938,7 @@ export interface PeriodShortSummary {
   count: number;
   distance_m: number;
   total_time_ms: number;
+  moving_time_ms: number;
 }
 
 export interface StatisticsPeriodsResponse {
@@ -1244,6 +1255,7 @@ export interface PlannedUnit {
     title: string;
     start_time: string;
     total_time_ms: number;
+    moving_time_ms: number;
     load: number | null;
     anaerobic: number | null;
     load_method: string | null;

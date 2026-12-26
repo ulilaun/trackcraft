@@ -145,7 +145,7 @@ const DEFS: &[Def] = &[
     Def {
         name: "search_activities",
         areas: &["activities"],
-        description: "Aktivitäten (Touren, Läufe, Einheiten) suchen und filtern, mit Summe über alle Treffer. Für Fragen wie „Wie viele km im Oktober?“ reicht die Summe; Einzelwerte je Aktivität stehen in `activities`.",
+        description: "Aktivitäten (Touren, Läufe, Einheiten) suchen und filtern, mit Summe über alle Treffer. Für Fragen wie „Wie viele km im Oktober?“ reicht die Summe; Einzelwerte je Aktivität stehen in `activities`. `moving_min` ist die Zeit ohne Pausen (Grundlage für Schnitt und Summen), `duration_min` die Gesamtzeit.",
         schema: || {
             obj(
                 json!({
@@ -153,7 +153,7 @@ const DEFS: &[Def] = &[
                     "to": date("Lokales Startdatum bis (inklusive)"),
                     "sport_class": sport_class(),
                     "q": {"type": "string", "description": "Text in Titel, Beschreibung oder Ort"},
-                    "sort": {"type": "string", "enum": ["-start_time", "start_time", "-distance_m", "-total_time_ms", "-elevation_gain_m", "-load", "-avg_speed_kmh"], "description": "Vorgabe -start_time (neueste zuerst)"},
+                    "sort": {"type": "string", "enum": ["-start_time", "start_time", "-distance_m", "-total_time_ms", "-moving_time_ms", "-elevation_gain_m", "-load", "-avg_speed_kmh"], "description": "Vorgabe -start_time (neueste zuerst)"},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Vorgabe 20"},
                     "offset": {"type": "integer", "minimum": 0}
                 }),
@@ -392,6 +392,7 @@ impl<S: Source> Server<S> {
             "summary": clean(json!({
                 "count": s["count"],
                 "distance_km": km(&s["distance_m"]),
+                "moving_min": minutes(&s["moving_time_ms"]),
                 "duration_min": minutes(&s["total_time_ms"]),
                 "elevation_gain_m": round(&s["elevation_gain_m"], 0),
                 "avg_speed_kmh": round(&s["avg_speed_kmh"], 1),
@@ -417,12 +418,13 @@ impl<S: Source> Server<S> {
         let d = &v["data"];
         let sums = |x: &Value| {
             clean(json!({
-                "sport_class": x["sport_class"],
-                "count": x["count"],
-                "distance_km": km(&x["distance_m"]),
-                "duration_min": minutes(&x["total_time_ms"]),
-                "elevation_gain_m": round(&x["elevation_gain_m"], 0),
-            }))
+                    "sport_class": x["sport_class"],
+                    "count": x["count"],
+                    "distance_km": km(&x["distance_m"]),
+                    "moving_min": minutes(&x["moving_time_ms"]),
+            "duration_min": minutes(&x["total_time_ms"]),
+                    "elevation_gain_m": round(&x["elevation_gain_m"], 0),
+                }))
         };
         let records: Vec<Value> = d["records"]
             .as_array()
@@ -837,6 +839,7 @@ fn activity(x: &Value, me: &Me, detail: bool) -> Value {
         "sub_sport": x["sub_sport"],
         "location": x["location"],
         "distance_km": km(&x["distance_m"]),
+        "moving_min": minutes(&x["moving_time_ms"]),
         "duration_min": minutes(&x["total_time_ms"]),
         "elevation_gain_m": round(&x["elevation_gain_m"], 0),
         "avg_speed_kmh": round(&x["avg_speed_kmh"], 1),

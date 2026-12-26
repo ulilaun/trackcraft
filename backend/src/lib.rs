@@ -29,6 +29,7 @@ pub mod logging;
 pub mod mcp;
 pub mod merge;
 pub mod modules;
+pub mod moving;
 pub mod places;
 pub mod plan;
 pub mod plan_assist;

@@ -24,12 +24,13 @@ const block = (period: string, from: string, to: string, count: number, distance
       count,
       distance_m,
       total_time_ms: count * 5_400_000,
+      moving_time_ms: count * 5_400_000,
       elevation_gain_m: 0,
       activities_without_distance: 0,
       activities_without_elevation: 0,
     },
   ],
-  by_day: count ? [{ date: from, sport_class: "cycling", count, distance_m, total_time_ms: count * 5_400_000 }] : [],
+  by_day: count ? [{ date: from, sport_class: "cycling", count, distance_m, total_time_ms: count * 5_400_000, moving_time_ms: count * 5_400_000 }] : [],
 });
 
 let feed: ReturnType<typeof activity>[] = [];

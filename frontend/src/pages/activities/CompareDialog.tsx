@@ -86,7 +86,7 @@ export function CompareDialog({ activity: a, timeZone, onClose }: { activity: Ac
                         <EditedMark show={!!x.track_edit} merged={!!x.merge} />
                       </span>
                       <span className="num text-right text-muted">
-                        {distWithUnit(x.distance_m)} · {duration(x.total_time_ms)}
+                        {distWithUnit(x.distance_m)} · {duration(x.moving_time_ms)}
                       </span>
                       <span className="truncate text-xs text-muted">{dateTime(x.start_time, timeZone)}</span>
                       <span className="num text-right text-xs text-muted" title={t("compare.pick.overlapTitle", { distance: shortLength(COMPARE_MAX_GAP_M) })}>

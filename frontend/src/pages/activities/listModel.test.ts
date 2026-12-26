@@ -6,7 +6,7 @@ const round = (f: ListFilter) => expect(readFilter(writeFilter(f))).toEqual(f);
 describe("Filter der Aktivitätenliste (RFC-0006)", () => {
   it("Vorgabe: letzte 12 Wochen, neueste zuerst", () => {
     const f = readFilter(new URLSearchParams());
-    expect(f).toEqual({ period: { kind: "last12" }, q: "", sport: null, sub: null, route: null, sort: "start_time", desc: true });
+    expect(f).toEqual({ period: { kind: "last12" }, q: "", sport: null, sub: null, route: null, vehicle: false, sort: "start_time", desc: true });
     expect(writeFilter(f).toString()).toBe("");
     expect(apiQuery(f, "2026-11-09", 0)).toBe("from=2026-08-18&sort=-start_time&limit=50&offset=0");
   });
@@ -14,9 +14,16 @@ describe("Filter der Aktivitätenliste (RFC-0006)", () => {
   it("Adresse hin und zurück", () => {
     const p = new URLSearchParams("zeitraum=alle&q=Wald&sport=cycling&sub=MTB&strecke=r1&sort=distance_m");
     const f = readFilter(p);
-    expect(f).toEqual({ period: { kind: "all" }, q: "Wald", sport: "cycling", sub: "MTB", route: "r1", sort: "distance_m", desc: false });
+    expect(f).toEqual({ period: { kind: "all" }, q: "Wald", sport: "cycling", sub: "MTB", route: "r1", vehicle: false, sort: "distance_m", desc: false });
     round(f);
     expect(apiQuery(f, "2026-11-09", 50)).toBe("q=Wald&sport_class=cycling&sub_sport=MTB&route_id=r1&sort=distance_m&limit=50&offset=50");
+  });
+
+  it("Nur mit Fahrzeug (#165)", () => {
+    const f = readFilter(new URLSearchParams("zeitraum=alle&fahrzeug=1"));
+    expect(f.vehicle).toBe(true);
+    round(f);
+    expect(apiQuery(f, "2026-11-09", 0)).toBe("vehicle=flagged&sort=-start_time&limit=50&offset=0");
   });
 
   it("Saison fragt ihren ganzen Zeitraum ab", () => {

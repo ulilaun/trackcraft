@@ -55,12 +55,12 @@ export function WeekCard({ block, units, today }: { block: PeriodBlock; units: P
         <div className="min-w-0">
           <div className="text-xs text-muted">{t("dashboard.time")}</div>
           <div className="num text-lg font-semibold">
-            {hoursMinutes(total.total_time_ms)}
+            {hoursMinutes(total.moving_time_ms)}
             <span className="ml-1 text-xs font-normal text-muted">
               {plannedMin > 0 ? t("dashboard.ofPlannedHours", { n: hm(plannedMin) }) : "h"}
             </span>
           </div>
-          {plannedMin > 0 && <Progress value={total.total_time_ms / 60_000} of={plannedMin} />}
+          {plannedMin > 0 && <Progress value={total.moving_time_ms / 60_000} of={plannedMin} />}
         </div>
         <div className="min-w-0">
           <div className="text-xs text-muted">{t("dashboard.distance")}</div>

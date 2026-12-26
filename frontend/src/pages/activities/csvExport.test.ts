@@ -16,15 +16,15 @@ describe("CSV der Aktivitätenliste", () => {
     const csv = toCsv(
       [
         activity({ title: 'Runde "Wald"; kurz', location: "Kelheim" }),
-        activity({ id: "a2", sub_sport: null, distance_m: null, avg_speed_kmh: null, avg_heart_rate_bpm: null, load: null, total_time_ms: 59_000 }),
+        activity({ id: "a2", sub_sport: null, distance_m: null, avg_speed_kmh: null, avg_heart_rate_bpm: null, load: null, total_time_ms: 59_000, moving_time_ms: 59_000 }),
       ],
       "Europe/Berlin",
       catalog,
     );
     const lines = csv.split("\r\n");
-    expect(lines[0]).toBe("Start;Titel;Sportart;Untertyp;Ort;Distanz (km);Zeit (h:mm:ss);Schnitt (km/h);Aufstieg (m);Ø HF (bpm);Belastung");
-    expect(lines[1]).toBe('2026-11-01 10:00;"Runde ""Wald""; kurz";Radfahren;MTB;Kelheim;25,00;1:00:00;25,0;312;128;72,9');
-    expect(lines[2]).toBe("2026-11-01 10:00;Runde Wald;Radfahren;;;;0:59;;312;;");
+    expect(lines[0]).toBe("Start;Titel;Sportart;Untertyp;Ort;Distanz (km);Bewegungszeit (h:mm:ss);Gesamtzeit (h:mm:ss);Schnitt (km/h);Aufstieg (m);Ø HF (bpm);Belastung");
+    expect(lines[1]).toBe('2026-11-01 10:00;"Runde ""Wald""; kurz";Radfahren;MTB;Kelheim;25,00;1:00:00;1:00:00;25,0;312;128;72,9');
+    expect(lines[2]).toBe("2026-11-01 10:00;Runde Wald;Radfahren;;;;0:59;0:59;;312;;");
     expect(lines[3]).toBe("");
   });
 
@@ -32,8 +32,8 @@ describe("CSV der Aktivitätenliste", () => {
     setLocale({ language: "en", format: "en-GB" });
     expect(csvDelimiter()).toBe(",");
     const lines = toCsv([activity({ title: "Loop, short" })], "Europe/Berlin", catalog).split("\r\n");
-    expect(lines[0]).toBe("Start,Title,Sport,Sub-type,Location,Distance (km),Time (h:mm:ss),Average (km/h),Elevation gain (m),Avg HR (bpm),Load");
-    expect(lines[1]).toBe('2026-11-01 10:00,"Loop, short",Cycling,MTB,,25.00,1:00:00,25.0,312,128,72.9');
+    expect(lines[0]).toBe("Start,Title,Sport,Sub-type,Location,Distance (km),Moving time (h:mm:ss),Total time (h:mm:ss),Average (km/h),Elevation gain (m),Avg HR (bpm),Load");
+    expect(lines[1]).toBe('2026-11-01 10:00,"Loop, short",Cycling,MTB,,25.00,1:00:00,1:00:00,25.0,312,128,72.9');
   });
 
   it("holt alle Seiten mit dem Filter der Liste", async () => {

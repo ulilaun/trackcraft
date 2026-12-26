@@ -285,8 +285,14 @@ fn metrics_from_points_without_file_values() {
 #[test]
 fn file_values_win_and_unknown_class() {
     let mut s = session("rowing", vec![raw(pt(0, 0.0)), raw(pt(10, 20.0))]);
-    s.file =
-        import::FileValues { start_ms: Some(1), elapsed_ms: Some(5000), distance_m: Some(42.0), ascent_m: Some(7.0), avg_hr: Some(99) };
+    s.file = import::FileValues {
+        start_ms: Some(1),
+        elapsed_ms: Some(5000),
+        timer_ms: None,
+        distance_m: Some(42.0),
+        ascent_m: Some(7.0),
+        avg_hr: Some(99),
+    };
     let p = process::prepare(&s, &cfg(), &trackcraft::sports::SportMapping::defaults(), tz());
     assert_eq!(p.sport_class, "unknown");
     assert_eq!(p.start, Some((1, StartOrigin::File)));

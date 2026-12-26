@@ -24,9 +24,12 @@ use crate::sports;
 pub const SPORT_CLASSES: &[&str] = &["cycling", "ebike", "running", "skiing", "swimming", "studio", "unknown"];
 
 /// Spalten einer Aktivität samt abgeleiteter Werte; `elevation` ist Dateiwert, sonst Hysterese des veröffentlichten Stands.
+/// `moving_time_ms` ist nie länger als die Gesamtzeit und ohne eigenen Wert gleich ihr (#164).
 /// Ersetzt eine Höhenkorrektur die Höhe (#105, `dem`) oder ist der Track beschnitten (#106), gilt nur die Hysterese.
 pub(crate) const BASE: &str = "SELECT a.id, a.title, a.description, a.location, a.sport_class, a.source_sport, a.sub_sport, \
     a.start_time_ms, a.start_time_original_ms, a.start_time_origin, a.total_time_ms, a.total_time_original_ms, a.total_time_origin, \
+    min(a.total_time_ms, coalesce(a.moving_time_ms, a.total_time_ms)) AS moving_time_ms, \
+    CASE WHEN a.moving_time_ms <= a.total_time_ms THEN a.moving_time_origin END AS moving_time_origin, \
     a.distance_m, a.distance_origin, a.elevation_gain_file_m, c.hysteresis_gain_m, \
     CASE WHEN ec.method = 'dem' OR te.activity_id IS NOT NULL THEN c.hysteresis_gain_m \
     ELSE coalesce(a.elevation_gain_file_m, c.hysteresis_gain_m) END AS elevation, \
@@ -74,9 +77,9 @@ pub(crate) fn vehicle_json(status: Option<String>, finding: Option<String>) -> V
     })
 }
 
-fn avg_speed(distance: Option<f64>, total_ms: i64) -> Option<f64> {
+fn avg_speed(distance: Option<f64>, moving_ms: i64) -> Option<f64> {
     match distance {
-        Some(d) if total_ms > 0 => Some(d / (total_ms as f64 / 1000.0) * 3.6),
+        Some(d) if moving_ms > 0 => Some(d / (moving_ms as f64 / 1000.0) * 3.6),
         _ => None,
     }
 }
@@ -84,6 +87,7 @@ fn avg_speed(distance: Option<f64>, total_ms: i64) -> Option<f64> {
 pub(crate) fn activity_json(r: &SqliteRow) -> Value {
     let distance: Option<f64> = r.get("distance_m");
     let total: i64 = r.get("total_time_ms");
+    let moving: i64 = r.get("moving_time_ms");
     let file_gain: Option<f64> = r.get("elevation_gain_file_m");
     let hyst: Option<f64> = r.get("hysteresis_gain_m");
     let correction: Option<String> = r.get("ec_method");
@@ -95,7 +99,7 @@ pub(crate) fn activity_json(r: &SqliteRow) -> Value {
         (None, Some(h)) => (Some(h), Some("hysteresis")),
         _ => (None, None),
     };
-    json!({
+    let mut v = json!({
         "id": r.get::<String, _>("id"),
         "title": r.get::<String, _>("title"),
         "description": r.get::<Option<String>, _>("description"),
@@ -122,7 +126,7 @@ pub(crate) fn activity_json(r: &SqliteRow) -> Value {
         "merge": crate::merge::merge_json(r.get("am_part_count"), r.get("am_created_at_ms"), r.get("am_updated_at_ms")),
         // Fahrzeugvermerk (#153)
         "vehicle": vehicle_json(r.get("vehicle_status"), r.get("vehicle_finding")),
-        "avg_speed_kmh": avg_speed(distance, total),
+        "avg_speed_kmh": avg_speed(distance, moving),
         "avg_heart_rate_bpm": r.get::<Option<i64>, _>("avg_heart_rate_bpm"),
         "heart_rate_origin": r.get::<Option<String>, _>("heart_rate_origin"),
         "filtered_outliers_count": r.get::<i64, _>("filtered_outliers_count"),
@@ -143,7 +147,11 @@ pub(crate) fn activity_json(r: &SqliteRow) -> Value {
         "created_at": timestamp(r.get("created_at_ms")),
         "updated_at": timestamp(r.get("updated_at_ms")),
         "revision": r.get::<i64, _>("revision"),
-    })
+    });
+    // Bewegungszeit (#164); Herkunft `total_time`, wenn Pausen nicht bestimmbar sind
+    v["moving_time_ms"] = json!(moving);
+    v["moving_time_origin"] = json!(r.get::<Option<String>, _>("moving_time_origin").unwrap_or_else(|| "total_time".into()));
+    v
 }
 
 pub async fn get(db: &Db, id: &str) -> anyhow::Result<Option<Value>> {
@@ -163,6 +171,8 @@ pub struct ListQuery {
     pub to: Option<NaiveDate>,
     pub q: Option<String>,
     pub route_id: Option<String>,
+    /// Nur Aktivitäten mit Fahrzeugvermerk `flagged` (#165)
+    pub vehicle_flagged: bool,
     pub sort: Sort,
     pub limit: i64,
     pub offset: i64,
@@ -177,6 +187,8 @@ pub enum Sort {
     DistanceAsc,
     TimeDesc,
     TimeAsc,
+    MovingDesc,
+    MovingAsc,
     ElevationDesc,
     ElevationAsc,
     LoadDesc,
@@ -202,6 +214,8 @@ impl Sort {
             "distance_m" => Self::DistanceAsc,
             "-total_time_ms" => Self::TimeDesc,
             "total_time_ms" => Self::TimeAsc,
+            "-moving_time_ms" => Self::MovingDesc,
+            "moving_time_ms" => Self::MovingAsc,
             "-elevation_gain_m" => Self::ElevationDesc,
             "elevation_gain_m" => Self::ElevationAsc,
             "-load" => Self::LoadDesc,
@@ -229,6 +243,8 @@ impl Sort {
             Self::DistanceAsc => "x.distance_m IS NULL, x.distance_m ASC, x.id ASC",
             Self::TimeDesc => "x.total_time_ms DESC, x.id DESC",
             Self::TimeAsc => "x.total_time_ms ASC, x.id ASC",
+            Self::MovingDesc => "x.moving_time_ms DESC, x.id DESC",
+            Self::MovingAsc => "x.moving_time_ms ASC, x.id ASC",
             Self::ElevationDesc => "x.elevation IS NULL, x.elevation DESC, x.id DESC",
             Self::ElevationAsc => "x.elevation IS NULL, x.elevation ASC, x.id ASC",
             Self::LoadDesc => "x.load_trimp IS NULL, x.load_trimp DESC, x.id DESC",
@@ -236,8 +252,8 @@ impl Sort {
             Self::TitleAsc => "x.title COLLATE NOCASE ASC, x.start_time_ms DESC, x.id DESC",
             Self::TitleDesc => "x.title COLLATE NOCASE DESC, x.start_time_ms DESC, x.id DESC",
             // Schnitt wie `avg_speed`: nur mit Distanz und Zeit, sonst am Ende
-            Self::SpeedDesc => "(x.distance_m IS NULL OR x.total_time_ms <= 0), x.distance_m * 1.0 / x.total_time_ms DESC, x.id DESC",
-            Self::SpeedAsc => "(x.distance_m IS NULL OR x.total_time_ms <= 0), x.distance_m * 1.0 / x.total_time_ms ASC, x.id ASC",
+            Self::SpeedDesc => "(x.distance_m IS NULL OR x.moving_time_ms <= 0), x.distance_m * 1.0 / x.moving_time_ms DESC, x.id DESC",
+            Self::SpeedAsc => "(x.distance_m IS NULL OR x.moving_time_ms <= 0), x.distance_m * 1.0 / x.moving_time_ms ASC, x.id ASC",
             Self::HeartRateDesc => "x.avg_heart_rate_bpm IS NULL, x.avg_heart_rate_bpm DESC, x.id DESC",
             Self::HeartRateAsc => "x.avg_heart_rate_bpm IS NULL, x.avg_heart_rate_bpm ASC, x.id ASC",
             Self::PowerDesc => "x.power_avg_w IS NULL, x.power_avg_w DESC, x.id DESC",
@@ -307,6 +323,9 @@ fn filters(q: &ListQuery, tz: chrono_tz::Tz) -> (String, Vec<Bind>) {
         );
         b.push(Bind::S(r.clone()));
     }
+    if q.vehicle_flagged {
+        w.push("x.vehicle_status = 'flagged'".into());
+    }
     (w.join(" AND "), b)
 }
 
@@ -331,9 +350,9 @@ pub async fn list(cfg: &Validated, db: &Db, q: &ListQuery) -> anyhow::Result<(Ve
     let rows = bind_all!(sqlx::query(sqlx::AssertSqlSafe(sql)), &binds).bind(q.limit).bind(q.offset).fetch_all(&db.reader).await?;
 
     let sum_sql = format!(
-        "SELECT count(*) AS n, sum(x.distance_m) AS dist, sum(x.total_time_ms) AS time, sum(x.elevation) AS gain, \
+        "SELECT count(*) AS n, sum(x.distance_m) AS dist, sum(x.total_time_ms) AS time, sum(x.moving_time_ms) AS moving, sum(x.elevation) AS gain, \
          coalesce(sum(x.distance_m IS NULL), 0) AS no_dist, coalesce(sum(x.elevation IS NULL), 0) AS no_gain, \
-         sum(CASE WHEN x.distance_m IS NOT NULL THEN x.total_time_ms END) AS time_with_dist, \
+         sum(CASE WHEN x.distance_m IS NOT NULL THEN x.moving_time_ms END) AS time_with_dist, \
          count(DISTINCT x.sport_class) AS classes, \
          sum(CASE WHEN x.avg_heart_rate_bpm IS NOT NULL THEN x.avg_heart_rate_bpm * x.total_time_ms END) AS hr_weighted, \
          sum(CASE WHEN x.avg_heart_rate_bpm IS NOT NULL THEN x.total_time_ms END) AS hr_time, \
@@ -357,6 +376,7 @@ pub async fn list(cfg: &Validated, db: &Db, q: &ListQuery) -> anyhow::Result<(Ve
         "count": n,
         "distance_m": dist.unwrap_or(0.0),
         "total_time_ms": s.get::<Option<i64>, _>("time").unwrap_or(0),
+        "moving_time_ms": s.get::<Option<i64>, _>("moving").unwrap_or(0),
         "elevation_gain_m": s.get::<Option<f64>, _>("gain").unwrap_or(0.0),
         "activities_without_distance": s.get::<i64, _>("no_dist"),
         "activities_without_elevation": s.get::<i64, _>("no_gain"),
@@ -777,15 +797,17 @@ struct Acc {
     count: i64,
     distance: f64,
     time: i64,
+    moving: i64,
     gain: f64,
     no_distance: i64,
     no_gain: i64,
 }
 
 impl Acc {
-    fn add(&mut self, distance: Option<f64>, time: i64, gain: Option<f64>) {
+    fn add(&mut self, distance: Option<f64>, time: i64, moving: i64, gain: Option<f64>) {
         self.count += 1;
         self.time += time;
+        self.moving += moving;
         match distance {
             Some(d) => self.distance += d,
             None => self.no_distance += 1,
@@ -802,6 +824,7 @@ struct Item {
     class: String,
     distance: Option<f64>,
     time: i64,
+    moving: i64,
     gain: Option<f64>,
 }
 
@@ -811,10 +834,10 @@ fn block(period: String, from: NaiveDate, to: NaiveDate, items: &[Item]) -> Valu
     for class in SPORT_CLASSES.iter().copied().chain(["all"]) {
         let mut a = Acc::default();
         for i in inside.iter().filter(|i| class == "all" || i.class == class) {
-            a.add(i.distance, i.time, i.gain);
+            a.add(i.distance, i.time, i.moving, i.gain);
         }
         summaries.push(json!({
-            "period": period, "sport_class": class, "count": a.count, "distance_m": a.distance, "total_time_ms": a.time,
+            "period": period, "sport_class": class, "count": a.count, "distance_m": a.distance, "total_time_ms": a.time, "moving_time_ms": a.moving,
             "elevation_gain_m": a.gain, "activities_without_distance": a.no_distance, "activities_without_elevation": a.no_gain,
         }));
     }
@@ -822,14 +845,14 @@ fn block(period: String, from: NaiveDate, to: NaiveDate, items: &[Item]) -> Valu
     let mut days: BTreeMap<(NaiveDate, usize), Acc> = BTreeMap::new();
     for i in &inside {
         let order = SPORT_CLASSES.iter().position(|c| *c == i.class).unwrap_or(SPORT_CLASSES.len());
-        days.entry((i.day, order)).or_default().add(i.distance, i.time, i.gain);
+        days.entry((i.day, order)).or_default().add(i.distance, i.time, i.moving, i.gain);
     }
     let by_day: Vec<Value> = days
         .iter()
         .map(|((day, order), a)| {
             json!({
                 "date": day.to_string(), "sport_class": SPORT_CLASSES.get(*order).copied().unwrap_or("unknown"),
-                "count": a.count, "distance_m": a.distance, "total_time_ms": a.time,
+                "count": a.count, "distance_m": a.distance, "total_time_ms": a.time, "moving_time_ms": a.moving,
             })
         })
         .collect();
@@ -856,7 +879,7 @@ pub async fn dashboard(cfg: &Validated, db: &Db, today: NaiveDate) -> anyhow::Re
     let to = year_to.max(week_to);
 
     let sql = format!(
-        "SELECT x.sport_class, x.start_time_ms, x.distance_m, x.total_time_ms, x.elevation FROM ({BASE}) x \
+        "SELECT x.sport_class, x.start_time_ms, x.distance_m, x.total_time_ms, x.moving_time_ms, x.elevation FROM ({BASE}) x \
          WHERE x.start_time_ms >= ? AND x.start_time_ms < ? AND {}",
         evaluated("x")
     );
@@ -875,6 +898,7 @@ pub async fn dashboard(cfg: &Validated, db: &Db, today: NaiveDate) -> anyhow::Re
                 class: r.get("sport_class"),
                 distance: r.get("distance_m"),
                 time: r.get("total_time_ms"),
+                moving: r.get("moving_time_ms"),
                 gain: r.get("elevation"),
             })
         })

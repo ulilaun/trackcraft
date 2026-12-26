@@ -245,7 +245,7 @@ export function PlanPage() {
                             <span className="truncate">{a.title}</span>
                           </span>
                           <span className="num flex gap-1.5 text-[11px] text-muted">
-                            <span>{hm(a.total_time_ms / 60000)}</span>
+                            <span>{hm(a.moving_time_ms / 60000)}</span>
                             {a.load != null && <span>{num(a.load)}</span>}
                             <span>{t("plan.actualShort")}</span>
                           </span>

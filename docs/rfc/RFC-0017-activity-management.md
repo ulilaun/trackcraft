@@ -55,12 +55,15 @@ Erstellungs-/Änderungszeit und fachliche Revision führen. Tags/Bulkedit/Massen
 3. **Kennzahlen danach**, jeweils aus den Werten vor dem ersten Schnitt neu gerechnet (Uli 06.12.2026):
    - Start: erster verbliebener Punkt, wenn der Anfang abgeschnitten ist, sonst unverändert.
    - Gesamtzeit: bisherige Gesamtzeit minus der Zeit der Schnitte; die Zeit einer Lücke zählt nicht (vom letzten Punkt davor bis zum ersten danach).
+   - Bewegungszeit: aus den verbliebenen Punkten (RFC-0009).
    - Distanz: GPS-Distanz der verbliebenen Punkte (die Dateidistanz, etwa vom Geschwindigkeitssensor, lässt sich nicht zerschneiden); ohne GPS bleibt sie.
    - Herzfrequenz: Mittel der verbliebenen Punkte; ohne Werte bleibt der bisherige.
    - Aufstieg: Hysterese über die verbliebenen Punkte (mit korrigierter Höhe, falls vorhanden); der Dateiwert gilt nicht mehr.
    - Abschnitte und Punkte der Aktivität zählen die verbliebenen; Belastung und Segmentversuche werden neu berechnet. Ein Versuch über eine Lücke kommt nicht zustande (RFC-0016 A1), ein herausgeschnittener Umweg ergibt also keine Abkürzung.
 4. **Sichtbar:** Die Detailseite zeigt das Abzeichen „Bearbeitet“ mit Datum; Aktivitätenliste, Dashboard, Versuche und Bestenlisten zeigen ein **Scherensymbol** mit dem Hinweis „Track bearbeitet“. Bestzeiten daraus zählen normal.
 5. **„Original wiederherstellen“** (`DELETE …/track-edit`, oder alle Schnitte entfernen und speichern) setzt Start, Gesamtzeit, Distanz und Herzfrequenz auf die Werte vor dem ersten Schnitt zurück. Originaldatei und Messpunkte bleiben in jedem Fall unverändert (`track_edits`, RFC-0001); ein Ersetzen der Aktivität beim Import verwirft die Schnitte. Eine Korrektur von Start oder Gesamtzeit von Hand nach dem Schneiden geht beim Wiederherstellen verloren.
+
+**Fahrzeugfahrt finden (#165):** Das Diagramm im Dialog zeigt wahlweise **Höhe oder Geschwindigkeit** (aus GPS-Distanz und Zeit über ±5 s, in km/h bzw. mph, auch beim Laufen keine Pace; Achse ab 0). Der Umschalter erscheint nur, wenn die Aufzeichnung Zeiten hat; die Wahl wird je Browser gemerkt, Vorgabe Höhe. Bei offenem Fahrzeugvermerk (`flagged`, RFC-0008 Abschnitt 5.1) beginnt der Dialog immer mit der Geschwindigkeit, ohne die gemerkte Wahl zu ändern. Dann ist auch der erkannte Abschnitt in Diagramm und Karte gelb hinterlegt, und **„Erkannten Abschnitt auswählen“** schaltet auf „Abschnitt ausschneiden“ und setzt die Auswahl darauf. Sie reicht vom letzten Punkt vor dem Fund bis zum ersten danach, weil der Outlier-Filter die Punkte der Fahrt schon entfernt haben kann. Geschnitten wird erst wie sonst mit „Ausschneiden“ und „Speichern“; die Grenzen lassen sich vorher nachziehen, denn der Fund umfasst nur den Teil über der Grenze. Nach dem Speichern prüft der Server den Vermerk von selbst neu (RFC-0008), ein Quittieren von Hand ist nicht nötig. Beim Erstellen von Segmenten und Strecken bleibt es beim Höhenprofil.
 
 Der Ortsvorschlag (unten) nimmt weiter den ersten gespeicherten Punkt.
 
@@ -72,6 +75,7 @@ Der Ortsvorschlag (unten) nimmt weiter den ersten gespeicherten Punkt.
 2. **Schrittweise beliebig viele Teile** (Uli 17.12.): `POST /activities/{id}/merge` hängt die spätere an die frühere Aktivität an, auch eine schon zusammengefügte; ihre Teile wandern mit. Die frühere bleibt mit ID, **Titel, Beschreibung, Untertyp** und Start (vom ersten Teil, Uli 17.12.; danach normal änderbar), die spätere verschwindet aus Liste und Auswertungen. Vom späteren Teil aus führt der Dialog zur zusammengefügten Aktivität.
 3. **Nichts erfunden:** Originaldateien und Messpunkte bleiben unverändert, die Abschnitte der späteren Aktivität folgen hinter den vorhandenen (`activity_merges`, RFC-0001). Kennzahlen:
    - Gesamtzeit, Distanz, Aufstieg aus der Datei (nur wenn jeder Teil einen hat, sonst Hysterese) und Ausreißer: Summe der Teile. Die **Pause dazwischen zählt nicht**, wie eine Lücke beim Ausschneiden.
+   - Bewegungszeit: neu nach RFC-0009 über die Punkte aller Teile; beim Trennen gelten wieder die Werte der Teile.
    - Herzfrequenz: nach Gesamtzeit gewichtetes Mittel der Teile.
    - Herkunft „Datei“ nur, wenn jeder Teil den Wert aus der Datei hat, sonst „aus den Punkten“.
    - Hysterese, Belastung, Leistung, Segment- und Streckenversuche rechnen neu. Für die Segmentauswertung gilt die Stoppstelle wie ein Timer-Stopp in einer Datei (RFC-0008: Pausen teilen nicht), ein Segment über die Stoppstelle hinweg wird also erst jetzt gefunden; die Pause zählt in seiner Zeit mit wie jede Pause (RFC-0009). Eine ausgeschnittene Stelle an der Stoppstelle bleibt eine Lücke.

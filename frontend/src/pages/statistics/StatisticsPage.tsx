@@ -82,7 +82,7 @@ function Short({ s }: { s: PeriodShortSummary | undefined }) {
       <div className="grid min-w-0">
         <dt className="text-muted">{t("dashboard.time")}</dt>
         <dd className="num whitespace-nowrap text-base font-semibold">
-          {s ? hoursMinutes(s.total_time_ms) : "–"}
+          {s ? hoursMinutes(s.moving_time_ms) : "–"}
           <span className="ml-1 text-xs font-normal text-muted">h</span>
         </dd>
       </div>
@@ -315,7 +315,7 @@ export function StatisticsPage() {
               unit={distanceUnit()}
               sub={total.activities_without_distance > 0 ? t("stats.without", { n: total.activities_without_distance }) : undefined}
             />
-            <KpiCard label={t("list.kpi.time")} value={hoursMinutes(total.total_time_ms)} unit="h" />
+            <KpiCard label={t("list.kpi.time")} value={hoursMinutes(total.moving_time_ms)} unit="h" />
             <KpiCard
               label={t("list.kpi.gain")}
               value={elev(total.elevation_gain_m)}

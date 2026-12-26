@@ -18,6 +18,8 @@ interface Props {
   attribution: string;
   /** Bereiche, die schon herausgeschnitten sind (#106), rot gestrichelt. */
   removed?: Range[];
+  /** Erkannter Fahrzeugabschnitt (#165), breit in Warnfarbe unter der Linie. */
+  vehicle?: Range | null;
   /** `remove`: die Auswahl wird entfernt (rot), sonst bleibt sie (#106). */
   tone?: "keep" | "remove";
   /** Zoomknöpfe unter der Karte; das Profil zoomt mit (#119). */
@@ -30,6 +32,8 @@ interface Props {
 
 /** Farbe für Entferntes (#106), wie `--color-danger`. */
 const DANGER = "#f43f5e";
+/** Farbe des Fahrzeugabschnitts (#165), wie `--color-warn`. */
+const WARN = "#f59e0b";
 
 function token(name: string, fallback: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
@@ -45,12 +49,13 @@ const icon = (cls: string) => L.divIcon({ className: `tc-mk ${cls}`, iconSize: [
  * Karte des Erstellen-Dialogs (RFC-0016): ganze Aufzeichnung abgeblendet, Auswahl hervorgehoben, Start und Ziel
  * als ziehbare Marker, die auf der Linie einrasten.
  */
-export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUrl, attribution, removed, tone = "keep", onFit, grow = false, moved = true }: Props) {
+export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUrl, attribution, removed, vehicle, tone = "keep", onFit, grow = false, moved = true }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const layers = useRef<{
     map: L.Map;
     full: L.Polyline;
+    car: L.Polyline;
     sel: L.Polyline;
     gone: L.LayerGroup;
     s: L.Marker;
@@ -75,6 +80,7 @@ export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUr
     L.tileLayer(tileUrl, { maxZoom: 19, attribution }).addTo(map);
     // Weißer Saum unter der Linie, damit sie auf jeder Kachel sichtbar bleibt (Uli 06.12.2026: Grau war zu unscheinbar)
     L.polyline(ll, { color: "#fff", weight: 8, opacity: 0.85, interactive: false }).addTo(map);
+    const car = L.polyline([], { color: WARN, weight: 18, opacity: 0.8, interactive: false }).addTo(map);
     const full = L.polyline(ll, { color: "#334155", weight: 5, opacity: 0.95 }).addTo(map);
     const gone = L.layerGroup().addTo(map);
     const sel = L.polyline([], { color: tone === "remove" ? DANGER : token("--tc-accent", "#38bdf8"), weight: 6 }).addTo(map);
@@ -141,7 +147,7 @@ export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUr
       const node = m.getElement();
       return node ? attachPointerDrag(node, drag(k === 0 ? "s" : "e")) : () => {};
     });
-    layers.current = { map, full, sel, gone, s, e, cursor };
+    layers.current = { map, full, car, sel, gone, s, e, cursor };
     return () => {
       clearTimeout(hintTimer);
       box.removeEventListener("pointerdown", decide, true);
@@ -164,6 +170,10 @@ export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUr
       ).addTo(l.gone);
     }
   }, [removed, points, tone]);
+
+  useEffect(() => {
+    layers.current?.car.setLatLngs(vehicle ? points.slice(vehicle[0], vehicle[1] + 1).map((p) => L.latLng(p.lat, p.lon)) : []);
+  }, [vehicle, points, tone, tileUrl, attribution]);
 
   useEffect(() => {
     const l = layers.current;

@@ -102,7 +102,7 @@ Other MCP clients that start local servers over stdio are set up the same way.
 | `health` | Health | weight, body fat, muscle and bone mass, BMI |
 
 Answers are compact JSON in metric units; the unit is part of the field name (`distance_km`, `duration_min`,
-`time_s`). Times are in the service's time zone. The assistant writes the sentences itself. Messages from the
+`time_s`). `moving_min` is the time without pauses, `duration_min` the total time. Times are in the service's time zone. The assistant writes the sentences itself. Messages from the
 command are in German.
 
 ## Troubleshooting

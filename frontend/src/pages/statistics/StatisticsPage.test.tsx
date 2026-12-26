@@ -37,6 +37,7 @@ const summary = (sport_class: string, count: number) => ({
   count,
   distance_m: count * 40_000,
   total_time_ms: count * 5_400_000,
+  moving_time_ms: count * 5_400_000,
   elevation_gain_m: count * 500,
   activities_without_distance: 0,
   activities_without_elevation: 0,
@@ -51,10 +52,10 @@ function stats(): StatisticsResponse["data"] {
     last_day: "2026-04-10",
     summaries: [summary("cycling", 3), summary("ebike", 0), summary("running", 1), summary("all", 4)] as StatisticsResponse["data"]["summaries"],
     by_month: [
-      { month: "2026-03", sport_class: "cycling", count: 3, distance_m: 120_000, total_time_ms: 16_200_000, elevation_gain_m: 1500 },
-      { month: "2026-04", sport_class: "running", count: 1, distance_m: 10_000, total_time_ms: 3_000_000, elevation_gain_m: 0 },
+      { month: "2026-03", sport_class: "cycling", count: 3, distance_m: 120_000, total_time_ms: 16_200_000, moving_time_ms: 16_200_000, elevation_gain_m: 1500 },
+      { month: "2026-04", sport_class: "running", count: 1, distance_m: 10_000, total_time_ms: 3_000_000, moving_time_ms: 3_000_000, elevation_gain_m: 0 },
     ],
-    by_week: [{ week: "2026-W10", week_start: "2026-03-02", sport_class: "cycling", count: 3, distance_m: 120_000, total_time_ms: 16_200_000, load: 210 }],
+    by_week: [{ week: "2026-W10", week_start: "2026-03-02", sport_class: "cycling", count: 3, distance_m: 120_000, total_time_ms: 16_200_000, moving_time_ms: 16_200_000, load: 210 }],
     records: [
       { sport_class: "cycling", kind: "distance", value: 61_234, equaled_count: 0, activity: { id: "a1", title: "Große Runde", start_time: "2026-03-05T09:00:00.000Z", sub_sport: null } },
       { sport_class: "running", kind: "speed", value: 12, equaled_count: 1, activity: { id: "r1", title: "Lauf am Fluss", start_time: "2026-04-10T07:00:00.000Z", sub_sport: null } },
@@ -115,8 +116,8 @@ beforeEach(() => {
       if (url.includes("/stats/periods")) {
         return json(200, {
           data: {
-            seasons: seasons.map((s, i) => ({ season_id: s.id, count: 10 + i, distance_m: 400_000, total_time_ms: 72_000_000 })),
-            years: [2026, 2025, 2024].map((year) => ({ year, count: year - 2000, distance_m: 1_000_000, total_time_ms: 36_000_000 })),
+            seasons: seasons.map((s, i) => ({ season_id: s.id, count: 10 + i, distance_m: 400_000, total_time_ms: 72_000_000, moving_time_ms: 72_000_000 })),
+            years: [2026, 2025, 2024].map((year) => ({ year, count: year - 2000, distance_m: 1_000_000, total_time_ms: 36_000_000, moving_time_ms: 36_000_000 })),
           },
         });
       }

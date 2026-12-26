@@ -1,5 +1,5 @@
 // Filter und Sortierung der Aktivitätenliste (RFC-0006 „Aktivitätenliste“); reine Logik ohne React.
-import type { Season, SportClass } from "../../api/client";
+import type { Activity, Season, SportClass } from "../../api/client";
 import { addDays } from "../../utils/format";
 import { SPORT_CLASSES } from "../../utils/sports";
 
@@ -8,6 +8,7 @@ export type SortField =
   | "start_time"
   | "distance_m"
   | "total_time_ms"
+  | "moving_time_ms"
   | "avg_speed_kmh"
   | "elevation_gain_m"
   | "avg_heart_rate_bpm"
@@ -34,6 +35,8 @@ export interface ListFilter {
   sub: string | null;
   /** Strecke (RFC-0016): nur Aktivitäten mit gültigem Versuch darauf. */
   route: string | null;
+  /** Nur Aktivitäten mit offenem Fahrzeugvermerk (#165), in der Adresse `fahrzeug=1`. */
+  vehicle: boolean;
   sort: SortField;
   desc: boolean;
 }
@@ -65,13 +68,14 @@ export function readFilter(p: URLSearchParams): ListFilter {
   const sortRaw = p.get("sort") ?? "-start_time";
   const desc = sortRaw.startsWith("-");
   const field = sortRaw.replace(/^-/, "");
-  const fields: SortField[] = ["title", "start_time", "distance_m", "total_time_ms", "avg_speed_kmh", "elevation_gain_m", "avg_heart_rate_bpm", "load", "avg_power_w", "tss"];
+  const fields: SortField[] = ["title", "start_time", "distance_m", "total_time_ms", "moving_time_ms", "avg_speed_kmh", "elevation_gain_m", "avg_heart_rate_bpm", "load", "avg_power_w", "tss"];
   return {
     period: readPeriod(p),
     q: p.get("q") ?? "",
     sport,
     sub: sport ? p.get("sub") : null,
     route: p.get("strecke") || null,
+    vehicle: p.get("fahrzeug") === "1",
     sort: fields.includes(field as SortField) ? (field as SortField) : "start_time",
     desc: fields.includes(field as SortField) ? desc : true,
   };
@@ -84,6 +88,7 @@ export function writeFilter(f: ListFilter): URLSearchParams {
   if (f.sport) p.set("sport", f.sport);
   if (f.sport && f.sub) p.set("sub", f.sub);
   if (f.route) p.set("strecke", f.route);
+  if (f.vehicle) p.set("fahrzeug", "1");
   if (f.sort !== "start_time" || !f.desc) p.set("sort", `${f.desc ? "-" : ""}${f.sort}`);
   return p;
 }
@@ -168,6 +173,7 @@ export function apiQuery(
   if (f.sport) p.set("sport_class", f.sport);
   if (f.sport && f.sub) p.set("sub_sport", f.sub);
   if (f.route) p.set("route_id", f.route);
+  if (f.vehicle) p.set("vehicle", "flagged");
   p.set("sort", `${f.desc ? "-" : ""}${f.sort}`);
   p.set("limit", String(limit));
   p.set("offset", String(offset));
@@ -178,4 +184,9 @@ export function apiQuery(
 export function yearChoices(withData: number[], current: number, picked: number | null): number[] {
   const all = new Set([...withData, current, ...(picked != null ? [picked] : [])]);
   return [...all].sort((a, b) => b - a);
+}
+
+/** Pausen ab einer Sekunde, also Bewegungszeit und Gesamtzeit sichtbar verschieden (#164). */
+export function hasPauses(a: Pick<Activity, "total_time_ms" | "moving_time_ms">): boolean {
+  return a.total_time_ms - a.moving_time_ms >= 1000;
 }
