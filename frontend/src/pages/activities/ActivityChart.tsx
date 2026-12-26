@@ -54,10 +54,10 @@ function xFmt(x: XAxisKind, v: number, precise = false): string {
 
 function Select<T extends string>(props: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
-    <label className="flex items-center gap-1.5 text-xs text-muted">
-      {props.label}
+    <label className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+      <span className="whitespace-nowrap">{props.label}</span>
       <select
-        className="rounded-lg border border-line bg-card-2 px-2 py-1 text-sm text-text"
+        className="min-w-0 rounded-lg border border-line bg-card-2 px-2 py-1 text-sm text-text"
         value={props.value}
         onChange={(e) => props.onChange(e.target.value as T)}
       >
@@ -164,7 +164,7 @@ export const ActivityChart = memo(function ActivityChart({
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">{t("detail.chart.title")}</h2>
         <span className="flex-1" />
-        <span className="flex items-center gap-1.5">
+        <span className="flex min-w-0 max-w-full items-center gap-1.5">
           <Select label={t("detail.chart.curve1")} value={c1} options={channelOptions} onChange={setC1} />
           <SmoothingSelect
             value={smoothing[c1]}
@@ -173,7 +173,7 @@ export const ActivityChart = memo(function ActivityChart({
             testId="smoothing-1"
           />
         </span>
-        <span className="flex items-center gap-1.5">
+        <span className="flex min-w-0 max-w-full items-center gap-1.5">
           <Select
             label={t("detail.chart.curve2")}
             value={c2}
