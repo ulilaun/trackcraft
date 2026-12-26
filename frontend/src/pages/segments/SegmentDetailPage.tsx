@@ -286,7 +286,7 @@ export function SegmentDetailPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {s.kind === "route" && (
-              <Link to={`/aktivitaeten?zeitraum=alle&strecke=${s.id}&sort=total_time_ms`} className={textButton}>
+              <Link to={`/aktivitaeten?zeitraum=alle&strecke=${s.id}&sort=moving_time_ms`} className={textButton}>
                 <ListFilter size={14} />
                 {t("segment.compare")}
               </Link>

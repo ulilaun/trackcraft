@@ -12,6 +12,7 @@ const EMPTY: PeriodSummary = {
   count: 0,
   distance_m: 0,
   total_time_ms: 0,
+  moving_time_ms: 0,
   elevation_gain_m: 0,
   activities_without_distance: 0,
   activities_without_elevation: 0,
@@ -75,7 +76,7 @@ export function weekDays(block: PeriodBlock, units: PlannedUnit[]): WeekDay[] {
   const out: WeekDay[] = [];
   for (let day = block.from, i = 0; i < 7; day = addDays(day, 1), i++) {
     const done = zeroBySport();
-    for (const b of block.by_day.filter((x) => x.date === day)) done[b.sport_class] += b.total_time_ms / 60_000;
+    for (const b of block.by_day.filter((x) => x.date === day)) done[b.sport_class] += b.moving_time_ms / 60_000;
     const plan = units.filter((u) => u.date === day && u.status !== "skipped");
     const first = STACK_ORDER.find((c) => done[c] > 0);
     out.push({

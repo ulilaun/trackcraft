@@ -59,7 +59,7 @@ export function metricTiles(a: ActivityDetail, b: ActivityDetail): Tile[] {
   const add = (key: string, label: TextKey, va: string, vb: string, d: { diff: string; tone: Tone }) =>
     tiles.push({ key, label: t(label), a: va, b: vb, ...d });
 
-  add("time", "compare.row.time", duration(a.total_time_ms), duration(b.total_time_ms), signed(sec(a.total_time_ms), sec(b.total_time_ms), duration, 1000, true));
+  add("time", "compare.row.time", duration(a.moving_time_ms), duration(b.moving_time_ms), signed(sec(a.moving_time_ms), sec(b.moving_time_ms), duration, 1000, true));
   add(
     "distance",
     "compare.row.distance",

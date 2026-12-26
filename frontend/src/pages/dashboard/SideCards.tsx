@@ -122,7 +122,7 @@ export function MonthCard({ block }: { block: PeriodBlock }) {
     <Card title={t("dashboard.month", { month: monthTitle(block.period) })} className={`flex flex-col ${ITEM}`}>
       <div className="grid grid-cols-3 gap-2">
         <Kpi label={t("dashboard.count")} value={num(total.count)} />
-        <Kpi label={t("dashboard.time")} value={hoursMinutes(total.total_time_ms)} unit="h" />
+        <Kpi label={t("dashboard.time")} value={hoursMinutes(total.moving_time_ms)} unit="h" />
         <Kpi label={t("dashboard.distance")} value={dist(total.distance_m)} unit={distanceUnit()} />
       </div>
       <div className="mt-1 min-h-12 flex-1">
@@ -139,7 +139,7 @@ export function YearCard({ block }: { block: PeriodBlock }) {
     <Card title={t("dashboard.year", { year: block.period })} className={`flex flex-col ${ITEM}`}>
       <div className="mt-auto grid grid-cols-3 gap-2">
         <Kpi label={t("dashboard.count")} value={num(total.count)} />
-        <Kpi label={t("dashboard.time")} value={hoursMinutes(total.total_time_ms)} unit="h" />
+        <Kpi label={t("dashboard.time")} value={hoursMinutes(total.moving_time_ms)} unit="h" />
         <Kpi label={t("dashboard.distance")} value={dist(total.distance_m)} unit={distanceUnit()} />
       </div>
     </Card>

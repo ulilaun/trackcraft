@@ -53,11 +53,23 @@ Zeitpunkte nur UTC; aktuelle TOML-Zeitzone für Kalender/Anzeige. Das gilt bewus
 Kennzahlquelle [RFC-0008](RFC-0008-activity-import-and-processing-pipeline.md):
 
 - Distanz: Dateiwert (vorhanden und größer 0) vor GPS-Berechnung auf WGS84 ohne Höhe.
-- Gesamtzeit inklusive Pausen/Unterbrechungen als einzige Zeitkennzahl; Quelle Datei, sonst erster/letzter GPS-Punkt, sonst manuelle Eingabe beim Import.
-- Durchschnitt Distanz/Gesamtzeit. Keine Bewegungszeit, kein Bewegungsdurchschnitt.
+- Gesamtzeit inklusive Pausen/Unterbrechungen; Quelle Datei, sonst erster/letzter GPS-Punkt, sonst manuelle Eingabe beim Import.
+- Bewegungszeit: Gesamtzeit ohne Pausen, siehe „Bewegungszeit“ (seit #164, Uli 26.12.2026; vorher ausdrücklich nicht vorgesehen).
+- Durchschnitt Distanz/Bewegungszeit.
 - Höhen: Dateiwert (vorhanden und größer 0), sonst Hysterese über die Messpunkte aus dem veröffentlichten Stand. Segmenthöhen aus der Referenz mit Hysterese (RFC-0008).
 
 Unbekannt nicht null, Herkunft anzeigen.
+
+### Bewegungszeit
+
+Zwei Quellen, der kürzere Wert gilt. Der Timer läuft beim Stehen ohne Auto-Pause weiter, und die Messpunkte kennen kein Stoppen in Bewegung.
+
+1. **Messpunkte:** Je Abschnitt zählt die Zeit zwischen den Punkten ohne Pausen. Pause ist ein Zeitraum ab `min_pause_s` (Vorgabe 10 s), in dem alle Punkte im Umkreis der Strecke bleiben, die man mit der Mindestgeschwindigkeit in `min_pause_s` zurücklegt (2 km/h: 5,6 m). Das verträgt das Wandern der GPS-Position im Stand. Bei einer Lücke ab `min_pause_s` zwischen zwei Punkten entscheidet deren Durchschnittsgeschwindigkeit: Ein Tunnel zählt, eine Einkehr nicht. Fehlt an einem Ende die Position, ist eine Lücke ab 60 s eine Pause. Lücken zwischen Abschnitten (GPX-Segmente, Schnitte, zusammengefügte Teile) zählen nie.
+2. **Gerät:** die Timerzeit der FIT-Session, wenn sie mindestens `min_pause_s` kürzer als die verstrichene Zeit ist, das Gerät also Stopps oder Auto-Pause aufgezeichnet hat. Bei zusammengefügten Aktivitäten die Summe, wenn jeder Teil einen solchen Wert hat. Für einen zugeschnittenen Track gelten nur die Messpunkte.
+
+Die Mindestgeschwindigkeit ist 2 km/h, beim Wandern, Gehen und Schwimmen 1 km/h (`[processing.moving_time]`, RFC-0021). Ohne Positionen und ohne Gerätewert sind Pausen nicht bestimmbar, dann gilt die Gesamtzeit (`moving_time_origin` = `total_time`). Die Bewegungszeit ist nie länger als die Gesamtzeit, auch nach deren Korrektur von Hand.
+
+**Verwendung:** Durchschnitt, Summen in Liste, Dashboard und Statistik, Ist-Dauer im Plan und Vergleich. Die Gesamtzeit bleibt für den Rekord „Längste Gesamtzeit“, die Dublettenprüfung, das Schätzen der Belastung ohne Puls und als Angabe neben der Bewegungszeit. Zeiten von Segment- und Streckenversuchen enthalten Pausen wie bisher.
 
 ## Aktivitätsrekorde
 
@@ -66,7 +78,7 @@ Je Benutzer und Sportklasse cycling/ebike/running/skiing (swimming und studio oh
 - Längste Distanz.
 - Größter Aufstieg.
 - Längste Gesamtzeit.
-- Höchster Durchschnitt (Distanz/Gesamtzeit), kein Mindestumfang.
+- Höchster Durchschnitt (Distanz/Bewegungszeit), kein Mindestumfang.
 
 Fehlender Wert schließt nur jeweilige Kategorie aus. Manuell eingegebene Gesamtzeit zählt wie ein Dateiwert. Nach Nachimport/Korrektur/Löschung neu berechnen. Vergleich gerundet wie angezeigt: Distanz auf 10 m, Aufstieg auf 1 m, Gesamtzeit auf 1 s, Durchschnitt auf 0,1 km/h, beim Laufen als Pace auf 1 s/km (kleinere Pace gewinnt, RFC-0006), halbe Werte aufrunden; dies ist zugleich die Anzeigegenauigkeit. Bei Gleichstand behält die frühere Aktivität (nach ggf. korrigiertem Start) den Rekord, die spätere gilt als Einstellung.
 

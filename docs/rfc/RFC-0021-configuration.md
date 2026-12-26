@@ -51,6 +51,9 @@ Spalte „Wirkung“: **Neuberechnung** löst eine versionierte Neuberechnung au
 | `[processing.vehicle_detection] max_pause_s` | optional, Vorgabe `60` | Import | nein |
 | `[processing.vehicle_detection.peak_speed_kmh]` | optional (Tabelle `source_sport` auf km/h, Untersport erbt vom Sport, ohne Eintrag keine Prüfung) | Import | nein |
 | `[processing.vehicle_detection.avg_speed_kmh]` | optional (wie `peak_speed_kmh`) | Import | nein |
+| `[processing.moving_time] min_pause_s` | optional, Vorgabe `10`: Stillstand ab dieser Dauer ist eine Pause (RFC-0009) | Neuberechnung der Bewegungszeit im Hintergrund | nein |
+| `[processing.moving_time] default_min_speed_kmh` | optional, Vorgabe `2.0`: langsamer gilt als Stillstand | wie `min_pause_s` | nein |
+| `[processing.moving_time.min_speed_kmh]` | optional (Tabelle `source_sport` auf km/h, Untersport erbt vom Sport), Vorgabe `1.0` für `hiking`, `walking`, `mountaineering` und `swimming`; eine eigene Tabelle ersetzt diese Vorgaben | wie `min_pause_s` | nein |
 | `[segments] minimum_length_m` | optional, Vorgabe `20.0` | nur bei Segmenterstellung, kein Gate rückwirkend | ja |
 | `[segments] route_edge_m` | optional, Vorgabe `1000.0` | nur bei Streckenerstellung: größter Abstand von Start/Ziel zum Rand des Abschnitts (RFC-0016) | ja |
 | `[segments] route_loop_radius_m` | optional, Vorgabe `750.0` | automatische Kategorie von Strecken: Start und Ziel höchstens so weit auseinander = Rundkurs bzw. Hin & zurück; beim Start neu eingeordnet (RFC-0016) | ja |
@@ -184,6 +187,16 @@ e_biking = 90.0
 running  = 20.0
 cycling  = 70.0
 e_biking = 70.0
+
+[processing.moving_time]
+min_pause_s           = 10
+default_min_speed_kmh = 2.0
+
+[processing.moving_time.min_speed_kmh]
+hiking         = 1.0
+walking        = 1.0
+mountaineering = 1.0
+swimming       = 1.0
 
 [segments]
 minimum_length_m = 20.0

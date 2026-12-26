@@ -77,6 +77,7 @@ describe("Balken und Rekorde", () => {
     count: 1,
     distance_m: km * 1000,
     total_time_ms: h * 3_600_000,
+    moving_time_ms: h * 3_600_000,
     elevation_gain_m: 0,
   });
 
@@ -101,8 +102,8 @@ describe("Balken und Rekorde", () => {
 
   it("Wochen lückenlos mit ISO-Nummer, Zeit in Stunden", () => {
     const w: WeekBucket[] = [
-      { week: "2026-W01", week_start: "2025-12-29", sport_class: "cycling", count: 1, distance_m: 0, total_time_ms: 5_400_000, load: 80 },
-      { week: "2026-W03", week_start: "2026-01-12", sport_class: "running", count: 1, distance_m: 0, total_time_ms: 1_800_000, load: 40 },
+      { week: "2026-W01", week_start: "2025-12-29", sport_class: "cycling", count: 1, distance_m: 0, total_time_ms: 5_400_000, moving_time_ms: 5_400_000, load: 80 },
+      { week: "2026-W03", week_start: "2026-01-12", sport_class: "running", count: 1, distance_m: 0, total_time_ms: 1_800_000, moving_time_ms: 1_800_000, load: 40 },
     ];
     const bars = weekBars(w, "time");
     expect(bars.map((b) => [b.label, b.cycling, b.running])).toEqual([

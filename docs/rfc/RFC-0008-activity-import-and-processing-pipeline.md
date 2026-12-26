@@ -158,10 +158,11 @@ Die Meldung (`lock_reason`, RFC-0003) nennt Beginn und Ende des ersten erkannten
 | Kennzahl | Quellenreihenfolge | Hinweis |
 | :--- | :--- | :--- |
 | Distanz | Dateiwert (vorhanden und größer 0, 0 gilt als fehlend), sonst GPS-Berechnung auf WGS84 ohne Höhe über die gefilterten Punkte je Abschnitt | sonst unbekannt (`NULL`) |
-| Gesamtzeit (inklusive Pausen) | Dateiwert, sonst erster bis letzter GPS-Punkt, sonst manuelle Eingabe | Herkunft wird gespeichert, keine Bewegungszeit |
+| Gesamtzeit (inklusive Pausen) | Dateiwert, sonst erster bis letzter GPS-Punkt, sonst manuelle Eingabe | Herkunft wird gespeichert |
+| Bewegungszeit (ohne Pausen) | kürzerer Wert aus Messpunkten und Timerzeit der FIT-Session (RFC-0009 „Bewegungszeit“) | ohne Positionen und Gerätewert gilt die Gesamtzeit |
 | Start | Dateiwert, sonst erster Punkt, sonst manuelle Eingabe | jede Aktivität hat einen Start |
 | Aufstieg | Dateiwert (größer 0), sonst Hysterese über die Höhen der gespeicherten Messpunkte. Nach „Höhe korrigieren“ mit Methode `dem` (RFC-0017) nur noch die Hysterese über die korrigierten Höhen; der Dateiwert bleibt als Gerätewert sichtbar. Methode `offset` ändert den Aufstieg nicht | Hysteresewert gehört zur Berechnungsversion (RFC-0007), fehlende Höhe ist unbekannt, nicht 0 |
-| Durchschnitt | Distanz geteilt durch Gesamtzeit | bei Gesamtzeit 0 oder fehlender Distanz kein Wert, Herkunft wird angezeigt |
+| Durchschnitt | Distanz geteilt durch Bewegungszeit | bei Bewegungszeit 0 oder fehlender Distanz kein Wert, Herkunft wird angezeigt |
 | Durchschnittliche Herzfrequenz | Dateiwert (FIT-Session, größer 0), sonst Mittelwert der Herzfrequenzwerte der Messpunkte, falls vorhanden | sonst unbekannt, nur Anzeigewert ohne HF-Analyse, Herkunft in `heart_rate_origin` |
 
 Nach „Track zuschneiden“ (RFC-0017) gelten für Start, Gesamtzeit, Distanz, Aufstieg und Herzfrequenz die dort beschriebenen Regeln über die verbliebenen Punkte.

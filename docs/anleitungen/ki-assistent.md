@@ -103,7 +103,7 @@ Andere MCP-Clients, die lokale Server über stdio starten, richtest du genauso e
 | `health` | Gesundheit | Gewicht, Körperfett, Muskel- und Knochenmasse, BMI |
 
 Die Antworten sind knappes JSON in metrischen Einheiten; die Einheit steht im Feldnamen (`distance_km`,
-`duration_min`, `time_s`). Zeiten gelten in der Zeitzone des Dienstes. Den Satz formuliert der Assistent selbst.
+`duration_min`, `time_s`). `moving_min` ist die Zeit ohne Pausen, `duration_min` die Gesamtzeit. Zeiten gelten in der Zeitzone des Dienstes. Den Satz formuliert der Assistent selbst.
 
 ## Wenn es nicht klappt
 

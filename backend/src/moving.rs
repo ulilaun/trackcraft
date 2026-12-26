@@ -1,9 +1,10 @@
 //! Bewegungszeit (#164, Uli 26.12.2026, RFC-0009 „Bewegungszeit“): Gesamtzeit ohne Pausen.
 //!
-//! - **Gerät**: Hat die Uhr selbst Pausen aufgezeichnet (Timerzeit der FIT-Session deutlich kürzer als die verstrichene
-//!   Zeit), gilt ihre Timerzeit.
-//! - **Messpunkte**: Sonst zählt Stillstand ab `min_pause_s` als Pause. Lücken zwischen Abschnitten zählen nie, wie bei
-//!   der Distanz; ein geschnittener Track rechnet immer aus den verbliebenen Punkten.
+//! - **Messpunkte**: Stillstand ab `min_pause_s` zählt als Pause. Lücken zwischen Abschnitten zählen nie, wie bei der
+//!   Distanz.
+//! - **Gerät**: Hat es selbst Pausen aufgezeichnet (Timerzeit der FIT-Session deutlich kürzer als die verstrichene
+//!   Zeit) und ist seine Timerzeit kürzer als der Wert aus den Punkten, gilt sie. Ein geschnittener Track rechnet immer
+//!   aus den verbliebenen Punkten.
 //! - **Unbekannt** (keine Positionen und kein Gerätewert): `NULL`, dann gilt beim Lesen die Gesamtzeit.
 //!
 //! Zuschneiden, Zusammenfügen und Trennen rechnen in ihrer Transaktion neu ([`recompute`]). Den Bestand und geänderte
@@ -92,6 +93,16 @@ pub fn from_points(sections: &[Vec<Point>], cfg: &MovingTimeSection, source_spor
     Some(sections.iter().map(|s| section_moving_ms(s, cfg.min_pause_s as i64 * 1000, min_kmh)).sum())
 }
 
+/// Der kürzere Wert gilt: Der Timer läuft beim Stehen ohne Auto-Pause weiter, und die Messpunkte kennen kein Stoppen in
+/// Bewegung.
+fn combine(device: Option<i64>, points: Option<i64>) -> (Option<i64>, Option<&'static str>) {
+    match (device, points) {
+        (Some(d), Some(p)) if p < d => (Some(p), Some("gps_points")),
+        (Some(d), _) => (Some(d), Some("file")),
+        (None, p) => (p, p.map(|_| "gps_points")),
+    }
+}
+
 /// Rechnet die Bewegungszeit aus den geltenden Punkten und dem gemerkten Gerätewert neu. `true`, wenn sie sich ändert.
 pub async fn recompute(cfg: &Validated, conn: &mut SqliteConnection, id: &str) -> anyhow::Result<bool> {
     let r = sqlx::query(
@@ -101,16 +112,12 @@ pub async fn recompute(cfg: &Validated, conn: &mut SqliteConnection, id: &str) -
     .bind(id)
     .fetch_one(&mut *conn)
     .await?;
-    let device: Option<i64> = r.get("device_moving_ms");
-    let (ms, origin) = match device {
-        Some(ms) if !r.get::<bool, _>("edited") => (Some(ms), Some("file")),
-        _ => {
-            let sections = crate::calculation::sections(&mut *conn, id).await?;
-            let sport: Option<String> = r.get("source_sport");
-            let ms = from_points(&sections, &cfg.raw.processing.moving_time, sport.as_deref());
-            (ms, ms.map(|_| "gps_points"))
-        }
-    };
+    let sections = crate::calculation::sections(&mut *conn, id).await?;
+    let sport: Option<String> = r.get("source_sport");
+    let points = from_points(&sections, &cfg.raw.processing.moving_time, sport.as_deref());
+    // Die Timerzeit gilt für die ganze Aufzeichnung, nicht für einen geschnittenen Track
+    let device: Option<i64> = if r.get("edited") { None } else { r.get("device_moving_ms") };
+    let (ms, origin) = combine(device, points);
     if ms == r.get::<Option<i64>, _>("moving_time_ms") && origin == r.get::<Option<String>, _>("moving_time_origin").as_deref() {
         return Ok(false);
     }
@@ -273,6 +280,15 @@ mod tests {
         ];
         assert_eq!(from_points(&[pts], &cfg(), None), None);
         assert_eq!(from_points(&[], &cfg(), None), None);
+    }
+
+    #[test]
+    fn shorter_value_wins() {
+        assert_eq!(combine(Some(100), Some(90)), (Some(90), Some("gps_points")));
+        assert_eq!(combine(Some(100), Some(110)), (Some(100), Some("file")));
+        assert_eq!(combine(Some(100), None), (Some(100), Some("file")));
+        assert_eq!(combine(None, Some(90)), (Some(90), Some("gps_points")));
+        assert_eq!(combine(None, None), (None, None));
     }
 
     #[test]

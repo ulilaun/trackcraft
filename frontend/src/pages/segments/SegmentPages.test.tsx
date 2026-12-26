@@ -348,7 +348,7 @@ describe("Segmentseite", () => {
     expect(screen.getByRole("status").textContent).toContain("40 von 212");
     current = { ...current, history: { status: "complete", processed_items: 212, total_items: 212 } };
     fireEvent.click(screen.getByText("Aktivitäten vergleichen"));
-    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/aktivitaeten?zeitraum=alle&strecke=r1&sort=total_time_ms"));
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/aktivitaeten?zeitraum=alle&strecke=r1&sort=moving_time_ms"));
   });
 
   it("Strecke: Name und Ort auf die Aktivitäten übernehmen, mit Anzahl vorher (#23)", async () => {

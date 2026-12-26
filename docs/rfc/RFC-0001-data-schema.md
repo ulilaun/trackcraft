@@ -324,6 +324,12 @@ CREATE TABLE data_state (
 - `access_usage`: Nutzung je Zugang, lokalem Tag und Operation (`count`, `first_at_ms`, `last_at_ms`, `ON DELETE CASCADE`), ein Jahr aufbewahrt.
 - `audit_log` kennt zusätzlich die Aktion `access` und die Objektart `access_token` für abgewiesene Anfragen mit Token (Tabelle neu aufgebaut, Inhalt übernommen).
 
+### Bewegungszeit (Schemaversion 37, #164)
+
+- `activities.moving_time_ms` und `moving_time_origin` (`file` = Timer des Geräts, `gps_points`): Bewegungszeit nach RFC-0009; `NULL` = nicht bestimmbar oder noch nicht berechnet, dann gilt die Gesamtzeit.
+- `device_moving_ms`: Timerzeit aus der FIT-Session, nur wenn das Gerät Pausen aufgezeichnet hat. Sie bleibt beim Zuschneiden stehen.
+- `moving_time_rule`: Regelversion und Schwellen, mit denen die Originaldatei zuletzt gelesen wurde. Fehlt der Stand oder weicht er ab, rechnet ein Hintergrundlauf die Aktivität neu, so auch den Bestand nach der Migration. Ist das Original nicht lesbar, gelten die Messpunkte.
+
 ## 3. Zuordnung zu den Fachregeln
 
 | Regel | Umsetzung |
@@ -336,7 +342,7 @@ CREATE TABLE data_state (
 | Fehlende Werte sind unbekannt, nie 0 (RFC-0009) | `distance_m`, `elevation_gain_file_m`, `hysteresis_gain_m` und `avg_heart_rate_bpm` nullable, `*_origin` genau dann gesetzt, wenn der Wert vorhanden ist |
 | Durchschnittliche Herzfrequenz in KPI-Leiste und Feed (RFC-0006, RFC-0018), keine HF-Analysen (RFC-0009) | `avg_heart_rate_bpm` mit `heart_rate_origin` (`file` oder `points`), nur als Anzeigewert |
 | Ort als freies Feld (RFC-0006, RFC-0018) | `activities.location`, optional, ohne Geocoding oder externe Quelle |
-| Keine Bewegungszeit (ADR-0001) | keine entsprechende Spalte |
+| Bewegungszeit neben der Gesamtzeit (ADR-0001, RFC-0009, Schemaversion 37) | `moving_time_ms`, `moving_time_origin`, `device_moving_ms`, `moving_time_rule` |
 | Importabschluss getrennt von Auswertung (ADR-0001) | `processing_status` gilt nur für die Auswertung; eine Aktivität existiert erst nach abgeschlossenem Import |
 | Outlier-Filter (RFC-0008) | `filtered_outliers_count`, `max_speed_threshold_kmh` (`NULL`, wenn der Filter nicht angewendet wurde) |
 | Segment: vollständige Referenz, kopiert, ohne Bezug zu Quelle oder Originaldatei (ADR-0005) | `segments.reference` (BLOB), kein Verweis auf Aktivität oder Datei |

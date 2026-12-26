@@ -35,7 +35,7 @@ const signedTime = (min: number) => (Math.round(min) === 0 ? "±0:00" : `${min >
 function Comparison({ u }: { u: PlannedUnit }) {
   const a = u.actual;
   if (!a) return null;
-  const actMin = a.total_time_ms / 60000;
+  const actMin = a.moving_time_ms / 60000;
   const rows: [string, string, string, string][] = [
     [t("plan.duration"), hm(u.load.minutes), hm(actMin), signedTime(actMin - u.load.minutes)],
     [t("plan.load"), num(u.load.total), a.load != null ? num(a.load) : "–", a.load != null ? signedNum(a.load - u.load.total) : "–"],

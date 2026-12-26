@@ -36,7 +36,7 @@ function effort(segment_id: string, activity_id: string, duration_ms: number | n
 describe("activityCompareModel", () => {
   const a: ActivityDetail = { ...activity({ id: "a" }), training_load: load(80, [60, 600]) };
   const b: ActivityDetail = {
-    ...activity({ id: "b", total_time_ms: 3_480_000, distance_m: 25_500, avg_speed_kmh: 26.4, avg_heart_rate_bpm: 135, elevation_gain_m: 312 }),
+    ...activity({ id: "b", total_time_ms: 3_480_000, moving_time_ms: 3_480_000, distance_m: 25_500, avg_speed_kmh: 26.4, avg_heart_rate_bpm: 135, elevation_gain_m: 312 }),
     training_load: load(95.4, [30, 900]),
   };
   const tiles = (x: ActivityDetail, y: ActivityDetail) => Object.fromEntries(metricTiles(x, y).map((r) => [r.key, r]));
@@ -44,7 +44,7 @@ describe("activityCompareModel", () => {
   it("zeigt den Unterschied B − A mit Vorzeichen", () => {
     const r = tiles(a, b);
     expect(Object.keys(r)).toEqual(["time", "distance", "speed", "hr", "gain", "load"]);
-    expect(r.time).toMatchObject({ a: "1:00:00", b: "58:00", diff: "−2:00", label: "Dauer" });
+    expect(r.time).toMatchObject({ a: "1:00:00", b: "58:00", diff: "−2:00", label: "Bewegungszeit" });
     expect(r.distance).toMatchObject({ diff: "+0,50 km" });
     expect(r.speed).toMatchObject({ a: "25,0 km/h", diff: "+1,4 km/h" });
     expect(r.hr).toMatchObject({ diff: "+7 bpm" });

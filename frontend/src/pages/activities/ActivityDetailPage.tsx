@@ -80,6 +80,12 @@ function originText(origin: string | null, key: "elevation" | "distance" | "time
   return text === k ? undefined : text;
 }
 
+/** Gesamtzeit neben der Bewegungszeit (#164), dazu eine Korrektur oder Eingabe von Hand. */
+function timeText(a: Activity): string | undefined {
+  const total = a.moving_time_origin === "total_time" ? undefined : t("detail.kpi.movingSub", { time: duration(a.total_time_ms) });
+  return [total, originText(a.total_time_origin, "time")].filter(Boolean).join(" · ") || undefined;
+}
+
 /** Herkunft des Aufstiegs; nach einer Höhenkorrektur (#105) mit Gerätewert. */
 function elevationText(a: Activity): string | undefined {
   const c = a.elevation_correction;
@@ -256,7 +262,11 @@ export function ActivityDetailPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="grid grid-cols-2 content-start gap-4 lg:col-span-5">
           <KpiCard label={t("detail.kpi.distance")} value={dist(a.distance_m)} unit={distanceUnit()} sub={originText(a.distance_origin, "distance")} />
-          <KpiCard label={t("detail.kpi.time")} value={duration(a.total_time_ms)} sub={originText(a.total_time_origin, "time")} />
+          <KpiCard
+            label={t(a.moving_time_origin === "total_time" ? "detail.kpi.time" : "detail.kpi.moving")}
+            value={duration(a.moving_time_ms)}
+            sub={timeText(a)}
+          />
           <KpiCard label={t(running ? "detail.kpi.pace" : "detail.kpi.avg")} value={avg.value} unit={avg.unit} />
           <KpiCard
             label={t("detail.kpi.gain")}

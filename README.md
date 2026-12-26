@@ -51,6 +51,7 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 - Titel, Sportart, Ort, Beschreibung und Zeit bearbeiten; ein leerer Ort wird aus deinen anderen Aktivitäten oder per OpenStreetMap vorgeschlagen. Löschen mit Vorschau, was dabei wegfällt.
 - Zwei ähnliche Aktivitäten vergleichen: Kacheln mit dem Unterschied, beide Tracks auf einer Karte mit den gemeinsamen Segmenten daneben, Diagramm beider Aktivitäten über der Distanz synchron zur Karte, mit Pulszonen und auch für Leistung und Trittfrequenz.
 - Track zuschneiden: Start oder Ende abschneiden (Aufzeichnung im Auto vergessen) oder einen Abschnitt als Lücke ausschneiden; nur Punkte wegnehmen, sichtbar markiert, jederzeit zurücknehmbar. Das Profil zeigt dabei wahlweise Zeit oder Distanz und zoomt auf die Auswahl.
+- **Bewegungszeit:** Pausen werden erkannt und zählen nicht im Schnitt, in Summen und im Plan; die Gesamtzeit steht daneben.
 - Aktivitäten zusammenfügen: versehentlich gestoppt und neu gestartet? Den direkten Nachfolger anhängen, auch mehrmals; die Pause zählt nicht, ein Segment über die Stoppstelle wird gefunden, „Wieder trennen“ macht alles rückgängig.
 - Zuschneiden, Zusammenfügen und Höhe korrigieren starten im Bearbeiten-Dialog; wer abbricht, landet wieder dort.
 - **Höhe korrigieren:** fehlende oder ungenaue GPS-Höhen auf Wunsch durch das Höhenmodell Copernicus GLO-30 ersetzen oder beim Barometer den Verlauf behalten und nur den Versatz am Start angleichen, mit Vorschau; die Originaldatei bleibt unverändert, die Korrektur lässt sich zurücknehmen.
