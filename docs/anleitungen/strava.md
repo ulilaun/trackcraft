@@ -46,7 +46,7 @@ wenn der Import erledigt ist.
 
 ## 3. Reihenfolge mit Garmin Connect
 
-Nutzt du auch den Abruf aus Garmin Connect (Einstellungen → Garmin Connect), kommt es auf die Reihenfolge an:
+Nutzt du auch den Abruf aus Garmin Connect (Einstellungen → Quellen), kommt es auf die Reihenfolge an:
 
 - **Erst Strava, dann Garmin** ist der bequeme Weg. Der Garmin-Abruf erkennt Aktivitäten, die schon da sind, und
   verknüpft sie ohne Rückfrage.
@@ -58,7 +58,7 @@ Nutzt du auch den Abruf aus Garmin Connect (Einstellungen → Garmin Connect), k
 
 ## 4. In TrackCraft importieren
 
-1. In TrackCraft die Seite **Import** öffnen.
+1. In TrackCraft die Seite **Daten** öffnen (Reiter **Abruf & Import**).
 2. Das ZIP von Strava unverändert in das Feld ziehen oder über **Dateien auswählen** wählen. TrackCraft erkennt den
    Export an `activities.csv` und nennt vorab, wie viele Aktivitäten importiert und wie viele übersprungen werden
    (TCX-Dateien und Aktivitäten ohne Datei).

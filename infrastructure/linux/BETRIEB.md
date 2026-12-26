@@ -103,7 +103,7 @@ Eine NAS-Freigabe auf dem Proxmox-Host einhängen und per Bind-Mount in den Cont
 
 Gespeicherte Geheimnisse wie der Garmin-Schlüssel liegen nur verschlüsselt in der Datenbank. Den Schlüssel dafür enthält `/etc/trackcraft/secrets.key`, angelegt von `setup.sh` (nur root und der Dienst lesen sie). Sicherungen und Export enthalten ihn nie.
 
-- Die Datei nicht löschen und nicht weitergeben. Ohne sie sind gespeicherte Geheimnisse nicht mehr lesbar; die Seite Einstellungen → Garmin Connect meldet das, der Abruf ruht, bis der Schlüssel neu eingetragen ist.
+- Die Datei nicht löschen und nicht weitergeben. Ohne sie sind gespeicherte Geheimnisse nicht mehr lesbar; die Seite Einstellungen → Quellen meldet das, der Abruf ruht, bis der Schlüssel neu eingetragen ist.
 - Bei einem Umzug auf einen anderen Rechner die Datei mitkopieren, dann bleibt der Garmin-Schlüssel gültig. Sonst nach dem Wiederherstellen den Garmin-Schlüssel neu eintragen.
 
 ## Betrieb

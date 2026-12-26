@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { NavLink } from "react-router-dom";
-import { Menu, Settings, Upload } from "lucide-react";
+import { Menu, Settings } from "lucide-react";
 import { brand } from "../brand";
 import { useModules, type ModuleKey } from "../hooks/useModules";
 import { useProfile } from "../pages/account/useProfile";
@@ -26,7 +26,7 @@ function linkClass({ isActive }: { isActive: boolean }) {
   }`;
 }
 
-/** Kopfzeile nach RFC-0006: Logo zum Dashboard, links die Bereiche, rechts Daten (Sicherung und Export), abgesetzt Import, Zahnrad
+/** Kopfzeile nach RFC-0006: Logo zum Dashboard, links die Bereiche, rechts Daten (Abruf, Import, Sicherung und Export; #166), Zahnrad
  *  (Einstellungen, darin auch System) und ganz rechts das Benutzersymbol zur Kontoseite. Hell/Dunkel steht unter
  *  Einstellungen → Darstellung.
  *  Die volle Zeile braucht gut 850 px; darunter (auch auf dem Tablet) zeigt sie das Menü-Symbol. */
@@ -66,14 +66,6 @@ export function Header() {
               {t(l.key)}
             </NavLink>
           ))}
-          <span aria-hidden="true" className="my-2 h-px bg-muted/40 lg:mx-4 lg:my-0 lg:h-7 lg:w-px" />
-          <NavLink
-            to="/import"
-            className="flex items-center gap-1.5 rounded-lg bg-accent-strong px-3 py-1.5 text-sm font-medium text-white hover:bg-accent"
-          >
-            <Upload size={16} />
-            {t("nav.import")}
-          </NavLink>
         </nav>
         <NavLink
           to="/einstellungen"

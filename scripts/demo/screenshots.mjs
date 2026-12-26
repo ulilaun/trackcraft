@@ -79,7 +79,7 @@ for (const scheme of ["light", "dark"]) {
 // Handybreite: keine Seite darf breiter als der Bildschirm sein, breite Inhalte scrollen nur in ihrem Kasten.
 const phone = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: "de-DE", timezoneId: "Europe/Berlin", ignoreHTTPSErrors: true });
 const page = await phone.newPage();
-const pages = ["/", "/aktivitaeten", `/aktivitaeten/${ride.id}`, "/segmente", "/strecken", `/segmente/${calobra.id}`, "/statistik", "/form", "/plan", "/gesundheit", "/import", "/system", "/einstellungen", "/konto"];
+const pages = ["/", "/aktivitaeten", `/aktivitaeten/${ride.id}`, "/segmente", "/strecken", `/segmente/${calobra.id}`, "/statistik", "/form", "/plan", "/gesundheit", "/daten", "/daten/sicherung", "/system", "/einstellungen", "/konto"];
 const tooWide = [];
 for (const url of pages) {
   await page.goto(BASE + url, { waitUntil: "networkidle" });
