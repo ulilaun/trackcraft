@@ -298,6 +298,33 @@ pub struct ProcessingSection {
     pub outlier_filter: OutlierFilterSection,
     #[serde(default)]
     pub vehicle_detection: VehicleDetectionSection,
+    #[serde(default)]
+    pub moving_time: MovingTimeSection,
+}
+
+/// Bewegungszeit aus den Messpunkten (#164, RFC-0009)
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MovingTimeSection {
+    /// Stillstand ab dieser Dauer ist eine Pause
+    #[serde(default = "default_min_pause")]
+    pub min_pause_s: u64,
+    /// Langsamer gilt als Stillstand
+    #[serde(default = "default_min_moving_speed")]
+    pub default_min_speed_kmh: f64,
+    /// Abweichende Schwelle je `source_sport`, Untersport erbt vom Sport
+    #[serde(default = "default_min_moving_speeds")]
+    pub min_speed_kmh: BTreeMap<String, f64>,
+}
+
+impl Default for MovingTimeSection {
+    fn default() -> Self {
+        Self {
+            min_pause_s: default_min_pause(),
+            default_min_speed_kmh: default_min_moving_speed(),
+            min_speed_kmh: default_min_moving_speeds(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -566,6 +593,16 @@ fn default_window() -> u64 {
 }
 fn default_max_pause() -> u64 {
     60
+}
+fn default_min_pause() -> u64 {
+    10
+}
+fn default_min_moving_speed() -> f64 {
+    2.0
+}
+/// Sportarten, in denen man auch unter 2 km/h unterwegs ist
+fn default_min_moving_speeds() -> BTreeMap<String, f64> {
+    ["hiking", "walking", "mountaineering", "swimming"].map(|s| (s.to_string(), 1.0)).into()
 }
 fn default_min_segment_length() -> f64 {
     20.0
@@ -858,6 +895,13 @@ fn validate(path: &Path, raw: Config) -> Result<Validated, ConfigError> {
     }
     for (k, v) in &vd.avg_speed_kmh {
         positive(&mut p, &format!("[processing.vehicle_detection.avg_speed_kmh] {k}"), *v);
+    }
+
+    let mt = &pr.moving_time;
+    positive_int(&mut p, "[processing.moving_time] min_pause_s", mt.min_pause_s);
+    positive(&mut p, "[processing.moving_time] default_min_speed_kmh", mt.default_min_speed_kmh);
+    for (k, v) in &mt.min_speed_kmh {
+        positive(&mut p, &format!("[processing.moving_time.min_speed_kmh] {k}"), *v);
     }
 
     // Segmente

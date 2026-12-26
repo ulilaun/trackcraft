@@ -39,6 +39,7 @@ struct StatRow {
     day: NaiveDate,
     distance: Option<f64>,
     time: i64,
+    moving: i64,
     gain: Option<f64>,
     successes: i64,
     /// Belastung (TRIMP) der Aktivität; fehlt, solange sie nicht berechnet ist.
@@ -48,7 +49,7 @@ struct StatRow {
 /// Alle Aktivitäten zu Sportklasse/Untertyp mit lokalem Starttag (korrigierter Start), ältere zuerst.
 async fn rows(cfg: &Validated, db: &Db, f: &Filter) -> anyhow::Result<Vec<StatRow>> {
     let sql = format!(
-        "SELECT x.id, x.title, x.sport_class, x.sub_sport, x.start_time_ms, x.distance_m, x.total_time_ms, x.elevation, \
+        "SELECT x.id, x.title, x.sport_class, x.sub_sport, x.start_time_ms, x.distance_m, x.total_time_ms, x.moving_time_ms, x.elevation, \
          x.segment_success_count, x.load_trimp FROM ({BASE}) x WHERE {} ORDER BY x.start_time_ms, x.id",
         crate::activities::evaluated("x")
     );
@@ -75,6 +76,7 @@ async fn rows(cfg: &Validated, db: &Db, f: &Filter) -> anyhow::Result<Vec<StatRo
             day,
             distance: r.get("distance_m"),
             time: r.get("total_time_ms"),
+            moving: r.get("moving_time_ms"),
             gain: r.get("elevation"),
             successes: r.get("segment_success_count"),
             load: r.get("load_trimp"),
@@ -88,6 +90,7 @@ struct Acc {
     count: i64,
     distance: f64,
     time: i64,
+    moving: i64,
     gain: f64,
     no_distance: i64,
     no_gain: i64,
@@ -99,6 +102,7 @@ impl Acc {
     fn add(&mut self, r: &StatRow) {
         self.count += 1;
         self.time += r.time;
+        self.moving += r.moving;
         self.successes += r.successes;
         self.load += r.load.unwrap_or(0.0);
         match r.distance {
@@ -113,14 +117,14 @@ impl Acc {
 
     fn summary(&self, class: &str) -> Value {
         json!({
-            "sport_class": class, "count": self.count, "distance_m": self.distance, "total_time_ms": self.time,
+            "sport_class": class, "count": self.count, "distance_m": self.distance, "total_time_ms": self.time, "moving_time_ms": self.moving,
             "elevation_gain_m": self.gain, "activities_without_distance": self.no_distance,
             "activities_without_elevation": self.no_gain, "segment_success_count": self.successes,
         })
     }
 
     fn short(&self) -> Value {
-        json!({ "count": self.count, "distance_m": self.distance, "total_time_ms": self.time })
+        json!({ "count": self.count, "distance_m": self.distance, "total_time_ms": self.time, "moving_time_ms": self.moving })
     }
 }
 
@@ -132,14 +136,15 @@ fn record_key(kind: &str, class: &str, r: &StatRow) -> Option<i64> {
         "time" => Some((r.time as f64 / 1000.0).round() as i64),
         "speed" => {
             let d = r.distance.filter(|d| *d > 0.0)?;
-            if r.time <= 0 {
+            // Schnitt über die Bewegungszeit (#164)
+            if r.moving <= 0 {
                 return None;
             }
             if class == "running" {
                 // Pace in s/km, kleinere gewinnt
-                Some(-((r.time as f64 / 1000.0) / (d / 1000.0)).round() as i64)
+                Some(-((r.moving as f64 / 1000.0) / (d / 1000.0)).round() as i64)
             } else {
-                Some((d / (r.time as f64 / 1000.0) * 3.6 * 10.0).round() as i64)
+                Some((d / (r.moving as f64 / 1000.0) * 3.6 * 10.0).round() as i64)
             }
         }
         _ => None,
@@ -172,7 +177,7 @@ fn records(rows: &[StatRow]) -> Vec<Value> {
                     "distance" => json!(r.distance),
                     "elevation" => json!(r.gain),
                     "time" => json!(r.time),
-                    _ => json!(r.distance.unwrap_or(0.0) / (r.time as f64 / 1000.0) * 3.6),
+                    _ => json!(r.distance.unwrap_or(0.0) / (r.moving as f64 / 1000.0) * 3.6),
                 };
                 out.push(json!({
                     "sport_class": class, "kind": kind, "value": value, "equaled_count": equaled,
@@ -210,7 +215,7 @@ pub async fn overview(cfg: &Validated, db: &Db, f: &Filter) -> anyhow::Result<Va
         .iter()
         .map(|(((y, m), o), a)| {
             json!({ "month": format!("{y}-{m:02}"), "sport_class": class_of(*o), "count": a.count, "distance_m": a.distance,
-                    "total_time_ms": a.time, "elevation_gain_m": a.gain })
+                    "total_time_ms": a.time, "moving_time_ms": a.moving, "elevation_gain_m": a.gain })
         })
         .collect();
     let by_week: Vec<Value> = weeks
@@ -218,7 +223,7 @@ pub async fn overview(cfg: &Validated, db: &Db, f: &Filter) -> anyhow::Result<Va
         .map(|(((y, w), o), a)| {
             let monday = NaiveDate::from_isoywd_opt(*y, *w, chrono::Weekday::Mon).map(|d| d.to_string());
             json!({ "week": format!("{y}-W{w:02}"), "week_start": monday, "sport_class": class_of(*o), "count": a.count,
-                    "distance_m": a.distance, "total_time_ms": a.time, "load": a.load })
+                    "distance_m": a.distance, "total_time_ms": a.time, "moving_time_ms": a.moving, "load": a.load })
         })
         .collect();
     Ok(json!({
@@ -277,6 +282,7 @@ mod tests {
             day: NaiveDate::from_ymd_opt(2026, 7, day).unwrap(),
             distance,
             time: time_s * 1000,
+            moving: time_s * 1000,
             gain,
             successes: 0,
             load: None,

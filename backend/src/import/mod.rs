@@ -57,6 +57,8 @@ impl ImportError {
 pub struct FileValues {
     pub start_ms: Option<i64>,
     pub elapsed_ms: Option<i64>,
+    /// Timerzeit des Geräts ohne Stopps und Auto-Pause (#164)
+    pub timer_ms: Option<i64>,
     pub distance_m: Option<f64>,
     pub ascent_m: Option<f64>,
     pub avg_hr: Option<u16>,

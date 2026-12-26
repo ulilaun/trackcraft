@@ -182,7 +182,8 @@ async fn unit(db: &Db, id: &str) -> anyhow::Result<Option<Unit>> {
 /// Ist-Werte einer verknüpften Aktivität für den Vergleich Plan ↔ Ist.
 async fn actual(db: &Db, activity_id: &str) -> anyhow::Result<Value> {
     let Some(r) = sqlx::query(
-        "SELECT a.id, a.title, a.start_time_ms, a.total_time_ms, l.trimp, l.trimp_anaerobic, l.zone_seconds, l.method \
+        "SELECT a.id, a.title, a.start_time_ms, a.total_time_ms, \
+         min(a.total_time_ms, coalesce(a.moving_time_ms, a.total_time_ms)) AS moving_time_ms, l.trimp, l.trimp_anaerobic, l.zone_seconds, l.method \
          FROM activities a LEFT JOIN activity_loads l ON l.activity_id = a.id WHERE a.id = ?",
     )
     .bind(activity_id)
@@ -198,6 +199,7 @@ async fn actual(db: &Db, activity_id: &str) -> anyhow::Result<Value> {
         "title": r.get::<String, _>("title"),
         "start_time": crate::import_job::timestamp(r.get("start_time_ms")),
         "total_time_ms": r.get::<i64, _>("total_time_ms"),
+        "moving_time_ms": r.get::<i64, _>("moving_time_ms"),
         "load": r.get::<Option<f64>, _>("trimp").map(round1),
         "anaerobic": r.get::<Option<f64>, _>("trimp_anaerobic").map(round1),
         "load_method": r.get::<Option<String>, _>("method"),

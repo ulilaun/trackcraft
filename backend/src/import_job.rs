@@ -1178,6 +1178,15 @@ async fn write_activities(
             .await?;
         }
 
+        // Bewegungszeit (#164), nach den Abschnitten
+        sqlx::query("UPDATE activities SET device_moving_ms = ?, moving_time_rule = ? WHERE id = ?")
+            .bind(p.device_moving_ms)
+            .bind(crate::moving::rule(cfg))
+            .bind(&activity_id)
+            .execute(&mut *tx)
+            .await?;
+        crate::moving::recompute(cfg, &mut tx, &activity_id).await?;
+
         // Hysteresewert in den veröffentlichten Berechnungsstand (M2, RFC-0007)
         crate::calculation::record_activity(&mut tx, &activity_id, p.elevation.map(|e| e.gain_m)).await?;
 

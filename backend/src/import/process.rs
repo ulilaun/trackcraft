@@ -108,6 +108,8 @@ pub struct Prepared {
     pub title: Option<String>,
     pub start: Option<(i64, StartOrigin)>,
     pub total_time: Option<(i64, TimeOrigin)>,
+    /// Timerzeit, wenn das Gerät Pausen aufgezeichnet hat (#164)
+    pub device_moving_ms: Option<i64>,
     pub distance: Option<(f64, ValueOrigin)>,
     pub ascent_file_m: Option<f64>,
     /// Hysterese über die gespeicherten Punkte (Berechnungsversion, RFC-0007)
@@ -132,7 +134,7 @@ impl Prepared {
 }
 
 /// Wert je `source_sport`: erst der volle Schlüssel, dann der Teil vor dem ersten `-` (RFC-0008 Abschnitt 4).
-fn lookup<'a, V>(map: &'a BTreeMap<String, V>, source: Option<&str>) -> Option<&'a V> {
+pub(crate) fn lookup<'a, V>(map: &'a BTreeMap<String, V>, source: Option<&str>) -> Option<&'a V> {
     let s = source?;
     map.get(s).or_else(|| s.split_once('-').and_then(|(sport, _)| map.get(sport)))
 }
@@ -237,6 +239,7 @@ pub fn prepare(session: &ParsedSession, cfg: &Config, mapping: &SportMapping, tz
         title,
         start,
         total_time,
+        device_moving_ms: crate::moving::device_moving(&session.file, &cfg.processing.moving_time),
         distance,
         ascent_file_m: session.file.ascent_m,
         elevation,
