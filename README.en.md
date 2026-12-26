@@ -8,7 +8,7 @@
 
 **Your training data on your own machine.** TrackCraft is a self-hosted training platform for FIT and GPX files: import activities, view them on a map, draw your own segments and routes, track personal bests across years and seasons, analyse heart rate and power in zones, follow training load, form and weight, and plan your training up to your next goal. No cloud, no account, inside your home network.
 
-Status: version 1.4. **The user interface is available in English and German**, metric or imperial (Settings → Appearance, with date and number format chosen separately); the guides for Windows, Linux and Docker are in English and German, the specification in `docs` is German. TrackCraft is built for **one person** in their home network and deliberately has **no login** (see [Security](#security-home-network-only)).
+Status: version 1.5. **The user interface is available in English and German**, metric or imperial (Settings → Appearance, with date and number format chosen separately); the guides for Windows, Linux and Docker are in English and German, the specification in `docs` is German. TrackCraft is built for **one person** in their home network and deliberately has **no login** (see [Security](#security-home-network-only)).
 
 **Try it without installing:** the [demo](#try-it) with made-up rides on Mallorca starts with a double-click on Windows or with a single `docker compose` command.
 
@@ -37,7 +37,7 @@ All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/dem
 **Import**
 - FIT and GPX files by drag and drop, many at once; files without conflicts are saved without asking.
 - Detects duplicates, fixes wrong device clocks and remembers rejected files.
-- Filters GPS outliers, smooths elevation and detects rides in a car or train: such activities are imported flagged and only count in analyses once trimmed or confirmed as "no vehicle".
+- Filters GPS outliers, smooths elevation and detects rides in a car or train: such activities are imported flagged and only count in analyses once trimmed or confirmed as "no vehicle". The list can show just these.
 - Reads heart rate, power (watts) and cadence from FIT and GPX; existing activities get power and cadence read once from the stored originals when you update.
 - **Moving from Strava:** upload the Strava data export as one ZIP (compressed `.gz` files too); sport, title and description come along ([guide](docs/anleitungen/strava.en.md)).
 - **Garmin Connect:** uses the personal Garmin API to fetch your whole history from a start date, then new activities periodically, and optionally weight and body composition; activities uploaded to Garmin as GPX or trimmed in Garmin come along too. Name and description from Garmin Connect are taken over; a title given in TrackCraft stays.
@@ -49,7 +49,7 @@ All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/dem
 - **Power:** tiles with average and max power, NP, work (kJ), IF and TSS plus average cadence (steps per minute for running).
 - Edit title, sport, place, description and time; an empty place is suggested from your other activities or OpenStreetMap.
 - Compare two similar activities: tiles with the difference, both tracks on one map with the shared segments beside it, a chart of both activities over distance in sync with the map, with heart rate zones and also for power and cadence.
-- Trim the track: cut off the start or end (forgot to stop recording in the car) or cut out a stretch as a gap; only removes points, visibly marked, can always be undone. The profile shows time or distance and zooms to the selection.
+- Trim the track: cut off the start or end (forgot to stop recording in the car) or cut out a stretch as a gap; only removes points, visibly marked, can always be undone. The profile shows elevation or speed over time or distance and zooms to the selection; a detected vehicle section is highlighted and can be selected with one click.
 - **Moving time:** pauses are detected and do not count towards averages, totals and the plan; the total time is shown next to it.
 - Merge activities: stopped and restarted by mistake? Append the activity directly after, as often as needed; the pause does not count, a segment across the stop is found, “Split again” undoes everything.
 - Trimming, merging and correcting elevation start from the edit dialog; cancelling takes you back there.
@@ -79,6 +79,8 @@ All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/dem
 **Operations**
 - Runs as a Windows service, a Linux systemd service (e.g. in a Proxmox container) or with Docker.
 - Own HTTPS with a home-network certificate authority created by the setup.
+- **Access for other programs:** create a token under Settings → Access tokens and choose the areas a program may read. It can never change anything and never gets coordinates or track points; heart rate only if you allow it.
+- **AI assistant:** `trackcraft mcp` connects an assistant such as Claude Desktop to your data through such an access, read-only ([guide](docs/anleitungen/ki-assistent.en.md)).
 - Works on desktop, tablet and phone, light and dark theme.
 - **Optional areas:** Health, Form and Plan can each be hidden in Settings; the data stays.
 - One SQLite database plus your unchanged original files; every figure can be recomputed from the originals.

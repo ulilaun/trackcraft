@@ -8,7 +8,7 @@
 
 **Deine Trainingsdaten auf deinem eigenen Rechner.** TrackCraft ist eine selbst gehostete Trainingsplattform für FIT- und GPX-Dateien: Aktivitäten importieren, auf der Karte ansehen, eigene Segmente und Strecken anlegen, Bestzeiten über Jahre und Saisons verfolgen, Puls und Leistung in Zonen auswerten, Belastung, Form und Gewicht beobachten und das Training bis zum nächsten Ziel planen. Ohne Cloud, ohne Konto, im eigenen Heimnetz.
 
-Stand: Version 1.4. Die Oberfläche gibt es auf Deutsch und Englisch, metrisch oder imperial (Einstellungen → Darstellung, Datum und Zahlen getrennt wählbar), die Betriebsanleitungen auf Deutsch und Englisch, die Spezifikation auf Deutsch. TrackCraft ist für **eine Person** im eigenen Heimnetz gedacht und hat bewusst **kein Login** (siehe [Sicherheit](#sicherheit-nur-fürs-heimnetz)).
+Stand: Version 1.5. Die Oberfläche gibt es auf Deutsch und Englisch, metrisch oder imperial (Einstellungen → Darstellung, Datum und Zahlen getrennt wählbar), die Betriebsanleitungen auf Deutsch und Englisch, die Spezifikation auf Deutsch. TrackCraft ist für **eine Person** im eigenen Heimnetz gedacht und hat bewusst **kein Login** (siehe [Sicherheit](#sicherheit-nur-fürs-heimnetz)).
 
 **Ausprobieren ohne Installation:** Die [Demo](#ausprobieren) mit erfundenen Mallorca-Daten läuft unter Windows per Doppelklick oder mit einem `docker compose`-Befehl.
 
@@ -37,7 +37,7 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 **Import**
 - FIT- und GPX-Dateien per Drag-and-drop, viele auf einmal; Dateien ohne Konflikt werden ohne Rückfrage gespeichert.
 - Erkennt Duplikate, korrigiert falsche Gerätezeiten und merkt sich abgelehnte Dateien.
-- Filtert GPS-Ausreißer, glättet die Höhe und erkennt Fahrten im Auto oder Zug: Solche Aktivitäten werden importiert und markiert und zählen erst in Auswertungen, wenn sie zugeschnitten oder als „kein Fahrzeug“ bestätigt sind.
+- Filtert GPS-Ausreißer, glättet die Höhe und erkennt Fahrten im Auto oder Zug: Solche Aktivitäten werden importiert und markiert und zählen erst in Auswertungen, wenn sie zugeschnitten oder als „kein Fahrzeug“ bestätigt sind. Die Liste zeigt sie auf Wunsch allein („Nur mit Fahrzeug“).
 - Liest auch FIT-Dateien mit falscher Prüfsumme, solange sie lesbar sind.
 - Übernimmt Herzfrequenz, Leistung (Watt) und Trittfrequenz aus FIT und GPX; schon vorhandene Aktivitäten bekommen Leistung und Trittfrequenz beim Update einmalig aus den gespeicherten Originalen nachgelesen.
 - **Umzug von Strava:** den Datenexport von Strava als ganzes ZIP hochladen (auch gepackte `.gz`-Dateien); Sportart, Titel und Beschreibung kommen mit ([Anleitung](docs/anleitungen/strava.md)).
@@ -50,7 +50,7 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 - **Leistung:** Kacheln mit Ø und max. Leistung, NP, Arbeit (kJ), IF und TSS sowie Ø Trittfrequenz (beim Laufen Schrittfrequenz).
 - Titel, Sportart, Ort, Beschreibung und Zeit bearbeiten; ein leerer Ort wird aus deinen anderen Aktivitäten oder per OpenStreetMap vorgeschlagen. Löschen mit Vorschau, was dabei wegfällt.
 - Zwei ähnliche Aktivitäten vergleichen: Kacheln mit dem Unterschied, beide Tracks auf einer Karte mit den gemeinsamen Segmenten daneben, Diagramm beider Aktivitäten über der Distanz synchron zur Karte, mit Pulszonen und auch für Leistung und Trittfrequenz.
-- Track zuschneiden: Start oder Ende abschneiden (Aufzeichnung im Auto vergessen) oder einen Abschnitt als Lücke ausschneiden; nur Punkte wegnehmen, sichtbar markiert, jederzeit zurücknehmbar. Das Profil zeigt dabei wahlweise Zeit oder Distanz und zoomt auf die Auswahl.
+- Track zuschneiden: Start oder Ende abschneiden (Aufzeichnung im Auto vergessen) oder einen Abschnitt als Lücke ausschneiden; nur Punkte wegnehmen, sichtbar markiert, jederzeit zurücknehmbar. Das Profil zeigt dabei Höhe oder Geschwindigkeit über Zeit oder Distanz und zoomt auf die Auswahl; ein erkannter Fahrzeugabschnitt ist hervorgehoben und lässt sich mit einem Klick auswählen.
 - **Bewegungszeit:** Pausen werden erkannt und zählen nicht im Schnitt, in Summen und im Plan; die Gesamtzeit steht daneben.
 - Aktivitäten zusammenfügen: versehentlich gestoppt und neu gestartet? Den direkten Nachfolger anhängen, auch mehrmals; die Pause zählt nicht, ein Segment über die Stoppstelle wird gefunden, „Wieder trennen“ macht alles rückgängig.
 - Zuschneiden, Zusammenfügen und Höhe korrigieren starten im Bearbeiten-Dialog; wer abbricht, landet wieder dort.
@@ -93,6 +93,8 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 **Betrieb**
 - Läuft als Windows-Dienst, als Linux-systemd-Dienst (z. B. in einem Proxmox-Container) oder mit Docker.
 - Eigenes HTTPS mit einer Heimnetz-Zertifizierungsstelle, die das Setup anlegt; Handy und Tablet vertrauen ihr nach einmaligem Import.
+- **Zugänge für andere Programme:** unter Einstellungen → Zugänge ein Token anlegen und die Bereiche freigeben, die ein Programm lesen darf. Ändern kann ein Zugang nichts, Koordinaten und Messpunkte bekommt er nie, Herzfrequenz nur auf Wunsch.
+- **KI-Assistent:** `trackcraft mcp` verbindet einen Assistenten wie Claude Desktop über einen solchen Zugang mit deinen Daten, nur lesend ([Anleitung](docs/anleitungen/ki-assistent.md)).
 - Bedienbar am PC, Tablet und Handy, helles und dunkles Design.
 - **Wählbare Bereiche:** Gesundheit, Form und Plan lassen sich unter Einstellungen einzeln ausblenden; die Daten bleiben erhalten.
 - Eine Datenbank (SQLite) und die unveränderten Originaldateien; jede Kennzahl lässt sich aus den Originalen neu berechnen.
@@ -101,7 +103,7 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 - Einstellungen → **System** zeigt Version, Plattform, Speicherplatz und Warnungen (z. B. fehlgeschlagene Sicherung, wenig Platz, ablaufendes Zertifikat).
 - **Export:** alle Daten als ZIP (Originale, GPX je Aktivität, Fachdaten als JSON), je Aktivität Original oder GPX, die gefilterte Aktivitätenliste als CSV.
 
-**Noch nicht enthalten:** Später denkbar und als [Issues](../../issues) beschrieben: ein Höhenprofil-Fenster mit 3D-Ansicht, Ausrüstung und Wartung, Laufprognosen, Leistungskurve (Bestwerte je Dauer), mehrere Benutzer mit Anmeldung, zuschaltbare Erweiterungen (Auswertungen), weitere Importquellen, Routenplanung mit Übertragung aufs Gerät, eine Kartenübersicht aller Aktivitäten als Heatmap, weitere Sprachen, MCP-Server.
+**Noch nicht enthalten:** Später denkbar und als [Issues](../../issues) beschrieben: ein Höhenprofil-Fenster mit 3D-Ansicht, Ausrüstung und Wartung, Laufprognosen, Leistungskurve (Bestwerte je Dauer), mehrere Benutzer mit Anmeldung, zuschaltbare Erweiterungen (Auswertungen), weitere Importquellen, Routenplanung mit Übertragung aufs Gerät, eine Kartenübersicht aller Aktivitäten als Heatmap, weitere Sprachen, Schreiben und Netzwerkzugang für KI-Assistenten.
 
 ## Sicherheit: nur fürs Heimnetz
 
