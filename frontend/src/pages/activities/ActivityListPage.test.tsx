@@ -44,7 +44,7 @@ beforeEach(() => {
       if (url.includes("/segments")) throw new Error(`unerwartet: ${url}`);
       if (url.endsWith("/seasons")) return json(200, { data: seasons, meta: { total: seasons.length, default_season_id: null, today: "2026-11-12" } });
       if (url.endsWith("/stats/periods")) {
-        const y = (year: number, count: number) => ({ year, count, distance_m: 0, total_time_ms: 0 });
+        const y = (year: number, count: number) => ({ year, count, distance_m: 0, total_time_ms: 0, moving_time_ms: 0 });
         return json(200, { data: { seasons: [], years: [y(2019, 3), y(2018, 0)] } });
       }
       calls.push(url);

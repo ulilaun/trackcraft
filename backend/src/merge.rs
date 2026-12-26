@@ -37,6 +37,10 @@ const COMBINED: &[&str] = &[
     "total_time_ms",
     "total_time_original_ms",
     "total_time_origin",
+    "moving_time_ms",
+    "moving_time_origin",
+    "device_moving_ms",
+    "moving_time_rule",
     "distance_m",
     "distance_origin",
     "avg_heart_rate_bpm",
@@ -54,6 +58,9 @@ const COMBINED: &[&str] = &[
 pub struct PartValues {
     pub total_ms: i64,
     pub total_origin: String,
+    /// Timerzeit des Geräts, wenn es Pausen aufgezeichnet hat (#164)
+    pub device_moving_ms: Option<i64>,
+    pub moving_rule: Option<String>,
     pub distance_m: Option<f64>,
     pub distance_origin: Option<String>,
     pub avg_hr: Option<i64>,
@@ -69,6 +76,8 @@ impl PartValues {
         Self {
             total_ms: v.get("total_time_ms").and_then(Value::as_i64).unwrap_or(0),
             total_origin: s("total_time_origin").unwrap_or_else(|| "file".into()),
+            device_moving_ms: v.get("device_moving_ms").and_then(Value::as_i64),
+            moving_rule: s("moving_time_rule"),
             distance_m: v.get("distance_m").and_then(Value::as_f64),
             distance_origin: s("distance_origin"),
             avg_hr: v.get("avg_heart_rate_bpm").and_then(Value::as_i64),
@@ -117,6 +126,10 @@ pub fn combine(parts: &[PartValues]) -> PartValues {
     PartValues {
         total_ms,
         total_origin: total_origin.into(),
+        // Nur wenn jeder Teil einen Gerätewert hat, sonst rechnen die Messpunkte aller Teile
+        device_moving_ms: parts.iter().map(|p| p.device_moving_ms).sum(),
+        // Fehlt der Regelstand eines Teils, liest der Hintergrundlauf die Originale nach
+        moving_rule: parts.first().and_then(|a| a.moving_rule.clone()).filter(|r| parts.iter().all(|p| p.moving_rule.as_ref() == Some(r))),
         distance_m,
         distance_origin,
         avg_hr,
@@ -408,7 +421,7 @@ async fn write_combined(conn: &mut SqliteConnection, id: &str, v: &PartValues) -
     sqlx::query(
         "UPDATE activities SET total_time_ms = ?, total_time_original_ms = NULL, total_time_origin = ?, distance_m = ?, \
          distance_origin = ?, avg_heart_rate_bpm = ?, heart_rate_origin = ?, elevation_gain_file_m = ?, has_position = ?, \
-         filtered_outliers_count = ? WHERE id = ?",
+         filtered_outliers_count = ?, device_moving_ms = ?, moving_time_rule = ? WHERE id = ?",
     )
     .bind(v.total_ms)
     .bind(&v.total_origin)
@@ -419,6 +432,8 @@ async fn write_combined(conn: &mut SqliteConnection, id: &str, v: &PartValues) -
     .bind(v.file_gain_m)
     .bind(v.has_position)
     .bind(v.outliers)
+    .bind(v.device_moving_ms)
+    .bind(&v.moving_rule)
     .bind(id)
     .execute(conn)
     .await?;
@@ -438,10 +453,11 @@ async fn section_count(conn: &mut SqliteConnection, id: &str) -> sqlx::Result<i6
     sqlx::query_scalar("SELECT count(*) FROM track_sections WHERE activity_id = ?").bind(id).fetch_one(conn).await
 }
 
-/// Aufstieg (Hysterese) neu eintragen und die Aktivität neu auswerten lassen.
+/// Aufstieg (Hysterese) und Bewegungszeit neu eintragen und die Aktivität neu auswerten lassen.
 async fn recalculate(cfg: &Validated, conn: &mut SqliteConnection, id: &str, now: i64) -> anyhow::Result<()> {
     let secs = calculation::sections(&mut *conn, id).await?;
     calculation::record_activity(&mut *conn, id, hysteresis(&secs, cfg.raw.processing.elevation.hysteresis_m).map(|e| e.gain_m)).await?;
+    crate::moving::recompute(cfg, &mut *conn, id).await?;
     track_edit::reevaluate(conn, id, now).await
 }
 
@@ -621,6 +637,7 @@ pub async fn merge(cfg: &Validated, db: &Db, id: &str, input: &MergeInput) -> Re
     tx.commit().await?;
     crate::load::wake();
     crate::power::wake();
+    crate::moving::wake();
     tracing::info!(activity = a, part = b, "Aktivitäten zusammengefügt");
     Ok(a.to_string())
 }
@@ -704,6 +721,7 @@ pub async fn split(cfg: &Validated, db: &Db, id: &str) -> Result<Option<Vec<Stri
     tx.commit().await?;
     crate::load::wake();
     crate::power::wake();
+    crate::moving::wake();
     tracing::info!(activity = id, parts = ids.len(), "Zusammengefügte Aktivität getrennt");
     Ok(Some(ids))
 }
@@ -744,6 +762,8 @@ mod tests {
         PartValues {
             total_ms: total_s * 1000,
             total_origin: "file".into(),
+            device_moving_ms: Some(total_s * 900),
+            moving_rule: Some("r".into()),
             distance_m: km.map(|k| k * 1000.0),
             distance_origin: km.map(|_| "file".into()),
             avg_hr: hr,
@@ -759,6 +779,7 @@ mod tests {
         let c = combine(&[part(3600, Some(30.0), Some(120), Some(300.0)), part(1800, Some(15.0), Some(150), Some(100.0))]);
         assert_eq!(c.total_ms, 5_400_000);
         assert_eq!(c.total_origin, "file");
+        assert_eq!((c.device_moving_ms, c.moving_rule.as_deref()), (Some(4_860_000), Some("r")));
         assert_eq!(c.distance_m, Some(45_000.0));
         assert_eq!(c.distance_origin.as_deref(), Some("file"));
         // (120 · 60 + 150 · 30) / 90 = 130
@@ -772,8 +793,11 @@ mod tests {
     fn combine_marks_partial_values_as_derived() {
         let mut b = part(1800, None, None, None);
         b.total_origin = "manual".into();
+        b.device_moving_ms = None;
+        b.moving_rule = None;
         let c = combine(&[part(3600, Some(30.0), Some(120), Some(300.0)), b]);
         assert_eq!(c.total_origin, "gps_points");
+        assert_eq!((c.device_moving_ms, c.moving_rule), (None, None));
         assert_eq!(c.distance_m, Some(30_000.0));
         assert_eq!(c.distance_origin.as_deref(), Some("gps_points"));
         assert_eq!(c.avg_hr, Some(120));

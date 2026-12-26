@@ -337,11 +337,23 @@ describe("Aktivitätsdetail", () => {
     expect(writes[1]?.body).toEqual({ start_time: { local: "2026-10-25T02:30:00", occurrence: "first" } });
   });
 
+  it("zeigt die Bewegungszeit mit der Gesamtzeit darunter, ohne bestimmbare Pausen nur die Gesamtzeit", async () => {
+    all = [activity({ total_time_ms: 5_400_000, moving_time_ms: 3_600_000 })];
+    const { unmount } = setup("a1");
+    expect(await screen.findByText("Bewegungszeit")).toBeInTheDocument();
+    expect(screen.getByText("Gesamtzeit 1:30:00")).toBeInTheDocument();
+    unmount();
+    all = [activity({ moving_time_origin: "total_time" })];
+    setup("a1");
+    expect(await screen.findByText("Gesamtzeit")).toBeInTheDocument();
+    expect(screen.queryByText("Bewegungszeit")).not.toBeInTheDocument();
+  });
+
   it("zeigt korrigierte Zeiten und die Originalwerte", async () => {
     all = [activity({ start_time_origin: "manual_corrected", start_time_original: "2026-11-01T08:00:00.000Z", total_time_origin: "manual_corrected", total_time_original_ms: 3_000_000 })];
     setup("a1");
     expect(await screen.findByText(/01\.11\.2026 10:00 \(korrigiert\)/)).toBeInTheDocument();
-    expect(screen.getByText("manuell korrigiert")).toBeInTheDocument();
+    expect(screen.getByText("Gesamtzeit 1:00:00 · manuell korrigiert")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
     expect(screen.getByText("Ursprünglich: Start 01.11.2026 09:00, Gesamtzeit 50:00")).toBeInTheDocument();
     fireEvent.keyDown(document, { key: "Escape" });

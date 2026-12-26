@@ -14,7 +14,7 @@ LAN/VPN ohne App-Login, jeder Zugriff volle Rechte, kein öffentlicher Internetb
 
 Ein fester Benutzer mit DB-ID, Profil in der Datenbank (Spitzname anfangs aus `[user]` der TOML, danach Kontoseite), Besitzer/Erstellerreferenzen. Keine Mehrbenutzer-/Loginfunktion. Zeitpunkte nur UTC, Konfigurationszone für Anzeige/Eingaben/Kalender und Importersatz.
 
-FIT je gewählter Session mit gemeinsamer Originalreferenz, fehlende Sessions nachimportierbar; GPX je Datei mit Abschnitten. Start und Gesamtzeit Pflicht, notfalls beim Import abgefragt; keine Bewegungszeit. Importabschluss getrennt von Auswertung. Vollständige Segmentreferenz; [Matching](../rfc/RFC-0002-segment-matching.md) und [Datenmodell](../rfc/RFC-0001-data-schema.md) führen Details.
+FIT je gewählter Session mit gemeinsamer Originalreferenz, fehlende Sessions nachimportierbar; GPX je Datei mit Abschnitten. Start und Gesamtzeit Pflicht, notfalls beim Import abgefragt; daneben seit #164 (Uli 26.12.2026) die Bewegungszeit ohne Pausen ([RFC-0009](../rfc/RFC-0009-ranking-statistics-and-personal-records.md)), vorher ausgeschlossen. Importabschluss getrennt von Auswertung. Vollständige Segmentreferenz; [Matching](../rfc/RFC-0002-segment-matching.md) und [Datenmodell](../rfc/RFC-0001-data-schema.md) führen Details.
 
 Equipment und Wartung sind nicht Teil von V1.0, sondern Post-MVP (v1.1): [RFC-0010](../rfc/RFC-0010-equipment-and-maintenance-management.md), [RFC-0100](../rfc/RFC-0100-mvp-scope-definition.md).
 

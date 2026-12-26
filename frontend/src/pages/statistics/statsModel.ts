@@ -111,6 +111,7 @@ export function totalOf(summaries: StatisticsSummary[]): StatisticsSummary {
       count: 0,
       distance_m: 0,
       total_time_ms: 0,
+      moving_time_ms: 0,
       elevation_gain_m: 0,
       activities_without_distance: 0,
       activities_without_elevation: 0,
@@ -150,7 +151,7 @@ export function monthBars(buckets: MonthBucket[], value: "distance" | "time", fr
   }
   for (const b of buckets) {
     const bar = out.find((x) => x.key === b.month);
-    if (bar) bar[b.sport_class] += value === "distance" ? toDistance(b.distance_m) : b.total_time_ms / 3_600_000;
+    if (bar) bar[b.sport_class] += value === "distance" ? toDistance(b.distance_m) : b.moving_time_ms / 3_600_000;
   }
   return out;
 }
@@ -178,7 +179,7 @@ export function weekBars(buckets: WeekBucket[], value: WeekValue, from?: string 
   }
   for (const b of buckets) {
     const bar = out.find((x) => x.key === b.week_start);
-    if (bar) bar[b.sport_class] += value === "distance" ? toDistance(b.distance_m) : value === "time" ? b.total_time_ms / 3_600_000 : b.load;
+    if (bar) bar[b.sport_class] += value === "distance" ? toDistance(b.distance_m) : value === "time" ? b.moving_time_ms / 3_600_000 : b.load;
   }
   return out;
 }

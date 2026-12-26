@@ -173,7 +173,7 @@ beforeEach(() => {
       if (url.startsWith("/api/v1/activities?"))
         return json(200, {
           data: [
-            activity({ id: "a1", title: "Abendrunde", start_time: "2026-11-19T17:00:00.000Z", total_time_ms: 4_920_000, load: 118 }),
+            activity({ id: "a1", title: "Abendrunde", start_time: "2026-11-19T17:00:00.000Z", total_time_ms: 4_920_000, moving_time_ms: 4_920_000, load: 118 }),
             activity({ id: "a2", title: "Lange Runde", start_time: "2026-11-21T09:00:00.000Z" }),
           ],
           meta: { total: 2, limit: 200, offset: 0 },

@@ -315,6 +315,7 @@ pub async fn apply_cuts(cfg: &Validated, db: &Db, id: &str, input: &EditInput) -
 
     let kept = apply_plain(secs, &cuts);
     calculation::record_activity(&mut tx, id, hysteresis(&kept, cfg.raw.processing.elevation.hysteresis_m).map(|e| e.gain_m)).await?;
+    crate::moving::recompute(cfg, &mut tx, id).await?;
     reevaluate(&mut tx, id, now).await?;
     tx.commit().await?;
     crate::load::wake();
@@ -370,6 +371,7 @@ pub async fn remove(cfg: &Validated, db: &Db, id: &str) -> Result<bool, EditErro
     .await?;
     sqlx::query("DELETE FROM track_edits WHERE activity_id = ?").bind(id).execute(&mut *tx).await?;
     calculation::record_activity(&mut tx, id, hysteresis(&secs, cfg.raw.processing.elevation.hysteresis_m).map(|e| e.gain_m)).await?;
+    crate::moving::recompute(cfg, &mut tx, id).await?;
     reevaluate(&mut tx, id, now).await?;
     tx.commit().await?;
     crate::load::wake();

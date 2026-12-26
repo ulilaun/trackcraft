@@ -25,6 +25,7 @@ import {
   PAGE_SIZE,
   SPORT_CLASSES,
   apiQuery,
+  hasPauses,
   rangeFrom,
   readFilter,
   selectSport,
@@ -80,7 +81,7 @@ function SumRow({ s, shown, sport, power }: { s: ActivitySummary; shown: number;
       </td>
       <td />
       <td className="num px-3 py-2.5 text-right">{distWithUnit(s.distance_m)}</td>
-      <td className="num px-3 py-2.5 text-right">{duration(s.total_time_ms)}</td>
+      <td className="num px-3 py-2.5 text-right">{duration(s.moving_time_ms)}</td>
       <td className="num px-3 py-2.5 text-right">
         {s.mixed_sport_classes ? <span className="font-normal text-muted">{t("list.mixed")}</span> : avg(s.avg_speed_kmh, sport === "running")}
       </td>
@@ -222,7 +223,7 @@ export function ActivityListPage() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <KpiCard label={t("list.kpi.count")} value={s ? num(s.count) : "–"} sub={periodText(period, pickedSeason)} />
         <KpiCard label={t("list.kpi.distance")} value={s ? num(toDistance(s.distance_m)) : "–"} unit={distanceUnit()} />
-        <KpiCard label={t("list.kpi.time")} value={s ? hoursMinutes(s.total_time_ms) : "–"} unit="h" />
+        <KpiCard label={t("list.kpi.time")} value={s ? hoursMinutes(s.moving_time_ms) : "–"} unit="h" />
         <KpiCard label={t("list.kpi.gain")} value={s ? elev(s.elevation_gain_m) : "–"} unit={elevationUnit()} />
       </div>
 
@@ -349,7 +350,7 @@ export function ActivityListPage() {
                   {sortTh("title", "list.col.title", "left")}
                   {sortTh("start_time", "list.col.start")}
                   {sortTh("distance_m", "list.col.distance")}
-                  {sortTh("total_time_ms", "list.col.time")}
+                  {sortTh("moving_time_ms", "list.col.time")}
                   {sortTh("avg_speed_kmh", "list.col.avg")}
                   {sortTh("elevation_gain_m", "list.col.gain")}
                   {sortTh("avg_heart_rate_bpm", "list.col.hr")}
@@ -383,7 +384,9 @@ export function ActivityListPage() {
                     </td>
                     <td className="num px-3 py-2.5 text-right">{dateTime(a.start_time, tz)}</td>
                     <td className="num px-3 py-2.5 text-right">{distWithUnit(a.distance_m)}</td>
-                    <td className="num px-3 py-2.5 text-right">{duration(a.total_time_ms)}</td>
+                    <td className="num px-3 py-2.5 text-right" title={hasPauses(a) ? t("list.totalTime", { time: duration(a.total_time_ms) }) : undefined}>
+                      {duration(a.moving_time_ms)}
+                    </td>
                     <td className="num px-3 py-2.5 text-right">{avg(a.avg_speed_kmh, a.sport_class === "running")}</td>
                     <td className="num px-3 py-2.5 text-right">{gain(a.elevation_gain_m)}</td>
                     <td className="num px-3 py-2.5 text-right">{a.avg_heart_rate_bpm ?? "–"}</td>

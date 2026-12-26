@@ -17,7 +17,7 @@ vi.mock("./TwoTrackMap", async (orig) => ({
 vi.mock("./CompareChart", () => ({ CompareChart: () => <div>Diagramm</div> }));
 
 const A = activity({ id: "a", title: "Hausrunde" });
-const B = activity({ id: "b", title: "Hausrunde schnell", total_time_ms: 3_300_000, avg_speed_kmh: 27.3, track_edit: { cuts: [], removed_point_count: 3, created_at: "x", updated_at: "x" } });
+const B = activity({ id: "b", title: "Hausrunde schnell", total_time_ms: 3_300_000, moving_time_ms: 3_300_000, avg_speed_kmh: 27.3, track_edit: { cuts: [], removed_point_count: 3, created_at: "x", updated_at: "x" } });
 const C = activity({ id: "c", title: "Hausrunde mit Schleife", distance_m: 29_000, location: "Rottenburg" });
 let candidates: unknown[];
 

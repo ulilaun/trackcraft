@@ -49,6 +49,7 @@ fn session_values(s: &mesgdef::Session) -> RawSession {
         values: FileValues {
             start_ms,
             elapsed_ms: (s.total_elapsed_time != u32::MAX).then_some(s.total_elapsed_time as i64),
+            timer_ms: (s.total_timer_time != u32::MAX).then_some(s.total_timer_time as i64),
             distance_m: (s.total_distance != u32::MAX && s.total_distance > 0).then_some(s.total_distance as f64 / 100.0),
             ascent_m: (s.total_ascent != u16::MAX && s.total_ascent > 0).then_some(s.total_ascent as f64),
             avg_hr: (s.avg_heart_rate != u8::MAX && s.avg_heart_rate > 0).then_some(s.avg_heart_rate as u16),

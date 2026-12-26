@@ -81,6 +81,16 @@ running  = 20.0
 cycling  = 70.0
 e_biking = 70.0
 
+[processing.moving_time]
+min_pause_s           = 10
+default_min_speed_kmh = 2.0
+
+[processing.moving_time.min_speed_kmh]
+hiking         = 1.0
+walking        = 1.0
+mountaineering = 1.0
+swimming       = 1.0
+
 [segments]
 minimum_length_m = 20.0
 

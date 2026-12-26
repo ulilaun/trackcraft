@@ -45,6 +45,7 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
     (34, include_str!("../migrations/0034_vehicle_flag.sql")),
     (35, include_str!("../migrations/0035_garmin_names.sql")),
     (36, include_str!("../migrations/0036_access_tokens.sql")),
+    (37, include_str!("../migrations/0037_moving_time.sql")),
 ];
 
 /// Schemaversion dieses Programms.

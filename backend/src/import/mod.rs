@@ -57,13 +57,15 @@ impl ImportError {
 pub struct FileValues {
     pub start_ms: Option<i64>,
     pub elapsed_ms: Option<i64>,
+    /// Timerzeit des Geräts ohne Stopps und Auto-Pause (#164)
+    pub timer_ms: Option<i64>,
     pub distance_m: Option<f64>,
     pub ascent_m: Option<f64>,
     pub avg_hr: Option<u16>,
 }
 
 /// Messpunkt wie gelesen, vor dem Outlier-Filter. Geschwindigkeit und Distanz der Records dienen nur der
-/// Fahrzeugerkennung und werden nicht gespeichert (RFC-0008 Abschnitt 3).
+/// Fahrzeugerkennung, die Geschwindigkeit auch der Bewegungszeit; beide werden nicht gespeichert (RFC-0008 Abschnitt 3).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct RawPoint {
     pub point: Point,

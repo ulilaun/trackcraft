@@ -55,6 +55,7 @@ Erstellungs-/Änderungszeit und fachliche Revision führen. Tags/Bulkedit/Massen
 3. **Kennzahlen danach**, jeweils aus den Werten vor dem ersten Schnitt neu gerechnet (Uli 06.12.2026):
    - Start: erster verbliebener Punkt, wenn der Anfang abgeschnitten ist, sonst unverändert.
    - Gesamtzeit: bisherige Gesamtzeit minus der Zeit der Schnitte; die Zeit einer Lücke zählt nicht (vom letzten Punkt davor bis zum ersten danach).
+   - Bewegungszeit: aus den verbliebenen Punkten (RFC-0009).
    - Distanz: GPS-Distanz der verbliebenen Punkte (die Dateidistanz, etwa vom Geschwindigkeitssensor, lässt sich nicht zerschneiden); ohne GPS bleibt sie.
    - Herzfrequenz: Mittel der verbliebenen Punkte; ohne Werte bleibt der bisherige.
    - Aufstieg: Hysterese über die verbliebenen Punkte (mit korrigierter Höhe, falls vorhanden); der Dateiwert gilt nicht mehr.
@@ -74,6 +75,7 @@ Der Ortsvorschlag (unten) nimmt weiter den ersten gespeicherten Punkt.
 2. **Schrittweise beliebig viele Teile** (Uli 17.12.): `POST /activities/{id}/merge` hängt die spätere an die frühere Aktivität an, auch eine schon zusammengefügte; ihre Teile wandern mit. Die frühere bleibt mit ID, **Titel, Beschreibung, Untertyp** und Start (vom ersten Teil, Uli 17.12.; danach normal änderbar), die spätere verschwindet aus Liste und Auswertungen. Vom späteren Teil aus führt der Dialog zur zusammengefügten Aktivität.
 3. **Nichts erfunden:** Originaldateien und Messpunkte bleiben unverändert, die Abschnitte der späteren Aktivität folgen hinter den vorhandenen (`activity_merges`, RFC-0001). Kennzahlen:
    - Gesamtzeit, Distanz, Aufstieg aus der Datei (nur wenn jeder Teil einen hat, sonst Hysterese) und Ausreißer: Summe der Teile. Die **Pause dazwischen zählt nicht**, wie eine Lücke beim Ausschneiden.
+   - Bewegungszeit: neu nach RFC-0009 über die Punkte aller Teile; beim Trennen gelten wieder die Werte der Teile.
    - Herzfrequenz: nach Gesamtzeit gewichtetes Mittel der Teile.
    - Herkunft „Datei“ nur, wenn jeder Teil den Wert aus der Datei hat, sonst „aus den Punkten“.
    - Hysterese, Belastung, Leistung, Segment- und Streckenversuche rechnen neu. Für die Segmentauswertung gilt die Stoppstelle wie ein Timer-Stopp in einer Datei (RFC-0008: Pausen teilen nicht), ein Segment über die Stoppstelle hinweg wird also erst jetzt gefunden; die Pause zählt in seiner Zeit mit wie jede Pause (RFC-0009). Eine ausgeschnittene Stelle an der Stoppstelle bleibt eine Lücke.

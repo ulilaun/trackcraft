@@ -7,6 +7,7 @@ const summary = (sport_class: PeriodBlock["summaries"][number]["sport_class"], c
   count,
   distance_m,
   total_time_ms: count * 3_600_000,
+  moving_time_ms: count * 3_600_000,
   elevation_gain_m: 0,
   activities_without_distance: 0,
   activities_without_elevation: 0,
@@ -18,10 +19,10 @@ const week: PeriodBlock = {
   to: "2026-11-15",
   summaries: [summary("cycling", 2, 60_000), summary("running", 1, 10_000), summary("unknown", 1, 0), summary("all", 4, 70_000)],
   by_day: [
-    { date: "2026-11-09", sport_class: "cycling", count: 1, distance_m: 25_000, total_time_ms: 3_600_000 },
-    { date: "2026-11-09", sport_class: "running", count: 1, distance_m: 10_000, total_time_ms: 3_000_000 },
-    { date: "2026-11-11", sport_class: "cycling", count: 1, distance_m: 35_000, total_time_ms: 4_000_000 },
-    { date: "2026-11-12", sport_class: "unknown", count: 1, distance_m: 0, total_time_ms: 1_000_000 },
+    { date: "2026-11-09", sport_class: "cycling", count: 1, distance_m: 25_000, total_time_ms: 3_600_000, moving_time_ms: 3_600_000 },
+    { date: "2026-11-09", sport_class: "running", count: 1, distance_m: 10_000, total_time_ms: 3_000_000, moving_time_ms: 3_000_000 },
+    { date: "2026-11-11", sport_class: "cycling", count: 1, distance_m: 35_000, total_time_ms: 4_000_000, moving_time_ms: 4_000_000 },
+    { date: "2026-11-12", sport_class: "unknown", count: 1, distance_m: 0, total_time_ms: 1_000_000, moving_time_ms: 1_000_000 },
   ],
 };
 
@@ -61,8 +62,8 @@ describe("Dashboard-Modell", () => {
       to: "2026-11-29",
       summaries: [],
       by_day: [
-        { date: "2026-11-24", sport_class: "cycling", count: 1, distance_m: 39_400, total_time_ms: 108 * 60_000 },
-        { date: "2026-11-26", sport_class: "running", count: 1, distance_m: 7_000, total_time_ms: 39 * 60_000 },
+        { date: "2026-11-24", sport_class: "cycling", count: 1, distance_m: 39_400, total_time_ms: 108 * 60_000, moving_time_ms: 108 * 60_000 },
+        { date: "2026-11-26", sport_class: "running", count: 1, distance_m: 7_000, total_time_ms: 39 * 60_000, moving_time_ms: 39 * 60_000 },
       ],
     };
     const unit = (date: string, sport_class: PlannedUnit["sport_class"], duration_min: number | null, status: PlannedUnit["status"] = "planned") =>
