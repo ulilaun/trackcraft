@@ -22,7 +22,7 @@ interface Props {
   tone?: "keep" | "remove";
   /** Zoomknöpfe unter der Karte; das Profil zoomt mit (#119). */
   onFit?: (what: "sel" | "all") => void;
-  /** Nach „Auf Auswahl zoomen“: Ausschnitt wächst mit, wenn die Auswahl ihn verlässt, wie das Profil (#119). */
+  /** Nach „Auf Auswahl zoomen“: Ausschnitt wächst mit, wenn die Auswahl ihn verlässt, wie das Profil (#119); von Hand näher herangezoomt bleibt die Zoomstufe (#172). */
   grow?: boolean;
 }
 
@@ -174,13 +174,26 @@ export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUr
     if (pe) l.e.setLatLng([pe.lat, pe.lon]);
   }, [range, points]);
 
+  const lastRange = useRef(range);
   useEffect(() => {
+    const [s0, e0] = lastRange.current;
+    lastRange.current = range;
     const l = layers.current;
-    if (!l || !grow) return;
-    const sel = L.latLngBounds(zoomTargets(kind, points, range).map((p) => L.latLng(p.lat, p.lon)));
+    const [s, e] = range;
+    if (!l || !grow || (s === s0 && e === e0)) return;
+    const boundsOf = (r: Range) => L.latLngBounds(zoomTargets(kind, points, r).map((p) => L.latLng(p.lat, p.lon)));
+    const sel = boundsOf(range);
     const view = l.map.getBounds();
     // Etwas Rand: erst erweitern, wenn die Auswahl in den äußeren 5 % liegt; verkleinert wird nie
     if (!sel.isValid() || view.pad(-0.05).contains(sel)) return;
+    // Von Hand näher herangezoomt (die Auswahl ragte schon vorher hinaus) und nur ein Ende bewegt: Zoomstufe behalten.
+    // Verlässt der bewegte Punkt dabei das Bild, wandert die Karte mit (#172).
+    const before = boundsOf([s0, e0]);
+    if ((s === s0 || e === e0) && before.isValid() && !view.contains(before)) {
+      const [from, to] = s !== s0 ? [points[s0], points[s]] : [points[e0], points[e]];
+      if (from && to && view.contains([from.lat, from.lon])) l.map.panInside([to.lat, to.lon], { padding: [24, 24], animate: false });
+      return;
+    }
     l.map.fitBounds(L.latLngBounds([view.getSouthWest(), view.getNorthEast()]).extend(sel), { padding: [24, 24], animate: false });
   }, [grow, kind, range, points]);
 

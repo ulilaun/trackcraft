@@ -70,4 +70,31 @@ describe("SelectionMap", () => {
     fit.mockRestore();
     getBounds.mockRestore();
   });
+
+  // #172: Nach „Auf Auswahl zoomen“ von Hand auf einen Endpunkt gezoomt: Feinjustieren setzt den Zoom nicht zurück.
+  it("behält beim Feinjustieren den von Hand gewählten Zoom und folgt dem Punkt", () => {
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
+    const height = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300);
+    const fit = vi.spyOn(L.Map.prototype, "fitBounds");
+    const props = { kind: "segment" as const, points, onChange: () => {}, hoverIndex: null, tileUrl: "", attribution: "", grow: true };
+    const at = (i: number) => L.latLng(points[i]!.lat, points[i]!.lon);
+    const { rerender } = render(<SelectionMap {...props} range={[5, 15]} />);
+    const map = fit.mock.contexts[0] as L.Map;
+    map.setView(at(5), 18, { animate: false });
+    fit.mockClear();
+    const center = map.getCenter();
+
+    // Das Ende außerhalb des Bilds bewegen: Karte bleibt stehen
+    rerender(<SelectionMap {...props} range={[5, 14]} />);
+    expect(map.getZoom()).toBe(18);
+    expect(map.getCenter().equals(center)).toBe(true);
+
+    // Der sichtbare Start wandert aus dem Bild: Karte folgt ohne Zoomwechsel
+    expect(map.getBounds().contains(at(7))).toBe(false);
+    rerender(<SelectionMap {...props} range={[7, 14]} />);
+    expect(map.getZoom()).toBe(18);
+    expect(map.getBounds().contains(at(7))).toBe(true);
+    expect(fit).not.toHaveBeenCalled();
+    for (const m of [width, height, fit]) m.mockRestore();
+  });
 });
