@@ -97,4 +97,30 @@ describe("SelectionMap", () => {
     expect(fit).not.toHaveBeenCalled();
     for (const m of [width, height, fit]) m.mockRestore();
   });
+
+  // #172: Auch beim Ziehen am Band (beide Enden) bleibt der Zoom; ein Vorschlag ersetzt die Auswahl und passt neu ein.
+  it.each([
+    ["Start", 5],
+    ["Ziel", 15],
+  ] as const)("behält den Zoom beim Ziehen am Band und folgt dem sichtbaren Ende (%s), nicht bei Vorschlägen", (_, seen) => {
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
+    const height = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300);
+    const fit = vi.spyOn(L.Map.prototype, "fitBounds");
+    const props = { kind: "segment" as const, points, onChange: () => {}, hoverIndex: null, tileUrl: "", attribution: "", grow: true };
+    const at = (i: number) => L.latLng(points[i]!.lat, points[i]!.lon);
+    const { rerender } = render(<SelectionMap {...props} range={[5, 15]} />);
+    const map = fit.mock.contexts[0] as L.Map;
+    map.setView(at(seen), 18, { animate: false });
+    fit.mockClear();
+
+    rerender(<SelectionMap {...props} range={[7, 17]} />);
+    expect(map.getZoom()).toBe(18);
+    expect(map.getBounds().contains(at(seen + 2))).toBe(true);
+    expect(fit).not.toHaveBeenCalled();
+
+    rerender(<SelectionMap {...props} range={[2, 9]} moved={false} />);
+    expect(fit).toHaveBeenCalledTimes(1);
+    expect(map.getBounds().contains(L.latLngBounds([at(2), at(9)]))).toBe(true);
+    for (const m of [width, height, fit]) m.mockRestore();
+  });
 });
