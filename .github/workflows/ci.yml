@@ -92,6 +92,8 @@ jobs:
       - run: npm run lint
       - run: npx tsc -b
       - name: Tests mit Coverage (Logikordner, bis M5 nur Bericht)
+        # `shell: bash` schaltet `pipefail` ein; ohne das zählt nur der Rückgabewert von `tee` und rote Tests bleiben grün.
+        shell: bash
         run: |
           npm run coverage | tee coverage.txt
           { echo '### Frontend-Coverage (src/utils, src/api, src/hooks, Ziel 70 %)'; echo '```'; grep -A6 'Coverage summary' coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
