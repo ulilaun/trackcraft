@@ -22,8 +22,10 @@ interface Props {
   tone?: "keep" | "remove";
   /** Zoomknöpfe unter der Karte; das Profil zoomt mit (#119). */
   onFit?: (what: "sel" | "all") => void;
-  /** Nach „Auf Auswahl zoomen“: Ausschnitt wächst mit, wenn die Auswahl ihn verlässt, wie das Profil (#119). */
+  /** Nach „Auf Auswahl zoomen“: Ausschnitt wächst mit, wenn die Auswahl ihn verlässt, wie das Profil (#119); von Hand näher herangezoomt bleibt die Zoomstufe (#172). */
   grow?: boolean;
+  /** Auswahl von Hand verschoben (Regler, Marker, Band); `false`: als Ganzes ersetzt, z. B. durch einen Vorschlag (#172). */
+  moved?: boolean;
 }
 
 /** Farbe für Entferntes (#106), wie `--color-danger`. */
@@ -43,7 +45,7 @@ const icon = (cls: string) => L.divIcon({ className: `tc-mk ${cls}`, iconSize: [
  * Karte des Erstellen-Dialogs (RFC-0016): ganze Aufzeichnung abgeblendet, Auswahl hervorgehoben, Start und Ziel
  * als ziehbare Marker, die auf der Linie einrasten.
  */
-export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUrl, attribution, removed, tone = "keep", onFit, grow = false }: Props) {
+export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUrl, attribution, removed, tone = "keep", onFit, grow = false, moved = true }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const layers = useRef<{
@@ -174,15 +176,34 @@ export function SelectionMap({ kind, points, range, onChange, hoverIndex, tileUr
     if (pe) l.e.setLatLng([pe.lat, pe.lon]);
   }, [range, points]);
 
+  const lastRange = useRef(range);
   useEffect(() => {
+    const [s0, e0] = lastRange.current;
+    lastRange.current = range;
     const l = layers.current;
-    if (!l || !grow) return;
-    const sel = L.latLngBounds(zoomTargets(kind, points, range).map((p) => L.latLng(p.lat, p.lon)));
+    const [s, e] = range;
+    if (!l || !grow || (s === s0 && e === e0)) return;
+    const boundsOf = (r: Range) => L.latLngBounds(zoomTargets(kind, points, r).map((p) => L.latLng(p.lat, p.lon)));
+    const sel = boundsOf(range);
     const view = l.map.getBounds();
     // Etwas Rand: erst erweitern, wenn die Auswahl in den äußeren 5 % liegt; verkleinert wird nie
     if (!sel.isValid() || view.pad(-0.05).contains(sel)) return;
+    // Von Hand näher herangezoomt (die Auswahl ragte schon vorher hinaus): Zoomstufe behalten. Verlässt ein bewegtes
+    // Ende dabei das Bild, wandert die Karte mit; der Start zuletzt, er hat Vorrang (#172).
+    const before = boundsOf([s0, e0]);
+    if (moved && before.isValid() && !view.contains(before)) {
+      for (const [i0, i] of [
+        [e0, e],
+        [s0, s],
+      ] as const) {
+        const from = points[i0];
+        const to = points[i];
+        if (i !== i0 && from && to && view.contains([from.lat, from.lon])) l.map.panInside([to.lat, to.lon], { padding: [24, 24], animate: false });
+      }
+      return;
+    }
     l.map.fitBounds(L.latLngBounds([view.getSouthWest(), view.getNorthEast()]).extend(sel), { padding: [24, 24], animate: false });
-  }, [grow, kind, range, points]);
+  }, [grow, moved, kind, range, points]);
 
   useEffect(() => {
     const l = layers.current;

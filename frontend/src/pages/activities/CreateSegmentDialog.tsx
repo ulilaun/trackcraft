@@ -192,6 +192,8 @@ function Editor({
   // Vorschläge (#114): bis der Nutzer selbst etwas wählt, steht die Auswahl auf dem ersten Vorschlag
   const [pick, setPick] = useState<number | null>(null);
   const [touched, setTouched] = useState(false);
+  // Zuletzt von Hand verschoben, nicht durch einen Vorschlag ersetzt: Die Karte behält dann ihren Zoom (#172)
+  const [moved, setMoved] = useState(false);
   const fit = (r: Range) => clamp(kind, points, r, routeEdgeM, minLengthM);
   // Hinweis auf ein fast gleiches Segment gleicher Art und Sportklasse (RFC-0016): Segmente über Start und Ziel,
   // Strecken über den Verlauf im Backend, erst wenn die Auswahl kurz ruht
@@ -216,6 +218,7 @@ function Editor({
   const setRange = (r: Range) => {
     setTouched(true);
     setPick(current);
+    setMoved(true);
     setRangeRaw(fit(r));
   };
   const go = (k: number) => {
@@ -223,6 +226,7 @@ function Editor({
     if (!x) return;
     setTouched(true);
     setPick(k);
+    setMoved(false);
     setRangeRaw(fit(x.range));
   };
   // Pfeiltasten blättern, außer in Eingabefeldern, Auswahllisten und auf den Reglern
@@ -352,6 +356,7 @@ function Editor({
               attribution={attribution}
               onFit={route ? undefined : (what) => setZoom(what === "sel" ? range : null)}
               grow={zoom != null}
+              moved={moved}
             />
             {/* Vorschläge zwischen Karte und Profil (Uli 06.12.2026) */}
             {suggestReady && (
