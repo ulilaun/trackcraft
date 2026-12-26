@@ -28,7 +28,8 @@ if (!rival) throw new Error("keine ähnliche Fahrt für den Vergleich");
 const mtb = activities.find((a) => a.sub_sport === "mtb");
 if (!mtb) throw new Error("keine MTB-Tour in der Demo");
 // Kurve 2 auf Leistung: Rennrad mit Leistungsmesser, Leistungszonen hinter der Kurve
-const powerCurve = (page) => page.getByLabel("Kurve 2").selectOption("power");
+// (am Anfang verankert, sonst passt auch „Glättung Kurve 2“)
+const powerCurve = (page) => page.getByLabel(/^Kurve 2/).selectOption("power");
 
 const desktop = { width: 1440, height: 960 };
 const tablet = { width: 1024, height: 1366 };

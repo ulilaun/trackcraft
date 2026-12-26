@@ -16,7 +16,7 @@ export function SmoothingSelect({
 }) {
   return (
     <select
-      className="rounded-lg border border-line bg-card-2 px-2 py-1 text-sm text-text"
+      className="min-w-0 rounded-lg border border-line bg-card-2 px-2 py-1 text-sm text-text"
       value={value}
       onChange={(e) => onChange(e.target.value as Smoothing)}
       aria-label={label}
