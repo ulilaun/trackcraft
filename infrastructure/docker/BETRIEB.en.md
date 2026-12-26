@@ -75,7 +75,7 @@ The backup target is mounted as `/backup-target` in `compose.yaml` (adjust the l
 
 Stored secrets such as the Garmin key are kept in the database only in encrypted form. The key for this is in `data/secrets.key` (inside the container `/data/secrets.key`, setting `[secrets] key_file`), created on first start. Backups and exports never contain it.
 
-- Do not delete or share the file. Without it, stored secrets can no longer be read; Settings → Garmin Connect reports this and downloads pause until the key is entered again.
+- Do not delete or share the file. Without it, stored secrets can no longer be read; Settings → Sources reports this and downloads pause until the key is entered again.
 - When moving to another machine, copy the file along and the Garmin key stays valid. Otherwise enter the Garmin key again after restoring. If you back up the whole data volume, the file is included; protect that target accordingly.
 
 ## Update

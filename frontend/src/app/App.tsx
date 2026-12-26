@@ -1,14 +1,13 @@
 import { Fragment } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { DemoBanner } from "../components/DemoBanner";
 import { FlashProvider } from "../components/Flash";
 import { Header } from "../components/Header";
 import { ModuleRoute } from "../components/ModuleRoute";
 import { useApplyLocale, useLocale } from "../hooks/useLocale";
 import { useApplyTheme } from "../hooks/useTheme";
-import { BackupPage } from "../pages/backup/BackupPage";
-import { ImportPage } from "../pages/import/ImportPage";
+import { DataPage } from "../pages/dataflow/DataPage";
 import { ActivityDetailPage } from "../pages/activities/ActivityDetailPage";
 import { ActivityComparePage } from "../pages/activities/ActivityComparePage";
 import { ActivityListPage } from "../pages/activities/ActivityListPage";
@@ -24,6 +23,24 @@ import { StatisticsPage } from "../pages/statistics/StatisticsPage";
 
 // Cache nur im Arbeitsspeicher, keine Persistenz (RFC-0006, RFC-0011).
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } } });
+
+/** Weiterleitung einer alten Adresse; reicht den Navigationszustand weiter (an den Import übergebene Dateien). */
+function Moved({ to }: { to: string }) {
+  return <Navigate to={to} replace state={useLocation().state} />;
+}
+
+/** Seite „Daten“ samt Weiterleitungen alter Adressen. */
+export const dataRoutes = (
+  <>
+    <Route path="/daten" element={<DataPage tab="fetch" />} />
+    <Route path="/daten/sicherung" element={<DataPage tab="backup" />} />
+    {/* Alte Adresse (bis #166): Import als eigene Seite */}
+    <Route path="/import" element={<Moved to="/daten" />} />
+    {/* Alte Adressen (bis 26.11.2026): Seite Sicherung und Einstellungen → Export */}
+    <Route path="/sicherung" element={<Moved to="/daten/sicherung" />} />
+    <Route path="/einstellungen/export" element={<Moved to="/daten/sicherung" />} />
+  </>
+);
 
 export function App() {
   useApplyTheme();
@@ -51,13 +68,11 @@ export function App() {
                 <Route path="/form" element={<ModuleRoute module="form"><FormPage /></ModuleRoute>} />
                 <Route path="/plan" element={<ModuleRoute module="plan"><PlanPage /></ModuleRoute>} />
                 <Route path="/gesundheit" element={<ModuleRoute module="health"><HealthPage /></ModuleRoute>} />
-                <Route path="/import" element={<ImportPage />} />
-                <Route path="/daten" element={<BackupPage />} />
-                {/* Alte Adressen (bis 26.11.2026): Seite Sicherung und Einstellungen → Export */}
-                <Route path="/sicherung" element={<Navigate to="/daten" replace />} />
-                <Route path="/einstellungen/export" element={<Navigate to="/daten" replace />} />
+                {dataRoutes}
                 {/* Alte Adresse (bis 27.11.2026): Systemseite in der Kopfzeile */}
                 <Route path="/system" element={<Navigate to="/einstellungen/system" replace />} />
+                {/* Alte Adresse (bis #166): Einstellungen → Synchronisierung */}
+                <Route path="/einstellungen/synchronisierung" element={<Moved to="/einstellungen/quellen" />} />
                 <Route path="/einstellungen" element={<SettingsPage />} />
                 <Route path="/einstellungen/:section" element={<SettingsPage />} />
                 <Route path="/konto" element={<AccountPage />} />

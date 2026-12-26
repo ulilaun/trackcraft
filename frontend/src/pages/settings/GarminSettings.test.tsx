@@ -1,29 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import type { GarminActivity, GarminStatus } from "../../api/client";
+import type { GarminStatus } from "../../api/client";
 import { json } from "../activities/testData";
 import { GarminSettings } from "./GarminSettings";
+import { garminBase as base } from "./garminTestData";
 import { finishedRun, garminState, intervalOptions, pollInterval, unsettledCount } from "./garminModel";
-
-const base = (p: Partial<GarminStatus> = {}): GarminStatus => ({
-  configured: true,
-  key_unreadable: false,
-  key_set_at: "2026-11-14T18:00:00.000Z",
-  enabled: false,
-  start_date: null,
-  interval_minutes: 30,
-  backfill_done: false,
-  running: false,
-  progress: { phase: "", total: 0, processed: 0, imported: 0, linked: 0, locked: 0, rejected: 0, failed: 0, health_new: 0, health_updated: 0 },
-  last_run_started_at: null,
-  last_run_finished_at: null,
-  last_success_at: null,
-  last_error: null,
-  counts: { imported: 0, linked: 0, locked: 0, rejected: 0, failed: 0 },
-  health: { enabled: true, backfill_done: false, last_success_at: null, last_error: null, measurements: 0 },
-  ...p,
-});
 
 const AUTO = /^Automatisch abrufen alle/;
 
@@ -50,12 +32,10 @@ describe("Garmin-Modell", () => {
 });
 
 let status: GarminStatus;
-let unsettled: GarminActivity[];
 let writes: { method: string; url: string; body: unknown }[];
 
 beforeEach(() => {
   status = base({ configured: false, key_set_at: null });
-  unsettled = [];
   writes = [];
   vi.stubGlobal(
     "fetch",
@@ -71,12 +51,6 @@ beforeEach(() => {
         if (body.api_key) status = { ...status, key_set_at: "2026-11-14T19:00:00.000Z", key_unreadable: false };
         return json(200, { data: status });
       }
-      if (url.endsWith("/garmin/sync")) {
-        status = { ...status, running: true, progress: { ...status.progress, phase: "list" } };
-        return json(202, { data: status });
-      }
-      if (url.endsWith("/garmin/activities/retry")) return json(200, { data: { reset: unsettled.length } });
-      if (url.includes("/garmin/activities")) return json(200, { data: unsettled, meta: { total: unsettled.length, limit: 200, offset: 0 } });
       if (url.endsWith("/garmin")) return json(200, { data: status });
       if (url.endsWith("/config")) return json(200, { data: { timezone: "Europe/Berlin", sub_sport_catalog: {} } });
       return json(404, { error: { code: "not_found", message: "nope" } });
@@ -95,7 +69,7 @@ function setup() {
   );
 }
 
-describe("Einstellungen → Garmin Connect", () => {
+describe("Einstellungen → Quellen: Garmin Connect", () => {
   it("meldet einen unlesbaren Schlüssel und lässt ihn neu eintragen", async () => {
     status = base({ configured: false, key_unreadable: true });
     setup();
@@ -122,7 +96,7 @@ describe("Einstellungen → Garmin Connect", () => {
     expect(screen.queryByLabelText("Persönlicher API-Schlüssel")).not.toBeInTheDocument();
   });
 
-  it("schaltet Automatik, Intervall, Anfangsdatum und stößt einen Abruf an", async () => {
+  it("schaltet Automatik, Intervall und Anfangsdatum", async () => {
     status = base();
     setup();
     fireEvent.click(await screen.findByRole("checkbox", { name: AUTO }));
@@ -134,47 +108,9 @@ describe("Einstellungen → Garmin Connect", () => {
     fireEvent.blur(screen.getByLabelText(/Ab Datum/));
     await waitFor(() => expect(writes).toHaveLength(3));
     expect(writes.map((w) => w.body)).toEqual([{ enabled: true }, { interval_minutes: 60 }, { start_date: "2020-01-01" }]);
-
-    fireEvent.click(screen.getByRole("button", { name: "Jetzt abrufen" }));
-    expect(await screen.findByText(/Gesamtimport läuft/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Abruf läuft …" })).toBeDisabled();
-    // Während die Liste gelesen wird, ist die Gesamtzahl unbekannt: Balken ohne Anteil.
-    expect(screen.getByRole("progressbar")).not.toHaveAttribute("aria-valuenow");
-  });
-
-  it("zeigt den Fortschritt als Anteil der Gesamtzahl", async () => {
-    status = base({
-      running: true,
-      progress: { phase: "download", total: 2428, processed: 1214, imported: 1100, linked: 114, locked: 0, rejected: 0, failed: 0, health_new: 0, health_updated: 0 },
-    });
-    setup();
-    expect(await screen.findByText(/1\.214 von 2\.428 bearbeitet, 1\.100 neu, 114 verknüpft/)).toBeInTheDocument();
-    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
-  });
-
-  it("listet nicht übernommene Aktivitäten und setzt sie zurück", async () => {
-    status = base({ counts: { imported: 10, linked: 1, locked: 1, rejected: 0, failed: 0 }, backfill_done: true });
-    unsettled = [
-      {
-        garmin_id: "123",
-        start_time: "2024-01-07T09:00:00.000Z",
-        type_key: "running",
-        status: "locked",
-        activity_id: null,
-        activity_title: null,
-        reason_code: "locked_vehicle",
-        reason: "Fahrzeug erkannt",
-        attempts: 1,
-        updated_at: "2026-11-14T18:00:00.000Z",
-      },
-    ];
-    setup();
-    const summary = await screen.findByText("Nicht übernommen (1)");
-    fireEvent.click(summary);
-    expect(await screen.findByText("Fahrzeug erkannt")).toBeInTheDocument();
-    expect(screen.getByText("gesperrt")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Erneut versuchen" }));
-    await waitFor(() => expect(writes).toEqual([{ method: "POST", url: "/api/v1/garmin/activities/retry", body: undefined }]));
+    // Abrufen und Verlauf stehen auf der Seite Daten (#166)
+    expect(screen.queryByRole("button", { name: "Jetzt abrufen" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /unter „Daten“/ })).toHaveAttribute("href", "/daten");
   });
 
   it("entfernt den Schlüssel erst nach Rückfrage", async () => {
@@ -188,12 +124,11 @@ describe("Einstellungen → Garmin Connect", () => {
     expect(await screen.findByText("Nicht verbunden")).toBeInTheDocument();
   });
 
-  it("Gesundheitswerte (#9): Schalter und Stand, nur mit Bereich Gesundheit", async () => {
+  it("Gesundheitswerte (#9): Schalter, nur mit Bereich Gesundheit", async () => {
     status = base({ health: { enabled: true, backfill_done: true, last_success_at: "2026-12-12T05:12:00Z", last_error: null, measurements: 1242 } });
     setup();
     const box = await screen.findByRole("checkbox", { name: "Gewicht und Körperzusammensetzung abrufen" });
     expect(box).toBeChecked();
-    expect(screen.getByText(/1\.242 Messungen von Garmin/)).toBeInTheDocument();
     fireEvent.click(box);
     await waitFor(() => expect(writes.map((w) => w.body)).toEqual([{ health_enabled: false }]));
   });

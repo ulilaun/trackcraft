@@ -17,7 +17,7 @@ type Section = { slug: string; title: TextKey; hint: TextKey; icon: LucideIcon; 
 
 /** Abschnitte in der Reihenfolge der Liste; der erste ist die Vorgabe auf großen Bildschirmen. */
 const SECTIONS: Section[] = [
-  { slug: "synchronisierung", title: "settings.sync", hint: "settings.syncHint", icon: RefreshCw, render: () => <GarminSettings /> },
+  { slug: "quellen", title: "settings.sources", hint: "settings.sourcesHint", icon: RefreshCw, render: () => <GarminSettings /> },
   { slug: "sportarten", title: "settings.sports", hint: "settings.sportsHint", icon: Activity, render: () => <SportsSettings /> },
   { slug: "plan-vorlagen", title: "settings.planTemplates", hint: "settings.planTemplatesHint", icon: CalendarRange, render: () => <PlanTemplateSettings />, module: "plan" },
   { slug: "orte", title: "settings.places", hint: "settings.placesHint", icon: MapPin, render: () => (

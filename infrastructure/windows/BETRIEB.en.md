@@ -103,7 +103,7 @@ Each backup is a folder `trackcraft-<date>-<time>-s<schema>-c<counter>` in the t
 
 Stored secrets such as the Garmin key are kept in the database only in encrypted form. The key for this is in `C:\ProgramData\TrackCraft\config\secrets.key`, created by `setup` (readable only by administrators and the service). Backups and exports never contain it.
 
-- Do not delete or share the file. Without it, stored secrets can no longer be read; Settings → Garmin Connect reports this and downloads pause until the key is entered again.
+- Do not delete or share the file. Without it, stored secrets can no longer be read; Settings → Sources reports this and downloads pause until the key is entered again.
 - When moving to another machine, copy the file along and the Garmin key stays valid. Otherwise enter the Garmin key again after restoring.
 
 ## Operation

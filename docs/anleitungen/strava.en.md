@@ -46,7 +46,7 @@ import is done.
 
 ## 3. Order with Garmin Connect
 
-If you also use the Garmin Connect download (Settings → Garmin Connect), the order matters:
+If you also use the Garmin Connect download (Settings → Sources), the order matters:
 
 - **Strava first, then Garmin** is the convenient way. The Garmin download recognises activities that already exist
   and links them without asking.
@@ -57,7 +57,7 @@ If you also use the Garmin Connect download (Settings → Garmin Connect), the o
 
 ## 4. Import into TrackCraft
 
-1. Open the **Import** page in TrackCraft.
+1. Open the **Data** page in TrackCraft (tab **Download & import**).
 2. Drag the ZIP from Strava as it is into the drop area or pick it with **Select files**. TrackCraft recognises the
    export by `activities.csv` and tells you up front how many activities will be imported and how many are skipped
    (TCX files and activities without a file).

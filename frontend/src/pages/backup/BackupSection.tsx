@@ -16,7 +16,6 @@ import { Problem, problemText } from "../../components/Problem";
 import { useConfig } from "../../hooks/useConfig";
 import { t, tn, type TextKey } from "../../i18n";
 import { dateTime, fileSize, num } from "../../utils/format";
-import { ExportCard } from "./ExportCard";
 import { RestoreDialog } from "./RestoreDialog";
 import { ScheduleSettings } from "./ScheduleSettings";
 import { backupState, finished, operationPollInterval, statusPollInterval, type BackupState } from "./backupModel";
@@ -214,21 +213,8 @@ function EntriesCard({ s, tz }: { s: BackupStatus; tz: string | undefined }) {
   );
 }
 
-/**
- * Seite „Daten“ (`/daten`, Uli 26.11.2026): Sicherung (#57, RFC-0012) mit Status, „Jetzt sichern“ und den Ständen im
- * Sicherungsziel, darunter der Gesamtexport (#58, RFC-0019). Der Export erscheint auch, wenn der Sicherungsstatus fehlt.
- */
-export function BackupPage() {
-  return (
-    <div className="grid grid-cols-1 gap-4">
-      <h1 className="text-2xl font-bold">{t("nav.data")}</h1>
-      <BackupSection />
-      <ExportCard />
-    </div>
-  );
-}
-
-function BackupSection() {
+/** Sicherung (#57, RFC-0012) auf der Seite Daten: Status, „Jetzt sichern“ und die Stände im Sicherungsziel. */
+export function BackupSection() {
   const queryClient = useQueryClient();
   const tz = useConfig().data?.data.timezone;
   const status = useQuery({

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import type { BackupEntry, BackupStatus, Operation } from "../../api/client";
 import { json } from "../activities/testData";
-import { BackupPage } from "./BackupPage";
+import { BackupSection } from "./BackupSection";
 import { backupState, operationPollInterval, statusPollInterval } from "./backupModel";
 
 const entry = (p: Partial<BackupEntry> = {}): BackupEntry => ({
@@ -155,18 +155,15 @@ function setup() {
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
-        <BackupPage />
+        <BackupSection />
       </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
-describe("Seite Daten", () => {
-  it("zeigt Sicherung, Stände und Export", async () => {
+describe("Seite Daten → Sicherung", () => {
+  it("zeigt Sicherung und Stände", async () => {
     setup();
-    expect(screen.getByRole("heading", { level: 1, name: "Daten" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "Export" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Alles exportieren (ZIP)" })).toHaveAttribute("href", "/api/v1/export");
     expect(await screen.findByRole("heading", { level: 2, name: "Sicherung" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Stände im Sicherungsziel" })).toBeInTheDocument();
   });

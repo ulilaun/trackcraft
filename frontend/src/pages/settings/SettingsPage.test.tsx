@@ -113,12 +113,12 @@ function setup(path = "/einstellungen/sportarten") {
 }
 
 describe("Einstellungen als Master-Detail", () => {
-  it("listet die Abschnitte und zeigt ohne Auswahl die Synchronisierung", () => {
+  it("listet die Abschnitte und zeigt ohne Auswahl die Quellen", () => {
     setup("/einstellungen");
     const nav = screen.getByRole("navigation", { name: "Abschnitte der Einstellungen" });
     const links = within(nav).getAllByRole("link");
     expect(links.map((l) => l.getAttribute("href"))).toEqual([
-      "/einstellungen/synchronisierung",
+      "/einstellungen/quellen",
       "/einstellungen/sportarten",
       "/einstellungen/plan-vorlagen",
       "/einstellungen/orte",
@@ -128,7 +128,7 @@ describe("Einstellungen als Master-Detail", () => {
       "/einstellungen/system",
     ]);
     expect(links[0]).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("heading", { level: 2, name: "Synchronisierung" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Quellen" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Alle Einstellungen/ })).toBeNull();
   });
 
@@ -159,7 +159,7 @@ describe("Einstellungen als Master-Detail", () => {
 
   it("unbekannter Abschnitt führt zur Übersicht", () => {
     setup("/einstellungen/gibtsnicht");
-    expect(screen.getByRole("heading", { level: 2, name: "Synchronisierung" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Quellen" })).toBeInTheDocument();
   });
 
   it("Darstellung: drei Karten, Wahl wird übernommen und gespeichert", () => {

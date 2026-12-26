@@ -284,7 +284,7 @@ export function ImportPage() {
     setPhase("done");
   }
 
-  const title = <h1 className="text-2xl font-semibold">{t("import.title")}</h1>;
+  const title = <h2 className="text-lg font-semibold">{t("import.title")}</h2>;
   const stravaNotice = strava && (
     <p className="rounded-card border border-line bg-card p-3 text-sm" data-testid="strava-summary">
       {t("import.strava.summary", { files: strava.files, tcx: strava.tcx, manual: strava.withoutFile })}
