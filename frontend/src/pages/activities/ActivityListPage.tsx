@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Download, X } from "lucide-react";
+import { Car, Download, X } from "lucide-react";
 import {
   apiGet,
   type Activity,
@@ -298,6 +298,11 @@ export function ActivityListPage() {
                 </button>
               </span>
             )}
+            <PeriodButton on={filter.vehicle} onClick={() => apply({ ...filter, vehicle: !filter.vehicle })}>
+              <Car size={14} aria-hidden="true" />
+              {t("list.vehicleOnly")}
+            </PeriodButton>
+            {filter.vehicle && <span className="text-xs text-muted">{t("list.vehicleHint")}</span>}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <button

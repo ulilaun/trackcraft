@@ -236,6 +236,18 @@ describe("Aktivitätenliste", () => {
     expect(screen.getByTestId("where").textContent).toBe("/aktivitaeten");
   });
 
+  it("Knopf „Nur mit Fahrzeug“ filtert und lässt sich wieder ausschalten (#165)", async () => {
+    setup();
+    await screen.findByText("Runde 0");
+    const button = screen.getByRole("button", { name: "Nur mit Fahrzeug" });
+    fireEvent.click(button);
+    await waitFor(() => expect(calls.at(-1)).toContain("vehicle=flagged"));
+    expect(screen.getByTestId("where").textContent).toBe("/aktivitaeten?fahrzeug=1");
+    expect(screen.getByText("Markierte Aktivitäten zählen nicht in Kennzahlen und Summe.")).toBeInTheDocument();
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/aktivitaeten"));
+  });
+
   it("Saisonfilter: Zeitraum der Saison, schließt die letzten 12 Wochen aus, unbekannte Saison fällt weg", async () => {
     seasons = [
       {

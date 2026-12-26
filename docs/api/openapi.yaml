@@ -108,6 +108,7 @@ paths:
         - {name: to, in: query, description: 'Lokales Startdatum bis (inklusive)', schema: {type: string, format: date}}
         - {name: q, in: query, description: 'Teilzeichenkette in Titel, Beschreibung oder Ort (ohne Beachtung der Groß-/Kleinschreibung)', schema: {type: string, minLength: 1}}
         - {name: route_id, in: query, description: 'Nur Aktivitäten mit mindestens einem gültigen Versuch auf dieser Strecke (Segment mit kind route, RFC-0016)', schema: {$ref: '#/components/schemas/Uuid'}}
+        - {name: vehicle, in: query, description: '`flagged`: nur Aktivitäten mit offenem Fahrzeugvermerk (#165). `meta.summary` zählt sie nicht und ist dann leer.', schema: {type: string, enum: [flagged]}}
         - name: sort
           in: query
           schema:

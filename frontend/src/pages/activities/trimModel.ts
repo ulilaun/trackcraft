@@ -1,6 +1,7 @@
 // Track zuschneiden (#106): Schnitte aus der Auswahl ableiten, zusammenfassen und beschreiben; reine Logik ohne React.
-import type { TrackCut, TrackSection } from "../../api/client";
+import type { ActivityVehicle, TrackCut, TrackSection } from "../../api/client";
 import type { Range, SelPoint } from "./createModel";
+import { mergeSections } from "./trackModel";
 
 /** `trim`: Bereich wählen, der bleibt (Start/Ende abschneiden); `cut`: Bereich wählen, der zur Lücke wird. */
 export type CutMode = "trim" | "cut";
@@ -97,4 +98,57 @@ export function initialSelection(mode: CutMode, pts: SelPoint[]): Range {
   if (mode === "trim") return [0, last];
   const s = Math.floor(last * 0.4);
   return [s, Math.max(s + 1, Math.floor(last * 0.48))];
+}
+
+/** Kurve im Diagramm des Zuschneide-Dialogs (#165). */
+export type Curve = "ele" | "speed";
+
+const CURVE_KEY = "trackcraft.trim.curve";
+
+/** Zuletzt gewählte Kurve, je Browser gemerkt; Vorgabe Höhe. */
+export function loadCurve(): Curve {
+  try {
+    return localStorage.getItem(CURVE_KEY) === "speed" ? "speed" : "ele";
+  } catch {
+    return "ele";
+  }
+}
+
+export function saveCurve(c: Curve): void {
+  try {
+    localStorage.setItem(CURVE_KEY, c);
+  } catch {
+    // ohne Speicher gilt die Wahl nur, solange der Dialog offen ist
+  }
+}
+
+/** Geschwindigkeit in km/h je Auswahlpunkt, wie im Verlauf über ±5 s; null ohne Zeit. */
+export function speedCurve(sec: TrackSection, pts: SelPoint[]): (number | null)[] {
+  const track = mergeSections([sec]);
+  return pts.map((p) => track[p.index]?.kmh ?? null);
+}
+
+/**
+ * Erkannter Fahrzeugabschnitt in den Auswahlpunkten, null ohne offenen Vermerk oder außerhalb des Abschnitts. Reicht vom
+ * letzten Punkt davor bis zum ersten danach: Der Outlier-Filter kann die Punkte der Fahrt schon entfernt haben, dann
+ * bleiben nur diese beiden, und erst ihr Schnitt trennt die Aufzeichnung an der Fahrt.
+ */
+export function vehicleRange(vehicle: ActivityVehicle | null, sec: TrackSection, pts: SelPoint[]): Range | null {
+  if (vehicle?.status !== "flagged" || !vehicle.from || !vehicle.to) return null;
+  const from = Date.parse(vehicle.from);
+  const to = Date.parse(vehicle.to);
+  const timed = pts.flatMap((p, i) => {
+    const ms = sec.t_ms[p.index];
+    return ms == null ? [] : [{ i, ms }];
+  });
+  const first = timed[0];
+  const last = timed[timed.length - 1];
+  if (!first || !last || last.ms < from || first.ms > to) return null;
+  let s = first.i;
+  for (const p of timed) {
+    if (p.ms > from) break;
+    s = p.i;
+  }
+  const e = timed.find((p) => p.ms >= to)?.i ?? last.i;
+  return e > s ? [s, e] : null;
 }

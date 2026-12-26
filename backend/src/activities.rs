@@ -163,6 +163,8 @@ pub struct ListQuery {
     pub to: Option<NaiveDate>,
     pub q: Option<String>,
     pub route_id: Option<String>,
+    /// Nur Aktivitäten mit Fahrzeugvermerk `flagged` (#165)
+    pub vehicle_flagged: bool,
     pub sort: Sort,
     pub limit: i64,
     pub offset: i64,
@@ -306,6 +308,9 @@ fn filters(q: &ListQuery, tz: chrono_tz::Tz) -> (String, Vec<Bind>) {
                 .into(),
         );
         b.push(Bind::S(r.clone()));
+    }
+    if q.vehicle_flagged {
+        w.push("x.vehicle_status = 'flagged'".into());
     }
     (w.join(" AND "), b)
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { TrackSection } from "../../api/client";
+import type { ActivityVehicle, TrackSection } from "../../api/client";
 import type { SelPoint } from "./createModel";
-import { cutInfo, cutsForSelection, initialSelection, normalizeCuts, removedRanges, removesEverything, sameCuts } from "./trimModel";
+import { selectionPoints } from "./createModel";
+import { cutInfo, cutsForSelection, initialSelection, normalizeCuts, removedRanges, removesEverything, sameCuts, speedCurve, vehicleRange } from "./trimModel";
 
 const cut = (section_index: number, start_index: number, end_index: number) => ({ section_index, start_index, end_index });
 
@@ -60,5 +61,60 @@ describe("trimModel", () => {
   it("wählt anfangs alles bzw. ein Stück in der Mitte", () => {
     expect(initialSelection("trim", pts)).toEqual([0, 5]);
     expect(initialSelection("cut", pts)).toEqual([2, 3]);
+  });
+});
+
+describe("Fahrzeugabschnitt (#165)", () => {
+  const T0 = Date.parse("2026-07-01T08:00:00Z");
+  /** Abschnitt mit Punkten zu den Sekunden `ts`, Distanz `ds`. */
+  const section = (ts: number[], ds: number[]): TrackSection => ({
+    section_index: 0,
+    point_count: ts.length,
+    returned_point_count: ts.length,
+    simplified: false,
+    index: ts.map((_, i) => i),
+    t_ms: ts.map((s) => T0 + s * 1000),
+    lat: ts.map((_, i) => 47 + i * 0.001),
+    lon: ts.map(() => 11),
+    ele_m: ts.map(() => null),
+    hr: ts.map(() => null),
+    dist_m: ds,
+  });
+  const vehicle = (fromS: number, toS: number, status: ActivityVehicle["status"] = "flagged"): ActivityVehicle => ({
+    status,
+    message: null,
+    from: new Date(T0 + fromS * 1000).toISOString(),
+    to: new Date(T0 + toS * 1000).toISOString(),
+    max_speed_kmh: 68,
+    limit_kmh: 35,
+  });
+  const even = section([0, 10, 20, 30, 40, 50], [0, 30, 60, 260, 460, 490]);
+  const at = (v: ActivityVehicle | null, s = even) => vehicleRange(v, s, selectionPoints(s));
+
+  it("reicht vom letzten Punkt davor bis zum ersten danach", () => {
+    expect(at(vehicle(20, 40))).toEqual([2, 4]);
+    expect(at(vehicle(24, 36))).toEqual([2, 4]);
+    // bis über das Ende der Aufzeichnung hinaus
+    expect(at(vehicle(35, 90))).toEqual([3, 5]);
+  });
+
+  it("umfasst die Lücke, wenn der Outlier-Filter die Fahrt schon entfernt hat", () => {
+    expect(at(vehicle(20, 180), section([0, 10, 200, 210], [0, 30, 3500, 3530]))).toEqual([1, 2]);
+  });
+
+  it("nur bei offenem Vermerk und nur im betroffenen Abschnitt", () => {
+    expect(at(null)).toBeNull();
+    expect(at(vehicle(20, 40, "cleared"))).toBeNull();
+    expect(at(vehicle(20, 40, "confirmed"))).toBeNull();
+    expect(at(vehicle(60, 90))).toBeNull();
+    expect(at({ ...vehicle(20, 40), from: null })).toBeNull();
+  });
+
+  it("rechnet die Geschwindigkeit je Auswahlpunkt, auch wenn Punkte ohne Position fehlen", () => {
+    const s = section([0, 10, 20, 30], [0, 30, 230, 430]);
+    s.lat[0] = null;
+    const v = speedCurve(s, selectionPoints(s));
+    expect(v).toHaveLength(3);
+    expect(v[2]).toBeCloseTo(72);
   });
 });

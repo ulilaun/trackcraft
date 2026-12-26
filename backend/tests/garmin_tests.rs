@@ -535,6 +535,11 @@ async fn vehicle_flag_is_not_evaluated_until_trimmed_or_confirmed() {
     assert_eq!(vehicle(&v), json!("flagged"));
     assert!(v["data"]["vehicle"]["message"].as_str().unwrap().contains("Vermutlich Fahrzeug"), "{v}");
     assert_eq!(counted(&f).await, (json!(2), json!(1)), "in der Liste, nicht in der Summe");
+    // Filter „Nur mit Fahrzeug“ (#165)
+    let (s, v) = call(&f, Method::GET, "/activities?vehicle=flagged", None).await;
+    assert_eq!((s, v["meta"]["total"].clone(), v["data"][0]["id"].clone()), (StatusCode::OK, json!(1), json!(id)));
+    let (s, _) = call(&f, Method::GET, "/activities?vehicle=boot", None).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
 
     // Von Hand bestätigen: zählt; zurücknehmen ohne Schnitt: wieder markiert
     let (s, v) = call(&f, Method::PUT, &format!("/activities/{id}/vehicle"), Some(json!({ "confirmed": true }))).await;
@@ -548,6 +553,8 @@ async fn vehicle_flag_is_not_evaluated_until_trimmed_or_confirmed() {
     let cut = json!({ "cuts": [{ "section_index": 0, "start_index": 30, "end_index": 90 }] });
     let (s, v) = call(&f, Method::PUT, &format!("/activities/{id}/track-edit"), Some(cut)).await;
     assert_eq!((s, vehicle(&v)), (StatusCode::OK, json!("cleared")), "{v}");
+    let (_, v) = call(&f, Method::GET, "/activities?vehicle=flagged", None).await;
+    assert_eq!(v["meta"]["total"], json!(0), "nach dem Zuschneiden nicht mehr im Filter");
     assert_eq!(counted(&f).await, (json!(2), json!(2)));
     // Zuschnitt zurücknehmen: wieder markiert
     let (s, v) = call(&f, Method::DELETE, &format!("/activities/{id}/track-edit"), None).await;

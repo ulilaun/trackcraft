@@ -34,6 +34,8 @@ export interface ListFilter {
   sub: string | null;
   /** Strecke (RFC-0016): nur Aktivitäten mit gültigem Versuch darauf. */
   route: string | null;
+  /** Nur Aktivitäten mit offenem Fahrzeugvermerk (#165), in der Adresse `fahrzeug=1`. */
+  vehicle: boolean;
   sort: SortField;
   desc: boolean;
 }
@@ -72,6 +74,7 @@ export function readFilter(p: URLSearchParams): ListFilter {
     sport,
     sub: sport ? p.get("sub") : null,
     route: p.get("strecke") || null,
+    vehicle: p.get("fahrzeug") === "1",
     sort: fields.includes(field as SortField) ? (field as SortField) : "start_time",
     desc: fields.includes(field as SortField) ? desc : true,
   };
@@ -84,6 +87,7 @@ export function writeFilter(f: ListFilter): URLSearchParams {
   if (f.sport) p.set("sport", f.sport);
   if (f.sport && f.sub) p.set("sub", f.sub);
   if (f.route) p.set("strecke", f.route);
+  if (f.vehicle) p.set("fahrzeug", "1");
   if (f.sort !== "start_time" || !f.desc) p.set("sort", `${f.desc ? "-" : ""}${f.sort}`);
   return p;
 }
@@ -168,6 +172,7 @@ export function apiQuery(
   if (f.sport) p.set("sport_class", f.sport);
   if (f.sport && f.sub) p.set("sub_sport", f.sub);
   if (f.route) p.set("route_id", f.route);
+  if (f.vehicle) p.set("vehicle", "flagged");
   p.set("sort", `${f.desc ? "-" : ""}${f.sort}`);
   p.set("limit", String(limit));
   p.set("offset", String(offset));
