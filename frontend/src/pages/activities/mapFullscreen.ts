@@ -36,8 +36,14 @@ export function addFullscreenControl(map: L.Map, target: HTMLElement = map.getCo
   // Zuletzt gezeigter Ausschnitt; beim Umschalten wieder eingepasst, sonst bliebe nur die Mitte und die Spur wirkte im
   // Vollbild winzig. Escape geht am Knopf vorbei, darum über `moveend` statt beim Klick gemerkt.
   let view: L.LatLngBounds | null = null;
+  // Ohne sichtbare Fläche (Container ausgeblendet oder noch nicht ausgelegt) ist der Ausschnitt nur ein Punkt, daraus
+  // lässt sich kein Zoom berechnen: 0/0 ergibt NaN und Leaflet wirft „Invalid LatLng object“.
+  const visible = () => {
+    const { x, y } = map.getSize();
+    return x > 0 && y > 0;
+  };
   const remember = () => {
-    view = map.getBounds();
+    if (visible()) view = map.getBounds();
   };
   try {
     remember();
@@ -52,7 +58,7 @@ export function addFullscreenControl(map: L.Map, target: HTMLElement = map.getCo
     show();
     const before = view;
     map.invalidateSize({ pan: false });
-    if (before?.isValid()) map.fitBounds(before, { animate: false });
+    if (before?.isValid() && visible()) map.fitBounds(before, { animate: false });
   };
   // Escape im Vollbild gehört dem Browser, nicht dem umgebenden Dialog (der sonst gleich mit schlösse).
   const escape = (e: KeyboardEvent) => {
