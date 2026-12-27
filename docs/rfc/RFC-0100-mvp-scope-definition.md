@@ -9,7 +9,7 @@ Status: Bestätigte Scopeentscheidungen, Piggy 009; Matrix im Konsolidierungsrev
 | **Segment Matching** | Zweistufig: Kandidatensuche (Puffer, Richtung) und Endprüfung gegen die vollständige Referenz, alle Parameter aus der TOML, asynchrone Auswertung (RFC-0002) | Flexible/dynamische Radien |
 | **Import Pipeline** | FIT / GPX Parser, Mehrfach-Upload mit Speichern ohne Rückfrage bei Dateien ohne Konflikt, Sessionauswahl, Duplikaterkennung, Outlier-Filter (TOML Schwellenwerte), Fahrzeugerkennung sperrt die Session, Kennzahlen (RFC-0008) | Drittanbieter-Sync APIs, Aktivität kürzen (Ortsvorschlag aus eigenen Daten bzw. OpenStreetMap inzwischen umgesetzt, RFC-0017 „Ortsvorschlag“) |
 | **PWA & Offline** | Installierbar, App-Shell und statische Assets offline, keine Offline-Trainingsdaten, kein Login | Offline-Karten-Preloading |
-| **Karte** | Eine externe Standardkarte (OSM), Tile-URL und Attribution aus der TOML (RFC-0020) | Satellit/Topo, lokale Tiles, Heatmap |
+| **Karte** | Eine externe Standardkarte (OSM), Tile-URL und Attribution aus der TOML (RFC-0020) | Satellit/Topo, lokale Tiles; Heatmap in 1.6 (#113) |
 | **Backup/Restore** | Eine Vollsicherung in ein konfiguriertes Ziel, Restore im laufenden Backend (RFC-0012) | nicht festgelegt |
 | **Datenschutz** | Grundlegender Lokaldaten-Schutz | Privatsphäre-Zonen (Anonymisierungs-Radien) |
 | **Statistik & PRs** | Bestzeiten, Rankings, Aggregationen, Aktivitätsrekorde | CP-Leistungskurven, FTP-Schätzung |
