@@ -104,7 +104,7 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 - Einstellungen → **System** zeigt Version, Plattform, Speicherplatz und Warnungen (z. B. fehlgeschlagene Sicherung, wenig Platz, ablaufendes Zertifikat).
 - **Export:** alle Daten als ZIP (Originale, GPX je Aktivität, Fachdaten als JSON), je Aktivität Original oder GPX, die gefilterte Aktivitätenliste als CSV.
 
-**Noch nicht enthalten:** Später denkbar und als [Issues](../../issues) beschrieben: ein Höhenprofil-Fenster mit 3D-Ansicht, Ausrüstung und Wartung, Laufprognosen, Leistungskurve (Bestwerte je Dauer), mehrere Benutzer mit Anmeldung, zuschaltbare Erweiterungen (Auswertungen), weitere Importquellen, Routenplanung mit Übertragung aufs Gerät, eine Kartenübersicht aller Aktivitäten als Heatmap, weitere Sprachen, Schreiben und Netzwerkzugang für KI-Assistenten.
+**Noch nicht enthalten:** Später denkbar und als [Issues](../../issues) beschrieben: ein Höhenprofil-Fenster mit 3D-Ansicht, Ausrüstung und Wartung, Laufprognosen, Leistungskurve (Bestwerte je Dauer), mehrere Benutzer mit Anmeldung, zuschaltbare Erweiterungen (Auswertungen), weitere Importquellen, Routenplanung mit Übertragung aufs Gerät, eine Kartenübersicht aller Aktivitäten als Heatmap, weitere Sprachen, Titel und Orte über KI-Assistenten und deren Zugang über das Netzwerk.
 
 ## Sicherheit: nur fürs Heimnetz
 
