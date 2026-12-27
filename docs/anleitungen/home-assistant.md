@@ -3,7 +3,7 @@
 *English version: [home-assistant.en.md](home-assistant.en.md)*
 
 Home Assistant zeigt Werte aus TrackCraft als Sensoren: Kilometer der Woche, Fitness und Form, die nächste geplante
-Einheit, Tage bis zum Ziel. Damit gehen Dashboards, Erinnerungen und Sprachfragen über Assist. Home Assistant liest
+Einheit, Tage bis zum Ziel, auf Wunsch auch das Gewicht. Damit gehen Dashboards, Erinnerungen und Sprachfragen über Assist. Home Assistant liest
 nur, ändern kann es nichts. Eine zusätzliche Integration brauchst du nicht.
 
 Die Sensoren rufen die REST-API mit `curl` ab, das im Container von Home Assistant enthalten ist. Der übliche
@@ -13,7 +13,8 @@ Zertifikatsprüfung ganz abzuschalten; `curl` prüft gegen die CA-Datei. Geteste
 ## 1. Zugang anlegen
 
 1. In TrackCraft **Einstellungen → Zugänge** öffnen und auf **Zugang** klicken.
-2. Name „Home Assistant“, Bereiche **Statistik**, **Form** und **Plan** einschalten. „Darf planen“ bleibt aus.
+2. Name „Home Assistant“, Bereiche **Statistik**, **Form** und **Plan** einschalten, für Gewicht und
+   Körperfett auch **Gesundheit**. „Darf planen“ bleibt aus.
 3. **Anlegen** wählen und das Token kopieren. Es wird nur dieses eine Mal angezeigt.
 
 ## 2. Dateien in Home Assistant ablegen
@@ -148,9 +149,33 @@ command_line:
            | sort(attribute='date') | first | default(none) %}
         {{ (as_datetime(g.date) - as_datetime(value_json.data.today)).days if g else none }}
       unit_of_measurement: "Tage"
+  # Gesundheit (nur mit dem Bereich Gesundheit im Zugang)
+  - sensor:
+      name: "TrackCraft Gewicht"
+      unique_id: trackcraft_weight
+      command: "curl -K trackcraft/curl.conf https://trackcraft.fritz.box/api/v1/body-measurements"
+      scan_interval: 900
+      value_template: >-
+        {% set m = value_json.data | last | default(none) %}
+        {{ (m.weight_g / 1000) | round(1) if m else none }}
+      unit_of_measurement: kg
+      device_class: weight
+      state_class: measurement
+  - sensor:
+      name: "TrackCraft Körperfett"
+      unique_id: trackcraft_body_fat
+      command: "curl -K trackcraft/curl.conf https://trackcraft.fritz.box/api/v1/body-measurements"
+      scan_interval: 900
+      value_template: >-
+        {% set m = value_json.data | rejectattr('body_fat_pct', 'none') | list | last | default(none) %}
+        {{ m.body_fat_pct | round(1) if m else none }}
+      unit_of_measurement: "%"
+      state_class: measurement
 ```
 
-Form und Plan gibt es nur, wenn der Bereich im Zugang freigegeben und in TrackCraft nicht ausgeblendet ist.
+Form, Plan und Gesundheit gibt es nur, wenn der Bereich im Zugang freigegeben und in TrackCraft nicht ausgeblendet ist.
+Ohne Gesundheit den letzten Block weglassen. Gewicht und Körperfett zeigen die jeweils letzte Messung; ältere Werte
+übernimmt Home Assistant nicht, der Verlauf beginnt mit dem Einrichten.
 
 ## 3. Einbinden
 
@@ -190,7 +215,8 @@ actions:
 ## Sprachfragen mit Assist
 
 Unter **Einstellungen → Sprachassistenten → Freigeben** die Sensoren für Assist freigeben, am besten mit einem Alias wie
-„Trainingskilometer“. Nutzt dein Assistent ein Cloud-Modell, gehen die freigegebenen Werte an dessen Anbieter.
+„Trainingskilometer“. Nutzt dein Assistent ein Cloud-Modell, gehen die freigegebenen Werte an dessen Anbieter;
+Gesundheitswerte gibst du dann besser nicht frei.
 
 ## Wenn es nicht klappt
 
