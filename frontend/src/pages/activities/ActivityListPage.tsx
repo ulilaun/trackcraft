@@ -8,16 +8,14 @@ import {
   type ActivityListResponse,
   type ActivitySummary,
   type SegmentResponse,
-  type StatisticsPeriodsResponse,
 } from "../../api/client";
 import { SortTh } from "../../components/SortTh";
 import { Card, KpiCard } from "../../components/Card";
-import { PeriodButton, SeasonPill, YearPill, periodSelect } from "../../components/PeriodButton";
+import { PeriodButton } from "../../components/PeriodButton";
 import { Problem } from "../../components/Problem";
 import { ActivitySportIcon } from "../../components/SportIcon";
 import { useConfig } from "../../hooks/useConfig";
 import { t, type TextKey } from "../../i18n";
-import { useSeasons } from "../seasons/useSeasons";
 import { seasonRange } from "../seasons/seasonModel";
 import { segmentPath } from "../segments/segmentModel";
 import { dateTime, dayDate, distanceUnit, distWithUnit, duration, elev, elevationUnit, hoursMinutes, localDate, num, shortLength, speed, toDistance } from "../../utils/format";
@@ -26,13 +24,11 @@ import {
   SPORT_CLASSES,
   apiQuery,
   hasPauses,
-  rangeFrom,
   readFilter,
   selectSport,
   selectSportSub,
   toggleSort,
   writeFilter,
-  yearChoices,
   type ListFilter,
   type ListPeriod,
   type SortField,
@@ -42,7 +38,7 @@ import { MoreMenu } from "../../components/MoreMenu";
 import { csvFileName, fetchAll, saveFile, toCsv } from "./csvExport";
 import { EditedMark } from "../../components/EditedMark";
 import { VehicleBadge } from "../../components/VehicleBadge";
-import { DayInput } from "../../components/DayInput";
+import { PeriodFilter, usePickedSeason } from "./PeriodFilter";
 
 /** Zeitraum unter der Kennzahl „Aktivitäten“. */
 function periodText(z: ListPeriod, season: { start_date: string; end_date: string } | null): string {
@@ -107,14 +103,8 @@ export function ActivityListPage() {
   const tz = config.data?.data.timezone;
   const catalog = config.data?.data.sub_sport_catalog ?? {};
   const [search, setSearch] = useState(filter.q);
-  const seasons = useSeasons();
-  const seasonList = seasons.data?.data ?? [];
   const period = filter.period;
-  const pickedSeason = period.kind === "season" ? (seasonList.find((x) => x.id === period.id) ?? null) : null;
-  // Knopf „Saison“ ohne Auswahl zeigt die Vorgabesaison (laufende oder zuletzt beendete)
-  const buttonSeason = pickedSeason ?? seasonList.find((x) => x.id === seasons.data?.meta.default_season_id) ?? seasonList[0] ?? null;
-  // Jahre mit Aktivitäten für die Jahresauswahl
-  const periods = useQuery({ queryKey: ["stats", "periods", "list"], queryFn: () => apiGet<StatisticsPeriodsResponse>("/stats/periods") });
+  const { season: pickedSeason, stale: staleSeason } = usePickedSeason(period);
   const [seenQ, setSeenQ] = useState(filter.q);
   // Suche von außen geändert (z. B. Klick auf „Aktivitäten“ in der Kopfzeile): Eingabe nachziehen.
   if (filter.q !== seenQ) {
@@ -172,23 +162,9 @@ export function ActivityListPage() {
   });
 
   // Gewählte Saison gibt es nicht mehr: Filter fallen lassen
-  const staleSeason = period.kind === "season" && seasons.isSuccess && !pickedSeason;
   useEffect(() => {
     if (staleSeason) setParams(writeFilter({ ...readFilter(params), period: { kind: "all" } }), { replace: true });
   }, [staleSeason, params, setParams]);
-
-  const thisYear = Number(today.slice(0, 4));
-  const years = yearChoices(
-    (periods.data?.data.years ?? []).filter((y) => y.count > 0).map((y) => y.year),
-    thisYear,
-    period.kind === "year" ? period.year : null,
-  );
-  const shownYear = period.kind === "year" ? period.year : thisYear;
-  const setPeriod = (z: ListPeriod) => apply({ ...filter, period: z });
-  const setRange = (side: "from" | "to", day: string | null) => {
-    if (period.kind !== "range") return;
-    setPeriod({ ...period, [side]: day });
-  };
 
   const rows = list.data?.pages.flatMap((p) => p.data) ?? [];
   const meta = list.data?.pages[0]?.meta;
@@ -229,51 +205,7 @@ export function ActivityListPage() {
 
       <Card>
         <div className="grid gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <PeriodButton on={period.kind === "all"} onClick={() => setPeriod({ kind: "all" })}>
-              {t("list.periodAll")}
-            </PeriodButton>
-            <PeriodButton on={period.kind === "last12"} onClick={() => setPeriod({ kind: "last12" })}>
-              {t("list.last12")}
-            </PeriodButton>
-            {/* Jahr und Saison als geteilte Knöpfe mit Menü */}
-            <YearPill
-              on={period.kind === "year"}
-              year={shownYear}
-              years={years}
-              onPick={() => setPeriod({ kind: "year", year: shownYear })}
-              onSelect={(year) => setPeriod({ kind: "year", year })}
-            />
-            {buttonSeason && (
-              <SeasonPill
-                on={period.kind === "season"}
-                season={buttonSeason}
-                seasons={seasonList}
-                onPick={() => setPeriod({ kind: "season", id: buttonSeason.id })}
-                onSelect={(id) => setPeriod({ kind: "season", id })}
-              />
-            )}
-            <PeriodButton on={period.kind === "range"} onClick={() => setPeriod(rangeFrom(period, today, pickedSeason))}>
-              {t("list.range")}
-            </PeriodButton>
-            {period.kind === "range" && (
-              <span className="flex items-center gap-1.5">
-                <DayInput
-                  className={periodSelect}
-                  aria-label={t("list.rangeStart")}
-                  value={period.from}
-                  onChange={(day) => setRange("from", day)}
-                />
-                <span className="text-muted">–</span>
-                <DayInput
-                  className={periodSelect}
-                  aria-label={t("list.rangeEnd")}
-                  value={period.to}
-                  onChange={(day) => setRange("to", day)}
-                />
-              </span>
-            )}
-          </div>
+          <PeriodFilter period={period} today={today} onChange={(z) => apply({ ...filter, period: z })} />
           <div className="flex flex-wrap items-center gap-2">
             <input
               type="search"

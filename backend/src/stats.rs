@@ -30,16 +30,16 @@ pub struct Filter {
 }
 
 #[derive(Debug, Clone)]
-struct StatRow {
-    id: String,
-    title: String,
-    class: String,
-    sub: Option<String>,
-    start_ms: i64,
+pub(crate) struct StatRow {
+    pub(crate) id: String,
+    pub(crate) title: String,
+    pub(crate) class: String,
+    pub(crate) sub: Option<String>,
+    pub(crate) start_ms: i64,
     day: NaiveDate,
-    distance: Option<f64>,
+    pub(crate) distance: Option<f64>,
     time: i64,
-    moving: i64,
+    pub(crate) moving: i64,
     gain: Option<f64>,
     successes: i64,
     /// Belastung (TRIMP) der Aktivität; fehlt, solange sie nicht berechnet ist.
@@ -47,7 +47,7 @@ struct StatRow {
 }
 
 /// Alle Aktivitäten zu Sportklasse/Untertyp mit lokalem Starttag (korrigierter Start), ältere zuerst.
-async fn rows(cfg: &Validated, db: &Db, f: &Filter) -> anyhow::Result<Vec<StatRow>> {
+pub(crate) async fn rows(cfg: &Validated, db: &Db, f: &Filter) -> anyhow::Result<Vec<StatRow>> {
     let sql = format!(
         "SELECT x.id, x.title, x.sport_class, x.sub_sport, x.start_time_ms, x.distance_m, x.total_time_ms, x.moving_time_ms, x.elevation, \
          x.segment_success_count, x.load_trimp FROM ({BASE}) x WHERE {} ORDER BY x.start_time_ms, x.id",

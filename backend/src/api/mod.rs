@@ -11,6 +11,7 @@ pub mod guard;
 pub mod health;
 pub mod import;
 pub mod load;
+pub mod map;
 pub mod merge;
 pub mod modules;
 pub mod places;
@@ -122,6 +123,8 @@ pub fn router(state: AppState) -> Router {
         .route("/stats/dashboard", get(activities::dashboard))
         .route("/stats", get(stats::overview))
         .route("/stats/periods", get(stats::periods))
+        .route("/map/activities", get(map::activities))
+        .route("/map/segments", get(map::segments))
         .route("/segments", get(segments::list))
         .route("/segments/from-activity", post(segments::create))
         .route("/segments/similar", post(segments::similar))

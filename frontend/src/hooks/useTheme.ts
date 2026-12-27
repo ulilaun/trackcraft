@@ -46,3 +46,14 @@ export function useApplyTheme() {
     return () => mq.removeEventListener("change", apply);
   }, [choice]);
 }
+
+function onDarkChange(listener: () => void) {
+  const mo = new MutationObserver(listener);
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  return () => mo.disconnect();
+}
+
+/** Ist gerade das dunkle Design zu sehen? Für Zeichnungen auf Canvas, die CSS-Variablen nicht folgen. */
+export function useIsDark(): boolean {
+  return useSyncExternalStore(onDarkChange, () => document.documentElement.classList.contains("dark"));
+}

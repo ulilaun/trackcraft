@@ -13,7 +13,7 @@ use crate::activities::{self, SPORT_CLASSES};
 use crate::stats::{self, Filter};
 use crate::{calculation, seasons};
 
-fn filter(params: &HashMap<String, String>, allowed: &[&str]) -> Result<Filter, ApiError> {
+pub(super) fn filter(params: &HashMap<String, String>, allowed: &[&str]) -> Result<Filter, ApiError> {
     if let Some(k) = params.keys().find(|k| !allowed.contains(&k.as_str())) {
         return Err(ApiError::validation(k, "unknown_parameter", "Unknown query parameter"));
     }

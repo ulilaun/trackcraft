@@ -32,6 +32,8 @@ tags:
     description: Segmente und Strecken, Bestenlisten, Versuche (RFC-0002, RFC-0016)
   - name: Statistics
     description: Summen, Rekorde und Dashboard (RFC-0006 „Statistik“, RFC-0018)
+  - name: Map
+    description: Vereinfachte Linien für die Seite Karte (#113, RFC-0020 „Seite Karte“)
   - name: Seasons
     description: Frei benannte Zeiträume für Bestenliste und Statistik
   - name: Profile
@@ -1575,6 +1577,33 @@ paths:
         - {name: sub_sport, in: query, schema: {type: string, minLength: 1}}
       responses:
         '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/StatisticsPeriodsResponse'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /map/activities:
+    get:
+      tags: [Map]
+      operationId: getMapActivities
+      summary: Vereinfachte Linien der Aktivitäten, neueste zuerst
+      description: |
+        Auswahl wie `GET /stats`, also ohne Aktivitäten mit Fahrzeugvermerk `flagged`. Aktivitäten ohne Position zählt
+        `without_position`. Der erste Aufruf nach dem Start rechnet die Linien und dauert bei vielen Aktivitäten länger.
+      parameters:
+        - {name: from, in: query, schema: {type: string, format: date}}
+        - {name: to, in: query, schema: {type: string, format: date}}
+        - {name: sport_class, in: query, schema: {$ref: '#/components/schemas/SportClass'}}
+        - {name: sub_sport, in: query, schema: {type: string, minLength: 1}}
+      responses:
+        '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/MapActivitiesResponse'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /map/segments:
+    get:
+      tags: [Map]
+      operationId: getMapSegments
+      summary: Vereinfachte Linien der Segmente oder Strecken, nach Namen
+      parameters:
+        - {name: kind, in: query, schema: {$ref: '#/components/schemas/SegmentKind', default: segment}}
+        - {name: sport_class, in: query, schema: {$ref: '#/components/schemas/RankedSportClass'}}
+      responses:
+        '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/MapSegmentsResponse'}}}}
         '400': {$ref: '#/components/responses/BadRequest'}
   /backups/status:
     get:
@@ -3645,6 +3674,56 @@ components:
         distance_m: {type: number, minimum: 0}
         total_time_ms: {type: integer, minimum: 0}
         moving_time_ms: {type: integer, minimum: 0, description: 'Zeit ohne Pausen (RFC-0009)'}
+    MapLines:
+      type: array
+      description: |
+        Je Abschnitt eine Linie als „Encoded Polyline“ mit fünf Nachkommastellen, höchstens 10 m neben dem
+        aufgezeichneten Verlauf, ohne Zeit und Messwerte.
+      minItems: 1
+      items: {type: string, minLength: 4}
+    MapActivitiesResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [activities, without_position]
+          properties:
+            activities:
+              type: array
+              items:
+                type: object
+                required: [id, title, sport_class, sub_sport, start_time, distance_m, moving_time_ms, lines]
+                properties:
+                  id: {$ref: '#/components/schemas/Uuid'}
+                  title: {type: string}
+                  sport_class: {$ref: '#/components/schemas/SportClass'}
+                  sub_sport: {type: [string, 'null']}
+                  start_time: {type: string, format: date-time}
+                  distance_m: {type: [number, 'null'], minimum: 0}
+                  moving_time_ms: {type: integer, minimum: 0}
+                  lines: {$ref: '#/components/schemas/MapLines'}
+            without_position: {type: integer, minimum: 0}
+    MapSegmentsResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [segments]
+          properties:
+            segments:
+              type: array
+              items:
+                type: object
+                required: [id, name, kind, sport_class, length_m, lines]
+                properties:
+                  id: {$ref: '#/components/schemas/Uuid'}
+                  name: {type: string}
+                  kind: {$ref: '#/components/schemas/SegmentKind'}
+                  sport_class: {$ref: '#/components/schemas/RankedSportClass'}
+                  length_m: {type: number, exclusiveMinimum: 0}
+                  lines: {$ref: '#/components/schemas/MapLines'}
     StatisticsPeriodsResponse:
       type: object
       required: [data]

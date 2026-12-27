@@ -100,6 +100,15 @@ path.tc-zone-band {
   isolation: isolate;
 }
 
+/* Heatmap der Seite Karte (#113): ruhige Hintergrundkarte, im dunklen Design umgekehrt, damit der Verlauf trägt.
+   Nur auf der Kachelebene: Als filter der ganzen Karte träfe er auch die Linien. */
+.tc-heat-tiles .leaflet-tile-pane {
+  filter: grayscale(0.7) opacity(0.75);
+}
+:root.dark .tc-heat-tiles .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) grayscale(0.8) brightness(0.75);
+}
+
 /* Ziehbare Start- und Zielmarker im Erstellen-Dialog (RFC-0016); nur Klassen wegen CSP style-src 'self'. */
 /* Trefferfläche 40 px für den Finger, sichtbar ist der 18-px-Punkt (::after); kein Kontextmenü, kein Markieren */
 .tc-mk {
