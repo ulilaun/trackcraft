@@ -7,6 +7,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use rcgen::{
     BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, GeneralSubtree, IsCa, Issuer, KeyPair,
     KeyUsagePurpose, NameConstraints, SanType,
@@ -204,6 +206,29 @@ pub fn inspect(pem: &str) -> anyhow::Result<CertInfo> {
         }
     }
     Ok(CertInfo { not_after, dns_names, has_authority_key_id })
+}
+
+/// Die eigene CA zum Serverzertifikat: das selbst signierte CA-Zertifikat in der Kette, das das erste Zertifikat
+/// ausgestellt hat, als PEM. `None` bei öffentlichen Zertifikaten, deren Stelle nicht in der Datei steht.
+pub fn own_ca(chain_pem: &str) -> Option<String> {
+    let blocks: Vec<_> = x509_parser::pem::Pem::iter_from_buffer(chain_pem.as_bytes()).filter_map(Result::ok).collect();
+    let (_, server) = X509Certificate::from_der(&blocks.first()?.contents).ok()?;
+    blocks.iter().skip(1).find_map(|block| {
+        let (_, ca) = X509Certificate::from_der(&block.contents).ok()?;
+        let issued = ca.is_ca() && ca.issuer() == ca.subject() && server.issuer() == ca.subject();
+        issued.then(|| to_pem(&block.contents))
+    })
+}
+
+fn to_pem(der: &[u8]) -> String {
+    let text = STANDARD.encode(der);
+    let mut pem = String::from("-----BEGIN CERTIFICATE-----\n");
+    for i in (0..text.len()).step_by(64) {
+        pem.push_str(&text[i..text.len().min(i + 64)]);
+        pem.push('\n');
+    }
+    pem.push_str("-----END CERTIFICATE-----\n");
+    pem
 }
 
 /// Erlaubt die Namensbeschränkung der CA diesen Namen?

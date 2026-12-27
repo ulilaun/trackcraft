@@ -8,6 +8,7 @@ import { AccessSettings } from "./AccessSettings";
 import { inputOf, toggleArea } from "./accessModel";
 
 const TOKEN = `tc_${"a".repeat(60)}beef`;
+const CODE = "tcsetup1.ZXJmdW5kZW4";
 
 const access = (p: Partial<Access> & { id: string; name: string }): Access => ({
   token_hint: "1234",
@@ -20,12 +21,14 @@ const access = (p: Partial<Access> & { id: string; name: string }): Access => ({
   ...p,
 });
 
+let caIncluded: boolean;
 let list: Access[];
 let writes: { method: string; url: string; body: unknown }[];
 
 beforeEach(() => {
   list = [access({ id: "a1", name: "Home Assistant", last_used_at: "2026-12-20T11:00:00.000Z" })];
   writes = [];
+  caIncluded = true;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -34,7 +37,7 @@ beforeEach(() => {
         const body = init?.body ? JSON.parse(String(init.body)) : undefined;
         writes.push({ method, url, body });
         if (method === "DELETE") return new Response(null, { status: 204 });
-        if (method === "POST") return json(201, { data: { ...access({ id: "a2", name: "x" }), ...(body as object), token: TOKEN, token_hint: "beef" } });
+        if (method === "POST") return json(201, { data: { ...access({ id: "a2", name: "x" }), ...(body as object), token: TOKEN, token_hint: "beef", setup: { code: CODE, url: "https://trackcraft.home.arpa", ca_included: caIncluded } } });
         return json(200, { data: { ...list[0], ...(body as object) } });
       }
       if (url.endsWith("/config")) return json(200, config);
@@ -85,9 +88,26 @@ test("Anlegen zeigt das Token einmal, Herzfrequenz aus als Vorgabe", async () =>
 
   await waitFor(() => expect(screen.getByTestId("access-token")).toHaveTextContent(TOKEN));
   expect(writes[0]).toEqual({ method: "POST", url: "/api/v1/access-tokens", body: { name: "Claude", areas: ["activities", "segments"], heart_rate: false, plan_write: false } });
-  expect(screen.getByRole("dialog")).toHaveTextContent("Das Token wird nur jetzt angezeigt");
+  expect(screen.getByRole("dialog")).toHaveTextContent("Code und Token werden nur jetzt angezeigt");
   fireEvent.click(screen.getByRole("button", { name: "Fertig" }));
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("Einrichtungscode für Home Assistant lässt sich kopieren, ohne CA mit Hinweis", async () => {
+  const writeText = vi.fn(async () => undefined);
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  caIncluded = false;
+  setup();
+  fireEvent.click(await screen.findByRole("button", { name: "Zugang" }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "HA" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
+  expect(await screen.findByTestId("access-setup")).toHaveTextContent(CODE);
+  expect(screen.getByRole("dialog")).toHaveTextContent("https://trackcraft.home.arpa");
+  expect(screen.getByRole("dialog")).toHaveTextContent("Ein CA-Zertifikat steckt nicht darin");
+  fireEvent.click(screen.getByRole("button", { name: "Einrichtungscode kopieren" }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(CODE));
+  expect(screen.getByText("Kopiert")).toBeInTheDocument();
 });
 
 test("Ändern schickt nur Geändertes, Widerrufen fragt nach, Nutzung aufklappbar", async () => {

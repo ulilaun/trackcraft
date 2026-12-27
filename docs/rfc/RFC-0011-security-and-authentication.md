@@ -87,6 +87,12 @@ Festgelegt am 19./20.12.2026 (#150). Programme außerhalb des Browsers (MCP-Serv
 
 **Token**: `tc_` und 64 Hexziffern aus der Zufallsquelle des Systems, als `Authorization: Bearer <Token>`. Es wird nur beim Anlegen einmal angezeigt und nur als SHA-256 gespeichert, dazu die letzten vier Zeichen zum Wiedererkennen. Widerrufen = Zugang löschen; das Token gilt sofort nicht mehr. Ein fehlendes, falsch aufgebautes oder unbekanntes Token antwortet 401 `token_invalid`. Tokens stehen nie im Log und nie im Audit-Protokoll.
 
+**Einrichtungscode** (#151, Uli 27.12.2026): Beim Anlegen zeigt TrackCraft neben dem Token einen Code für die Home-Assistant-Integration, damit niemand Adresse, Token und CA-Zertifikat einzeln übertragen muss. Aufbau: `tcsetup1.` und das base64url (ohne `=`) eines JSON-Objekts mit `url`, `token` und `ca` (PEM oder `null`). Er enthält das Token, ist also genauso vertraulich, und wird wie dieses nur einmal angezeigt, nie gespeichert und nie protokolliert.
+
+- `url` ist die Adresse, unter der der Browser TrackCraft gerade benutzt. Ist das `localhost`, nimmt TrackCraft den ersten anderen Namen aus `allowed_origins`, weil `localhost` auf einem anderen Gerät ins Leere führt.
+- `ca` ist die selbst signierte CA aus der Kette in `[tls] cert_file`, die das Serverzertifikat ausgestellt hat (`setup` legt sie dort ab). Ein öffentliches Zertifikat hat keine solche CA in der Datei; dann bleibt `ca` leer und es gelten die öffentlichen Stellen. Hinter einem Reverse Proxy kennt TrackCraft das Zertifikat nicht; eine eigene CA wird dann von Hand eingetragen.
+- Ein neues Format bekommt eine neue Nummer im Präfix.
+
 **Browserschutz**: Die Host-Prüfung gilt weiter, ein Programm muss TrackCraft also unter einem Namen aus `allowed_origins` aufrufen, nicht per IP. Fetch-Metadaten, `Origin` und Content-Type prüft der Browserschutz bei Anfragen mit `Authorization` nicht: Programme senden sie nicht, und eine fremde Webseite kann den Header ohne CORS-Freigabe nicht setzen. Das Token prüft das Backend nach dem Routing, weil der Bereich an der Pfadvorlage hängt.
 
 **Lesend, außer Planung**: Jede andere Methode als `GET` oder `HEAD` antwortet 403 `access_read_only`. Einzige Ausnahme ist der Schalter **„Darf planen“** (`plan_write`, Vorgabe aus, #180, Uli 27.12.2026): Zusammen mit dem Bereich Plan darf der Zugang `POST /plan/units` sowie `PATCH` und `DELETE /plan/units/{id}`. Dabei gilt:

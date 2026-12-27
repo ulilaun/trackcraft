@@ -4,9 +4,21 @@
 
 Home Assistant shows values from TrackCraft as sensors: kilometres this week, fitness and form, the next planned
 session, days until your goal, and your weight if you like. Use them for dashboards, reminders and voice questions through Assist. Home Assistant
-only reads; it cannot change anything. You do not need an extra integration.
+only reads; it cannot change anything.
 
-The sensors query the REST API with `curl`, which is part of the Home Assistant container. The usual REST sensor of
+## Recommended: the integration
+
+The integration [ha-trackcraft](https://github.com/ulilaun/ha-trackcraft) creates all sensors and calendars by itself,
+without any files. It needs Home Assistant 2026.3 or later and HACS.
+
+1. [Install](https://github.com/ulilaun/ha-trackcraft/blob/main/README.en.md#install) the integration.
+2. In TrackCraft, create an access "Home Assistant" with the areas you want under **Settings → Access tokens** and copy
+   the **setup code**. It contains the token, so treat it like a password.
+3. Add **TrackCraft** in Home Assistant and paste the code.
+
+## Without the integration: sensors from a YAML file
+
+The rest of this guide is for you if you do not want to install an integration. The sensors query the REST API with `curl`, which is part of the Home Assistant container. The usual REST sensor of
 Home Assistant does not trust the TrackCraft CA and would only let you turn certificate checking off altogether; `curl`
 checks against the CA file. Tested with Home Assistant 2026.12.
 
@@ -15,7 +27,7 @@ checks against the CA file. Tested with Home Assistant 2026.12.
 1. In TrackCraft open **Settings → Access tokens** and click **Access**.
 2. Name it "Home Assistant" and turn on the areas **Statistics**, **Form** and **Plan**, plus
    **Health** for weight and body fat. Leave "May plan" off.
-3. Choose **Create** and copy the token. It is shown only this once.
+3. Choose **Create** and copy the token under "Other programs". It is shown only this once.
 
 ## 2. Put the files into Home Assistant
 
