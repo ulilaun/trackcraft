@@ -48,7 +48,7 @@ fn thinned(sections: &[Vec<Point>]) -> Vec<(i32, i32)> {
 }
 
 /// Punkte im Abstand von mindestens `step` Metern; der letzte Punkt bleibt.
-fn thin(points: impl Iterator<Item = (i32, i32)>, step: f64) -> Vec<(i32, i32)> {
+pub(crate) fn thin(points: impl Iterator<Item = (i32, i32)>, step: f64) -> Vec<(i32, i32)> {
     let mut out: Vec<(i32, i32)> = vec![];
     let mut last_pos = None;
     for pos in points {

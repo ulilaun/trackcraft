@@ -139,6 +139,7 @@ Die verbindliche Liste mit Parametern und DTOs steht im Vertrag, hier die Gruppe
 | Import | `POST /activities/import`, `GET /import/jobs`, `GET/DELETE /import/jobs/{id}`, `POST /import/jobs/{id}/confirm` |
 | Segmente | `GET /segments`, `POST /segments/from-activity`, `GET/PATCH/DELETE /segments/{id}`, `/deletion-preview`, `/track`, `/leaderboard`, `/attempts` |
 | Statistik | `GET /stats/dashboard`, `/stats` (Auswahl aus Zeitraum, Sportklasse, Untertyp), `/stats/periods` (Kurzsummen je Saison und Jahr) |
+| Karte | `GET /map/activities` (Auswahl wie `/stats`), `/map/segments` (Segmente oder Strecken): vereinfachte Linien (#113, RFC-0020) |
 | Sicherung | `GET /backups/status`, `GET/POST /backups`, `GET /operations/{id}`, `POST /restores/preview`, `POST /restores` |
 | Aufträge | `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/retry` |
 
