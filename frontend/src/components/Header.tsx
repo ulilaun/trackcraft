@@ -11,6 +11,7 @@ const main: { to: string; key: TextKey; module?: ModuleKey }[] = [
   { to: "/aktivitaeten", key: "nav.activities" },
   { to: "/segmente", key: "nav.segments" },
   { to: "/strecken", key: "nav.routes" },
+  { to: "/karte", key: "nav.map" },
   { to: "/statistik", key: "nav.statistics" },
   { to: "/form", key: "nav.form", module: "form" },
   { to: "/plan", key: "nav.plan", module: "plan" },

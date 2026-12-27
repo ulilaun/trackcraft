@@ -1446,3 +1446,35 @@ export interface RestorePreview {
 export interface RestorePreviewResponse {
   data: RestorePreview;
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// Seite Karte (#113, RFC-0020)
+
+/** Eine Aktivität mit Linien als „Encoded Polyline“ (fünf Nachkommastellen), je Abschnitt eine. */
+export interface MapActivity {
+  id: string;
+  title: string;
+  sport_class: SportClass;
+  sub_sport: string | null;
+  start_time: string;
+  distance_m: number | null;
+  moving_time_ms: number;
+  lines: string[];
+}
+
+export interface MapActivitiesResponse {
+  data: { activities: MapActivity[]; without_position: number };
+}
+
+export interface MapSegment {
+  id: string;
+  name: string;
+  kind: SegmentKind;
+  sport_class: RankedSportClass;
+  length_m: number;
+  lines: string[];
+}
+
+export interface MapSegmentsResponse {
+  data: { segments: MapSegment[] };
+}

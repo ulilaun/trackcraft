@@ -14,6 +14,7 @@ import { ActivityListPage } from "../pages/activities/ActivityListPage";
 import { DashboardPage } from "../pages/dashboard/DashboardPage";
 import { SegmentDetailPage } from "../pages/segments/SegmentDetailPage";
 import { SegmentListPage } from "../pages/segments/SegmentListPage";
+import { MapPage } from "../pages/map/MapPage";
 import { SettingsPage } from "../pages/settings/SettingsPage";
 import { AccountPage } from "../pages/account/AccountPage";
 import { FormPage } from "../pages/form/FormPage";
@@ -64,6 +65,7 @@ export function App() {
                 <Route path="/segmente/:id" element={<SegmentDetailPage />} />
                 <Route path="/strecken" element={<SegmentListPage key="route" kind="route" />} />
                 <Route path="/strecken/:id" element={<SegmentDetailPage />} />
+                <Route path="/karte" element={<MapPage />} />
                 <Route path="/statistik" element={<StatisticsPage />} />
                 <Route path="/form" element={<ModuleRoute module="form"><FormPage /></ModuleRoute>} />
                 <Route path="/plan" element={<ModuleRoute module="plan"><PlanPage /></ModuleRoute>} />

@@ -1,0 +1,122 @@
+import { useEffect, useRef, useState } from "react";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import { useIsDark } from "../../hooks/useTheme";
+import { t, tn } from "../../i18n";
+import { num } from "../../utils/format";
+import { addFullscreenControl } from "../activities/mapFullscreen";
+import { LinesLayer } from "./linesLayer";
+import { RAMPS, rampCss, union, unproject, type Box, type MapView, type Shape } from "./mapModel";
+
+/** Violett mit weißem Rand: hebt sich von allen Sportklassen und beiden Farbverläufen ab. */
+const HIGHLIGHT = "#c026d3";
+
+/** Letzter Ausschnitt je Auswahl, nur im Speicher (die Adresse soll keine Orte verraten): nach „Zurück“ aus einer Aktivität steht die Karte wie vorher. */
+let last: { key: string; center: L.LatLng; zoom: number } | null = null;
+
+interface Props {
+  shapes: Shape[];
+  view: MapView;
+  /** Auswahl als Text; dieselbe Auswahl stellt den letzten Ausschnitt wieder her. */
+  viewKey: string;
+  /** Ändert sich der Wert, passt die Karte alles ein. */
+  fitKey: number;
+  highlight: Shape | null;
+  tileUrl: string;
+  attribution: string;
+  /** Sichtbarer Ausschnitt in Weltkoordinaten, nach jedem Verschieben oder Zoomen. */
+  onView: (box: Box) => void;
+}
+
+/** Große Karte der Seite Karte (#113) mit allen Linien, Heatmap-Legende und Vollbild. */
+export function OverviewMap({ shapes, view, viewKey, fitKey, highlight, tileUrl, attribution, onView }: Props) {
+  const frame = useRef<HTMLDivElement>(null);
+  const el = useRef<HTMLDivElement>(null);
+  const [map, setMap] = useState<L.Map | null>(null);
+  const layer = useRef<LinesLayer | null>(null);
+  const key = useRef(viewKey);
+  const fitted = useRef<{ fitKey: number; content: Shape[] | null }>({ fitKey, content: null });
+  const [max, setMax] = useState(0);
+  const dark = useIsDark();
+
+  useEffect(() => {
+    key.current = viewKey;
+  }, [viewKey]);
+
+  useEffect(() => {
+    if (!el.current || !frame.current) return;
+    const m = L.map(el.current, { zoomControl: true, attributionControl: true });
+    if (last?.key === key.current) m.setView(last.center, last.zoom);
+    else m.setView([47, 11], 5);
+    addFullscreenControl(m, frame.current);
+    L.tileLayer(tileUrl, { maxZoom: 19, attribution }).addTo(m);
+    layer.current = new LinesLayer(setMax);
+    layer.current.addTo(m);
+    setMap(m);
+    return () => {
+      if (fitted.current.content) last = { key: key.current, center: m.getCenter(), zoom: m.getZoom() };
+      layer.current = null;
+      setMap(null);
+      m.remove();
+    };
+  }, [tileUrl, attribution]);
+
+  useEffect(() => {
+    if (!map) return;
+    const report = () => {
+      const scale = 2 ** map.getZoom();
+      const b = map.getPixelBounds();
+      onView({ x0: b.min!.x / scale, y0: b.min!.y / scale, x1: b.max!.x / scale, y1: b.max!.y / scale });
+    };
+    map.on("moveend resize", report);
+    report();
+    return () => {
+      map.off("moveend resize", report);
+    };
+  }, [map, onView]);
+
+  useEffect(() => {
+    layer.current?.setData({ shapes, view, dark });
+  }, [map, shapes, view, dark]);
+
+  // Einpassen beim ersten Laden (außer der Ausschnitt ist gemerkt) und auf Wunsch. Ein geänderter Filter behält den Ausschnitt.
+  useEffect(() => {
+    if (!map || shapes.length === 0) return;
+    const first = fitted.current.content === null;
+    const asked = fitted.current.fitKey !== fitKey;
+    if (first && last?.key === viewKey) {
+      fitted.current = { fitKey, content: shapes };
+      return;
+    }
+    if (!first && !asked) return;
+    fitted.current = { fitKey, content: shapes };
+    const b = union(shapes)!;
+    map.fitBounds([unproject(b.x0, b.y1), unproject(b.x1, b.y0)], { padding: [24, 24], maxZoom: 16, animate: false });
+  }, [map, shapes, fitKey, viewKey]);
+
+  useEffect(() => {
+    if (!map || !highlight) return;
+    const lines = highlight.lines.map((l) => Array.from({ length: l.length / 2 }, (_, i) => unproject(l[i * 2]!, l[i * 2 + 1]!)));
+    const style = { interactive: false, opacity: 1 };
+    const line = L.layerGroup([L.polyline(lines, { ...style, color: "#fff", weight: 9 }), L.polyline(lines, { ...style, color: HIGHLIGHT, weight: 5 })]).addTo(map);
+    return () => {
+      line.remove();
+    };
+  }, [map, highlight]);
+
+  return (
+    <div ref={frame} className="tc-map-frame relative h-full">
+      <div ref={el} className={`h-full w-full overflow-hidden rounded-xl ${view === "heatmap" ? "tc-heat-tiles" : ""}`} data-testid="overview-map" />
+      {view === "heatmap" && max > 0 && (
+        <div className="pointer-events-none absolute bottom-6 left-3 z-10 rounded-lg border border-line bg-card/90 px-3 py-2 text-xs shadow-sm" data-testid="heat-legend">
+          <div className="mb-1 text-muted">{t("map.legend")}</div>
+          <div className="h-2 w-40 rounded-full" style={{ background: rampCss(RAMPS[dark ? "dark" : "light"]) }} />
+          <div className="num mt-1 flex justify-between">
+            <span>{max > 1 ? num(1) : ""}</span>
+            <span>{tn("map.legendMax", max)}</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
