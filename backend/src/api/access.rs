@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use axum::Json;
 use axum::body::{Body, Bytes};
 use axum::extract::{MatchedPath, Path, Query, Request, State};
-use axum::http::{Method, StatusCode, header};
+use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
@@ -35,7 +35,7 @@ pub async fn list(State(state): State<AppState>) -> Result<Json<Value>, ApiError
     Ok(Json(json!({ "data": all.iter().map(Access::to_json).collect::<Vec<_>>() })))
 }
 
-pub async fn create(State(state): State<AppState>, body: Bytes) -> Response {
+pub async fn create(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
     let input: Input = match parse_json(&body) {
         Ok(i) => i,
         Err(e) => return e.into_response(),
@@ -44,6 +44,8 @@ pub async fn create(State(state): State<AppState>, body: Bytes) -> Response {
         Ok(Ok((a, token))) => {
             let mut data = a.to_json();
             data["token"] = json!(token);
+            let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
+            data["setup"] = crate::setup_code::for_access(&state.cfg, origin, &token);
             (StatusCode::CREATED, Json(json!({ "data": data }))).into_response()
         }
         Ok(Err(e)) => invalid(e),

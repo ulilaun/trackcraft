@@ -449,3 +449,44 @@ async fn plan_write_covers_single_open_units_only() {
         assert_eq!((s, code(&v)), (StatusCode::FORBIDDEN, "access_read_only"), "{method} {path}");
     }
 }
+
+/// Inhalt eines Einrichtungscodes, wie ihn die Home-Assistant-Integration liest (#151).
+fn decode_setup(code: &str) -> Value {
+    use base64::Engine;
+    let text = code.strip_prefix("tcsetup1.").unwrap();
+    serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(text).unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn setup_code_holds_address_token_and_ca() {
+    // Ohne [tls] (Reverse Proxy) kennt TrackCraft keine CA.
+    let f = fixture().await;
+    let (_, v) = browser(&f, Method::POST, "/api/v1/access-tokens", Some(json!({ "name": "HA" }))).await;
+    let setup = &v["data"]["setup"];
+    assert_eq!(setup["ca_included"], false);
+    assert_eq!(decode_setup(setup["code"].as_str().unwrap()), json!({ "url": ORIGIN, "token": v["data"]["token"], "ca": null }));
+
+    // Mit dem Zertifikat aus dem Setup steckt die CA darin.
+    let dir = common::temp();
+    let files = trackcraft::cert::Managed::in_config_dir(dir.path());
+    trackcraft::cert::ensure(&files, &[HOST.to_string()], false, "TEST").unwrap();
+    let mut cfg = (*f.cfg).clone();
+    cfg.raw.tls = Some(config::TlsSection { cert_file: files.server_cert.clone(), key_file: files.server_key.clone() });
+    let app = api::router(AppState {
+        cfg: Arc::new(cfg),
+        db: f.db.clone(),
+        garmin: Default::default(),
+        backup: Default::default(),
+        secrets: Default::default(),
+    });
+    let with_tls = Fixture { app, ..f };
+    let (_, v) = browser(&with_tls, Method::POST, "/api/v1/access-tokens", Some(json!({ "name": "HA 2" }))).await;
+    let setup = &v["data"]["setup"];
+    assert_eq!(setup["ca_included"], true);
+    let ca = decode_setup(setup["code"].as_str().unwrap())["ca"].as_str().unwrap().to_string();
+    assert_eq!(ca, std::fs::read_to_string(&files.ca_cert).unwrap().replace("\r\n", "\n"));
+
+    // Danach nie wieder: weder Liste noch Änderung nennen den Code.
+    let (_, v) = browser(&with_tls, Method::GET, "/api/v1/access-tokens", None).await;
+    assert!(!v.to_string().contains("tcsetup1."));
+}

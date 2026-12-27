@@ -104,3 +104,25 @@ fn server_cert_names_network_name_not_localhost() {
     assert_eq!(cn, "trackcraft.home.arpa");
     verify(&files, "trackcraft.home.arpa").unwrap();
 }
+
+#[test]
+fn own_ca_is_the_issuer_from_the_chain() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = Managed::in_config_dir(dir.path());
+    cert::ensure(&files, &names(&["pc.home.arpa"]), false, "TEST").unwrap();
+    let chain = std::fs::read_to_string(&files.server_cert).unwrap();
+    let ca = std::fs::read_to_string(&files.ca_cert).unwrap();
+    assert_eq!(cert::own_ca(&chain).unwrap(), ca.replace("\r\n", "\n"));
+
+    // Nur das Serverzertifikat, eine fremde CA dahinter, Selbstsigniertes, Unsinn: keine CA
+    let server = &chain[..chain.find("-----END CERTIFICATE-----").unwrap() + 25];
+    assert_eq!(cert::own_ca(server), None);
+    let other_dir = tempfile::tempdir().unwrap();
+    let other = Managed::in_config_dir(other_dir.path());
+    cert::ensure(&other, &names(&["rad.home.arpa"]), false, "ANDERE").unwrap();
+    let foreign = std::fs::read_to_string(&other.ca_cert).unwrap();
+    assert_eq!(cert::own_ca(&format!("{server}\n{foreign}")), None);
+    let single = rcgen::generate_simple_self_signed(vec!["pc.home.arpa".to_string()]).unwrap().cert.pem();
+    assert_eq!(cert::own_ca(&single), None);
+    assert_eq!(cert::own_ca("kein pem"), None);
+}

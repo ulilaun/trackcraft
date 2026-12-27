@@ -574,9 +574,9 @@ export interface AccessResponse {
   data: Access;
 }
 
-/** POST /access-tokens: Token nur in dieser Antwort. */
+/** POST /access-tokens: Token und Einrichtungscode für Home Assistant (#151) nur in dieser Antwort. */
 export interface AccessCreatedResponse {
-  data: Access & { token: string };
+  data: Access & { token: string; setup: { code: string; url: string; ca_included: boolean } };
 }
 
 /** GET /access-tokens/{id}/usage: je lokalem Tag und Operation. */

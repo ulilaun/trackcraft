@@ -114,12 +114,12 @@ function SubSwitch({ id, title, hint, ...rest }: { id: string; title: string; hi
   );
 }
 
-/** Anlegen oder Ändern; nach dem Anlegen zeigt der Dialog das Token einmal. */
+/** Anlegen oder Ändern; nach dem Anlegen zeigt der Dialog Einrichtungscode und Token einmal. */
 function AccessDialog({ access, onClose }: { access: Access | null; onClose: () => void }) {
   const [form, setForm] = useState<AccessForm>(() => (access ? formOf(access) : emptyForm));
   const [touched, setTouched] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const [created, setCreated] = useState<string | null>(null);
+  const [created, setCreated] = useState<Created | null>(null);
   const modules = useModules();
   const queryClient = useQueryClient();
   const flash = useFlash();
@@ -128,17 +128,17 @@ function AccessDialog({ access, onClose }: { access: Access | null; onClose: () 
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["access-tokens"] });
 
   const save = useMutation({
-    mutationFn: async (): Promise<string | null> => {
+    mutationFn: async (): Promise<Created | null> => {
       if (access) {
         await apiPatch<AccessResponse>(`/access-tokens/${access.id}`, body);
         return null;
       }
-      return (await apiPost<AccessCreatedResponse>("/access-tokens", body)).data.token;
+      return (await apiPost<AccessCreatedResponse>("/access-tokens", body)).data;
     },
-    onSuccess: (token) => {
+    onSuccess: (data) => {
       refresh();
-      if (token) {
-        setCreated(token);
+      if (data) {
+        setCreated(data);
       } else {
         flash(t("access.saved"));
         onClose();
@@ -171,7 +171,7 @@ function AccessDialog({ access, onClose }: { access: Access | null; onClose: () 
           </button>
         }
       >
-        <TokenView token={created} />
+        <CreatedView created={created} />
       </Dialog>
     );
   }
@@ -280,24 +280,43 @@ function AccessDialog({ access, onClose }: { access: Access | null; onClose: () 
   );
 }
 
-function TokenView({ token }: { token: string }) {
+type Created = AccessCreatedResponse["data"];
+
+/** Einrichtungscode für Home Assistant (#151) und Token für andere Programme, beide nur einmal sichtbar. */
+function CreatedView({ created }: { created: Created }) {
+  return (
+    <div className="grid gap-4 text-sm">
+      <p>{t("access.once")}</p>
+      <section className="grid gap-1.5">
+        <h3 className="font-medium">{t("access.setupTitle")}</h3>
+        <CopyBox value={created.setup.code} label={t("access.copySetup")} testId="access-setup" short />
+        <p className="text-xs text-muted">{t("access.setupUse", { url: created.setup.url })}</p>
+        <p className="text-xs text-muted">{t(created.setup.ca_included ? "access.setupCa" : "access.setupNoCa")}</p>
+      </section>
+      <section className="grid gap-1.5">
+        <h3 className="font-medium">{t("access.tokenTitle")}</h3>
+        <CopyBox value={created.token} label={t("access.copyToken")} testId="access-token" />
+        <p className="text-xs text-muted">{t("access.tokenUse")}</p>
+      </section>
+      <p className="text-xs text-muted">{t("access.lost")}</p>
+    </div>
+  );
+}
+
+function CopyBox({ value, label, testId, short }: { value: string; label: string; testId: string; short?: boolean }) {
   const [copied, setCopied] = useState(false);
   const copy = () => {
-    void navigator.clipboard?.writeText(token).then(() => setCopied(true));
+    void navigator.clipboard?.writeText(value).then(() => setCopied(true));
   };
   return (
-    <div className="grid gap-3 text-sm">
-      <p>{t("access.tokenOnce")}</p>
-      <div className="flex items-center gap-2 rounded-lg border border-line bg-card-2 p-2">
-        <code className="min-w-0 flex-1 break-all text-xs" data-testid="access-token">
-          {token}
-        </code>
-        <button type="button" className={`${secondaryButton} inline-flex shrink-0 items-center gap-1`} onClick={copy}>
-          {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
-          {t(copied ? "access.copied" : "access.copy")}
-        </button>
-      </div>
-      <p className="text-xs text-muted">{t("access.tokenUse")}</p>
+    <div className="flex items-center gap-2 rounded-lg border border-line bg-card-2 p-2">
+      <code className={`min-w-0 flex-1 select-all break-all text-xs ${short ? "max-h-12 overflow-y-auto" : ""}`} data-testid={testId}>
+        {value}
+      </code>
+      <button type="button" aria-label={label} className={`${secondaryButton} inline-flex shrink-0 items-center gap-1`} onClick={copy}>
+        {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+        {t(copied ? "access.copied" : "access.copy")}
+      </button>
     </div>
   );
 }

@@ -41,6 +41,7 @@ pub mod secrets;
 pub mod segments;
 pub mod sensors;
 pub mod server;
+pub mod setup_code;
 pub mod sports;
 pub mod startup;
 pub mod stats;

@@ -2220,9 +2220,18 @@ components:
           allOf:
             - {$ref: '#/components/schemas/Access'}
             - type: object
-              required: [token]
+              required: [token, setup]
               properties:
                 token: {type: string, pattern: '^tc_[0-9a-f]{64}$', description: 'Nur in dieser Antwort'}
+                setup:
+                  type: object
+                  description: 'Einrichtungscode für Home Assistant (#151, RFC-0011 „Zugänge“)'
+                  required: [code, url, ca_included]
+                  additionalProperties: false
+                  properties:
+                    code: {type: string, pattern: '^tcsetup1\.[A-Za-z0-9_-]+$', description: 'Adresse, Token und CA in einem Text; so vertraulich wie das Token, nur in dieser Antwort'}
+                    url: {type: string, format: uri, description: 'Adresse im Code: die des Browsers, bei `localhost` stattdessen der erste andere Name aus `allowed_origins`'}
+                    ca_included: {type: boolean, description: 'false, wenn das Serverzertifikat keine eigene CA mitbringt (öffentliches Zertifikat oder Reverse Proxy)'}
     AccessListResponse:
       type: object
       required: [data]

@@ -4,9 +4,21 @@
 
 Home Assistant zeigt Werte aus TrackCraft als Sensoren: Kilometer der Woche, Fitness und Form, die nächste geplante
 Einheit, Tage bis zum Ziel, auf Wunsch auch das Gewicht. Damit gehen Dashboards, Erinnerungen und Sprachfragen über Assist. Home Assistant liest
-nur, ändern kann es nichts. Eine zusätzliche Integration brauchst du nicht.
+nur, ändern kann es nichts.
 
-Die Sensoren rufen die REST-API mit `curl` ab, das im Container von Home Assistant enthalten ist. Der übliche
+## Empfohlen: die Integration
+
+Die Integration [ha-trackcraft](https://github.com/ulilaun/ha-trackcraft) legt alle Sensoren und Kalender selbst an, ganz
+ohne Dateien. Sie braucht Home Assistant ab 2026.3 und HACS.
+
+1. Die Integration [installieren](https://github.com/ulilaun/ha-trackcraft#installieren).
+2. In TrackCraft unter **Einstellungen → Zugänge** einen Zugang „Home Assistant“ mit den gewünschten Bereichen anlegen
+   und den **Einrichtungscode** kopieren. Er enthält das Token, behandle ihn also wie ein Passwort.
+3. In Home Assistant **TrackCraft** hinzufügen und den Code einfügen.
+
+## Ohne Integration: Sensoren aus einer YAML-Datei
+
+Der Rest dieser Anleitung gilt, wenn du keine Integration installieren möchtest. Die Sensoren rufen die REST-API mit `curl` ab, das im Container von Home Assistant enthalten ist. Der übliche
 REST-Sensor von Home Assistant vertraut der TrackCraft-CA nicht und hätte dafür nur den Schalter, die
 Zertifikatsprüfung ganz abzuschalten; `curl` prüft gegen die CA-Datei. Getestet mit Home Assistant 2026.12.
 
@@ -15,7 +27,7 @@ Zertifikatsprüfung ganz abzuschalten; `curl` prüft gegen die CA-Datei. Geteste
 1. In TrackCraft **Einstellungen → Zugänge** öffnen und auf **Zugang** klicken.
 2. Name „Home Assistant“, Bereiche **Statistik**, **Form** und **Plan** einschalten, für Gewicht und
    Körperfett auch **Gesundheit**. „Darf planen“ bleibt aus.
-3. **Anlegen** wählen und das Token kopieren. Es wird nur dieses eine Mal angezeigt.
+3. **Anlegen** wählen und unter „Andere Programme“ das Token kopieren. Es wird nur dieses eine Mal angezeigt.
 
 ## 2. Dateien in Home Assistant ablegen
 
