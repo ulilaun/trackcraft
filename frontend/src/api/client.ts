@@ -552,6 +552,8 @@ export interface Access {
   token_hint: string;
   areas: AccessArea[];
   heart_rate: boolean;
+  /** „Darf planen“ (#180), wirkt nur mit dem Bereich `plan` */
+  plan_write: boolean;
   created_at: string;
   updated_at: string;
   last_used_at: string | null;
@@ -561,6 +563,7 @@ export interface AccessInput {
   name?: string;
   areas?: AccessArea[];
   heart_rate?: boolean;
+  plan_write?: boolean;
 }
 
 export interface AccessListResponse {

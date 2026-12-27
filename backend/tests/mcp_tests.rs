@@ -133,12 +133,13 @@ struct Local {
 }
 
 impl Source for Local {
-    async fn get(&self, path: &str) -> anyhow::Result<(u16, Value)> {
+    async fn send(&self, method: Method, path: &str, body: Option<&Value>) -> anyhow::Result<(u16, Value)> {
         let req = Request::builder()
+            .method(method)
             .uri(format!("/api/v1{path}"))
             .header("host", HOST)
             .header("authorization", format!("Bearer {}", self.token))
-            .body(Body::empty())?;
+            .body(body.map(|b| Body::from(b.to_string())).unwrap_or_else(Body::empty))?;
         let (s, v) = common::contract::call_json(&self.app, req).await;
         Ok((s.as_u16(), v))
     }
@@ -272,6 +273,71 @@ async fn heart_rate_only_with_switch() {
 }
 
 /// Das Protokoll wie bei Claude Desktop: JSON-RPC zeilenweise über einen Datenstrom.
+/// #180: Mit „Darf planen“ einzelne Einheiten anlegen, verschieben und löschen; ohne den Schalter fehlen die Werkzeuge.
+#[tokio::test]
+async fn plan_tools_need_the_switch() {
+    let f = fixture().await;
+    let s = server(&f, json!(["plan"]), false).await;
+    assert_eq!(names(&s).await, ["whoami", "plan"]);
+    let e = call(&s, "plan_create", json!({ "date": "2026-07-10" })).await.unwrap_err();
+    assert!(e.contains("darf nicht planen"), "{e}");
+
+    let (id, token) = new_access(&f, json!({ "name": "Claude", "areas": ["plan"], "plan_write": true })).await;
+    let s = Server::connect(Local { app: f.app.clone(), token }).await.unwrap();
+    assert_eq!(names(&s).await, ["whoami", "plan", "plan_create", "plan_update", "plan_delete"]);
+    let hints: Vec<_> = s
+        .tools()
+        .await
+        .iter()
+        .map(|t| t.annotations.as_ref().unwrap())
+        .map(|a| (a.read_only_hint.unwrap(), a.destructive_hint.unwrap()))
+        .collect();
+    assert_eq!(hints, [(true, false), (true, false), (false, false), (false, true), (false, true)]);
+
+    let v = call(
+        &s,
+        "plan_create",
+        json!({ "date": "2026-07-10", "sport_class": "cycling", "title": "Locker", "note": "flach", "zone_minutes": [10, 50, 0, 0, 0] }),
+    )
+    .await
+    .unwrap();
+    let u = &v["created"];
+    assert_eq!((u["duration_min"].clone(), u["status"].clone()), (json!(60), json!("planned")), "{v}");
+    let unit = u["id"].as_str().unwrap().to_string();
+
+    // Verschieben lässt den Rest stehen; leere Notiz löscht sie
+    let v = call(&s, "plan_update", json!({ "id": unit, "date": "2026-07-11", "note": "" })).await.unwrap();
+    let u = &v["updated"];
+    assert_eq!(
+        (u["date"].clone(), u["title"].clone(), u["duration_min"].clone()),
+        (json!("2026-07-11"), json!("Locker"), json!(60)),
+        "{v}"
+    );
+    assert!(u.get("note").is_none(), "{v}");
+    let v = call(&s, "plan", json!({ "from": "2026-07-01", "to": "2026-07-31" })).await.unwrap();
+    assert_eq!(v["units"][0]["id"], json!(unit), "{v}");
+
+    // Eingabefehler nennen das Feld
+    let e = call(&s, "plan_update", json!({ "id": unit, "duration_min": 90 })).await.unwrap_err();
+    assert!(e.contains("target_load"), "{e}");
+    let e = call(&s, "plan_update", json!({ "id": unit, "duration_min": 90, "zone_minutes": [90, 0, 0, 0, 0] })).await.unwrap_err();
+    assert!(e.contains("nicht beides"), "{e}");
+    let e = call(&s, "plan_update", json!({ "id": unit })).await.unwrap_err();
+    assert!(e.contains("Nichts zu ändern"), "{e}");
+    let e = call(&s, "plan_delete", json!({ "id": "../goals/x" })).await.unwrap_err();
+    assert!(e.contains("keine gültige Kennung"), "{e}");
+
+    let v = call(&s, "plan_delete", json!({ "id": unit })).await.unwrap();
+    assert_eq!(v["deleted"], json!(unit));
+    let v = call(&s, "plan", json!({ "from": "2026-07-01", "to": "2026-07-31" })).await.unwrap();
+    assert_eq!(v["units"], json!([]), "{v}");
+
+    // Schalter wieder aus: gilt ab dem nächsten Aufruf
+    let (st, _) = browser(&f, Method::PATCH, &format!("/api/v1/access-tokens/{id}"), Some(json!({ "plan_write": false }))).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(names(&s).await, ["whoami", "plan"]);
+}
+
 #[tokio::test]
 async fn speaks_mcp_over_a_stream() {
     use rmcp::ServiceExt;

@@ -5,7 +5,7 @@
 Mit `trackcraft mcp` beantwortet ein KI-Assistent wie Claude Desktop Fragen zu deinen Trainingsdaten, etwa „Wie
 viele km bin ich im Oktober gefahren?“ oder „Meine schnellsten Zeiten am Anstieg X?“. Der Befehl ist ein
 MCP-Server (Model Context Protocol): Der Assistent startet ihn auf deinem Rechner, und er liest über die REST-API
-deines TrackCraft-Dienstes. Er liest nur, ändern kann er nichts.
+deines TrackCraft-Dienstes. Ändern kann er nichts, außer du erlaubst ihm ausdrücklich, Trainingseinheiten zu planen.
 
 **Datenschutz:** Was der Assistent liest, geht an dessen Anbieter. Du legst deshalb einen eigenen Zugang an und
 gibst nur die Bereiche frei, die der Assistent sehen soll. Koordinaten und Messpunkte bekommt er nie,
@@ -15,7 +15,8 @@ Herzfrequenz nur, wenn du den Unterschalter einschaltest.
 
 1. In TrackCraft **Einstellungen → Zugänge** öffnen und auf **Zugang** klicken.
 2. Einen Namen vergeben, etwa „Claude“, und die Bereiche einschalten (Aktivitäten, Segmente, Strecken,
-   Statistik, Form, Plan, Gesundheit). Herzfrequenz nach Bedarf.
+   Statistik, Form, Plan, Gesundheit). Herzfrequenz nach Bedarf. Soll der Assistent auch planen, unter Plan
+   zusätzlich **Darf planen** einschalten (siehe [Planen](#planen)).
 3. **Anlegen** wählen und das Token kopieren. Es wird nur dieses eine Mal angezeigt.
 
 Welche Werkzeuge der Assistent bekommt, richtet sich nach den Bereichen. Änderst du sie später, gilt das ab dem
@@ -99,11 +100,28 @@ Andere MCP-Clients, die lokale Server über stdio starten, richtest du genauso e
 | `segment_efforts` | Segmente oder Strecken | Bestenliste oder alle Versuche eines Segments bzw. einer Strecke |
 | `form` | Form | Fitness, Ermüdung und Form heute und im Verlauf, wahlweise mit Vorschau |
 | `plan` | Plan | geplante Einheiten und Ziele |
+| `plan_create` | Plan mit „Darf planen“ | legt eine Einheit an |
+| `plan_update` | Plan mit „Darf planen“ | verschiebt oder ändert eine Einheit |
+| `plan_delete` | Plan mit „Darf planen“ | löscht eine Einheit |
 | `seasons` | Form | Saisons mit Zeitraum |
 | `health` | Gesundheit | Gewicht, Körperfett, Muskel- und Knochenmasse, BMI |
 
 Die Antworten sind knappes JSON in metrischen Einheiten; die Einheit steht im Feldnamen (`distance_km`,
 `duration_min`, `time_s`). `moving_min` ist die Zeit ohne Pausen, `duration_min` die Gesamtzeit. Zeiten gelten in der Zeitzone des Dienstes. Den Satz formuliert der Assistent selbst.
+
+## Planen
+
+Mit **Darf planen** versteht der Assistent auch „Plane mir für Donnerstag eine lockere Stunde Rad“ oder „Verschieb
+die Intervalle auf Freitag“. Er kann geplante Einheiten einzeln anlegen, ändern, verschieben und löschen, sonst
+nichts:
+
+- Erledigte Einheiten (mit einer Aktivität verknüpft) bleiben gesperrt.
+- Serien legt er nicht an. Gehört eine Einheit zu einer Serie, ändert oder löscht er nur diese eine.
+- Ziele, Vorlagen und die Planungshilfe bleiben dir vorbehalten.
+
+Ändern und Löschen sind für den Assistenten als eingreifend gekennzeichnet. Ob er vorher nachfragt, entscheidet
+seine eigene Einstellung für Werkzeuge; lass dort die Rückfrage an, denn Gelöschtes kommt nur aus einer Sicherung
+zurück. Der Schalter ist von Haus aus aus und gilt je Zugang.
 
 ## Wenn es nicht klappt
 

@@ -323,6 +323,7 @@ CREATE TABLE data_state (
 - `access_tokens`: eine Zeile je Zugang mit `name`, `token_hash` (SHA-256, eindeutig), `token_hint` (letzte vier Zeichen), `areas` (JSON-Liste der Bereiche), `heart_rate` (0/1, Vorgabe 0) und `last_used_at_ms`. Widerrufen löscht die Zeile. Regeln in RFC-0011 „Zugänge“.
 - `access_usage`: Nutzung je Zugang, lokalem Tag und Operation (`count`, `first_at_ms`, `last_at_ms`, `ON DELETE CASCADE`), ein Jahr aufbewahrt.
 - `audit_log` kennt zusätzlich die Aktion `access` und die Objektart `access_token` für abgewiesene Anfragen mit Token (Tabelle neu aufgebaut, Inhalt übernommen).
+- `access_tokens.plan_write` (0/1, Vorgabe 0, Schemaversion 38, #180): „Darf planen“. Geschriebene Plan-Einheiten eines Zugangs stehen im `audit_log` mit derselben Aktion und Ergebnis `ok`.
 
 ### Bewegungszeit (Schemaversion 37, #164)
 

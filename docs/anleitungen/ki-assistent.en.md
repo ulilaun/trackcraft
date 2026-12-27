@@ -5,7 +5,8 @@
 With `trackcraft mcp`, an AI assistant such as Claude Desktop answers questions about your training data, for
 example "How many km did I ride in October?" or "My fastest times on climb X?". The command is an MCP server
 (Model Context Protocol): the assistant starts it on your computer, and it reads through the REST API of your
-TrackCraft service. It only reads; it cannot change anything.
+TrackCraft service. It cannot change anything unless you explicitly allow it to plan training
+sessions.
 
 **Privacy:** whatever the assistant reads goes to its provider. That is why you create a separate access and
 enable only the areas the assistant should see. It never gets coordinates or track points, and heart rate only
@@ -15,7 +16,8 @@ if you turn on the sub-switch.
 
 1. In TrackCraft open **Settings → Access tokens** and click **Access**.
 2. Give it a name, for example "Claude", and turn on the areas (Activities, Segments, Routes, Statistics, Form,
-   Plan, Health). Heart rate as needed.
+   Plan, Health). Heart rate as needed. If the assistant should also plan, turn on **May plan** under Plan as well
+   (see [Planning](#planning)).
 3. Choose **Create** and copy the token. It is shown only this once.
 
 The tools the assistant gets follow the areas. If you change them later, the change applies from the
@@ -98,12 +100,28 @@ Other MCP clients that start local servers over stdio are set up the same way.
 | `segment_efforts` | Segments or Routes | leaderboard or all attempts of a segment or route |
 | `form` | Form | fitness, fatigue and form today and over time, optionally with a forecast |
 | `plan` | Plan | planned sessions and goals |
+| `plan_create` | Plan with "May plan" | creates a session |
+| `plan_update` | Plan with "May plan" | moves or changes a session |
+| `plan_delete` | Plan with "May plan" | deletes a session |
 | `seasons` | Form | seasons with their date range |
 | `health` | Health | weight, body fat, muscle and bone mass, BMI |
 
 Answers are compact JSON in metric units; the unit is part of the field name (`distance_km`, `duration_min`,
 `time_s`). `moving_min` is the time without pauses, `duration_min` the total time. Times are in the service's time zone. The assistant writes the sentences itself. Messages from the
 command are in German.
+
+## Planning
+
+With **May plan**, the assistant also understands "Plan an easy hour on the bike for Thursday" or "Move the intervals
+to Friday". It can create, change, move and delete single planned sessions, and nothing else:
+
+- Completed sessions (linked to an activity) stay locked.
+- It does not create series. If a session belongs to a series, it changes or deletes only that one.
+- Goals, templates and the planning assistant remain yours.
+
+Changing and deleting are marked as destructive for the assistant. Whether it asks first is up to its own tool
+settings; keep the confirmation on, because deleted sessions only come back from a backup. The switch is off by
+default and applies per access.
 
 ## Troubleshooting
 

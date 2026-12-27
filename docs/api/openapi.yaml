@@ -18,7 +18,7 @@ info:
     - Teiländerungen nur mit PATCH (JSON, nur gesendete Felder ändern sich, `null` löscht nur nullbare Felder). PUT wird in V1 nicht verwendet.
     - Es gibt keinen App-Login, daher kein 401.
     - Jede Operation kann mit 403 (`host_not_allowed`, `origin_not_allowed`) und jede Operation mit Body mit 415 (`unsupported_media_type`) antworten (Browserschutz, RFC-0011). Diese Antworten (`Forbidden`, `UnsupportedMediaType`) stehen nicht einzeln an den Operationen.
-    - Zugänge (#150, RFC-0011 „Zugänge“): Programme außerhalb des Browsers schicken `Authorization: Bearer <Token>`. Erreichbar sind nur die Operationen mit `security` `accessToken` (`GET /access` nennt den eigenen Zugang), nur lesend und nur in den Bereichen des Zugangs. Koordinaten (`GeoPoint`) sind in diesen Antworten `null`, ohne Unterschalter Herzfrequenz auch Ø/max HF, Herkunft der HF, gemessene Belastung (`load` als Zahl, `load_method`, `training_load`), Zeit in HF-Zonen und die Ist-Werte verknüpfter Plan-Einheiten; geplante Belastung, Leistungszonen und die Formkurven bleiben. Ein fehlendes, falsches oder widerrufenes Token antwortet 401 (`token_invalid`, `Unauthorized`), eine nicht freigegebene Operation 403 (`access_read_only`, `access_not_allowed`, `access_area_not_granted`, `access_area_disabled`, `access_kind_required`).
+    - Zugänge (#150, RFC-0011 „Zugänge“): Programme außerhalb des Browsers schicken `Authorization: Bearer <Token>`. Erreichbar sind nur die Operationen mit `security` `accessToken` (`GET /access` nennt den eigenen Zugang), nur in den Bereichen des Zugangs und nur lesend; mit dem Schalter `plan_write` („Darf planen“, #180) auch `POST /plan/units`, `PATCH` und `DELETE /plan/units/{id}`, dort nur einzelne, nicht mit einer Aktivität verknüpfte Einheiten. Koordinaten (`GeoPoint`) sind in diesen Antworten `null`, ohne Unterschalter Herzfrequenz auch Ø/max HF, Herkunft der HF, gemessene Belastung (`load` als Zahl, `load_method`, `training_load`), Zeit in HF-Zonen und die Ist-Werte verknüpfter Plan-Einheiten; geplante Belastung, Leistungszonen und die Formkurven bleiben. Ein fehlendes, falsches oder widerrufenes Token antwortet 401 (`token_invalid`, `Unauthorized`), eine nicht freigegebene Operation 403 (`access_read_only`, `access_not_allowed`, `access_area_not_granted`, `access_area_disabled`, `access_kind_required`, `access_single_unit_only`, `access_unit_done`).
 servers:
   - url: /api/v1
 tags:
@@ -565,7 +565,7 @@ paths:
       tags: [Access]
       operationId: getOwnAccess
       summary: Eigener Zugang eines Tokens
-      description: 'Nur mit Token (#8): Name, Bereiche, davon nutzbare (Modul an), Unterschalter Herzfrequenz, Module und Zeitzone. Für Programme wie den MCP-Server, die nur anbieten, was sie lesen dürfen. Ohne Token 401.'
+      description: 'Nur mit Token (#8): Name, Bereiche, davon nutzbare (Modul an), Unterschalter Herzfrequenz, ob er planen darf, Module und Zeitzone. Für Programme wie den MCP-Server, die nur anbieten, was sie lesen dürfen. Ohne Token 401.'
       security: [{accessToken: []}]
       responses:
         '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/OwnAccessResponse'}}}}
@@ -582,7 +582,7 @@ paths:
       tags: [Access]
       operationId: createAccessToken
       summary: Zugang anlegen
-      description: 'Das Token steht nur in dieser Antwort (`data.token`) und wird nur als SHA-256 gespeichert. Ohne Angabe keine Bereiche und Herzfrequenz aus. Sicherungsrelevant.'
+      description: 'Das Token steht nur in dieser Antwort (`data.token`) und wird nur als SHA-256 gespeichert. Ohne Angabe keine Bereiche, Herzfrequenz und „Darf planen“ aus. Sicherungsrelevant.'
       requestBody:
         required: true
         content:
@@ -597,7 +597,7 @@ paths:
     patch:
       tags: [Access]
       operationId: updateAccessToken
-      summary: Name, Bereiche oder Herzfrequenz ändern
+      summary: Name, Bereiche oder Schalter ändern
       description: 'Fehlende Felder bleiben unverändert; `areas` ersetzt die Liste. Das Token bleibt. Sicherungsrelevant.'
       requestBody:
         required: true
@@ -708,8 +708,9 @@ paths:
     post:
       tags: [Plan]
       operationId: createPlannedUnit
+      security: [{}, {accessToken: []}]
       summary: Einheit anlegen
-      description: 'Pflicht: date, sport_class, title, mode; je nach Art duration_min + target_load oder zone_minutes. Sicherungsrelevant.'
+      description: 'Pflicht: date, sport_class, title, mode; je nach Art duration_min + target_load oder zone_minutes. Über einen Zugang nur mit `plan_write` und ohne `repeat` (403 `access_single_unit_only`). Sicherungsrelevant.'
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PlannedUnitInput'}}}}
       responses:
         '201': {description: 'Angelegt', content: {application/json: {schema: {$ref: '#/components/schemas/PlannedUnitResponse'}}}}
@@ -728,11 +729,13 @@ paths:
     patch:
       tags: [Plan]
       operationId: updatePlannedUnit
+      security: [{}, {accessToken: []}]
       summary: Einheit ändern (nur genannte Felder; status planned oder skipped)
       description: >-
         Mit `scope=following` gelten die genannten Felder auch für die offenen Einheiten derselben Serie danach; ein neues
         Datum verschiebt sie um dieselbe Zahl Tage, `status` gilt nur für diese Einheit. `repeat` beginnt ab dieser Einheit
-        eine neue Serie (nicht zusammen mit `scope=following`).
+        eine neue Serie (nicht zusammen mit `scope=following`). Über einen Zugang nur mit `plan_write`, ohne `repeat` und
+        `scope=following` (403 `access_single_unit_only`) und nicht bei verknüpften Einheiten (403 `access_unit_done`).
       parameters:
       - {name: scope, in: query, required: false, schema: {type: string, enum: [this, following], default: this}, description: 'following = auch die offenen Einheiten derselben Serie nach diesem Tag'}
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PlannedUnitInput'}}}}
@@ -743,7 +746,9 @@ paths:
     delete:
       tags: [Plan]
       operationId: deletePlannedUnit
+      security: [{}, {accessToken: []}]
       summary: Einheit löschen (mit `scope=following` auch die offenen Einheiten der Serie danach)
+      description: 'Über einen Zugang nur mit `plan_write`, ohne `scope=following` (403 `access_single_unit_only`) und nicht bei verknüpften Einheiten (403 `access_unit_done`).'
       parameters:
       - {name: scope, in: query, required: false, schema: {type: string, enum: [this, following], default: this}, description: 'following = auch die offenen Einheiten derselben Serie nach diesem Tag'}
       responses:
@@ -2188,15 +2193,17 @@ components:
         name: {type: string, minLength: 1, maxLength: 80, description: 'Pflicht beim Anlegen; Leerzeichen am Rand zählen nicht'}
         areas: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/AccessArea'}}
         heart_rate: {type: boolean, description: 'Unterschalter Herzfrequenz unter Aktivitäten; aus = Ø/max HF, Belastung (TRIMP) und Zeit in HF-Zonen fehlen in allen Antworten'}
+        plan_write: {type: boolean, description: '„Darf planen“ (#180): geplante Einheiten einzeln anlegen, ändern und löschen; wirkt nur mit dem Bereich `plan`'}
     Access:
       type: object
-      required: [id, name, token_hint, areas, heart_rate, created_at, updated_at, last_used_at]
+      required: [id, name, token_hint, areas, heart_rate, plan_write, created_at, updated_at, last_used_at]
       properties:
         id: {$ref: '#/components/schemas/Uuid'}
         name: {type: string}
         token_hint: {type: string, minLength: 4, maxLength: 4, description: 'Letzte vier Zeichen des Tokens'}
         areas: {type: array, items: {$ref: '#/components/schemas/AccessArea'}}
         heart_rate: {type: boolean}
+        plan_write: {type: boolean}
         created_at: {$ref: '#/components/schemas/Timestamp'}
         updated_at: {$ref: '#/components/schemas/Timestamp'}
         last_used_at: {oneOf: [{$ref: '#/components/schemas/Timestamp'}, {type: 'null'}]}
@@ -2227,13 +2234,14 @@ components:
       properties:
         data:
           type: object
-          required: [id, name, areas, usable_areas, heart_rate, modules, timezone]
+          required: [id, name, areas, usable_areas, heart_rate, plan_write, modules, timezone]
           properties:
             id: {$ref: '#/components/schemas/Uuid'}
             name: {type: string}
             areas: {type: array, items: {$ref: '#/components/schemas/AccessArea'}}
             usable_areas: {type: array, items: {$ref: '#/components/schemas/AccessArea'}, description: 'Freigegeben und Modul an'}
             heart_rate: {type: boolean}
+            plan_write: {type: boolean, description: 'Darf jetzt planen: Schalter an, Bereich Plan freigegeben und Modul an'}
             modules:
               type: object
               required: [health, form, plan]

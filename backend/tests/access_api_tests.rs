@@ -70,6 +70,18 @@ async fn token(f: &Fixture, method: Method, path: &str, token: &str) -> (StatusC
     common::contract::call_json(&f.app, req).await
 }
 
+/// Wie [`token`], mit JSON-Body (ohne Content-Type, den prüft der Browserschutz hier nicht).
+async fn token_body(f: &Fixture, method: Method, path: &str, token: &str, body: Value) -> (StatusCode, Value) {
+    let req = Request::builder()
+        .method(method)
+        .uri(path)
+        .header("host", HOST)
+        .header("authorization", format!("Bearer {token}"))
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    common::contract::call_json(&f.app, req).await
+}
+
 async fn get(f: &Fixture, path: &str, t: &str) -> (StatusCode, Value) {
     token(f, Method::GET, path, t).await
 }
@@ -167,6 +179,7 @@ async fn manage_accesses_token_shown_once() {
     assert_eq!(d["name"], "Home Assistant");
     assert_eq!(d["areas"], json!(["activities", "plan"]));
     assert_eq!(d["heart_rate"], false, "Vorgabe aus");
+    assert_eq!(d["plan_write"], false, "Vorgabe aus");
     assert_eq!(d["token_hint"], tok[tok.len() - 4..]);
     assert_eq!(d["last_used_at"], Value::Null);
     let stored: String = sqlx::query_scalar("SELECT token_hash FROM access_tokens").fetch_one(&f.db.reader).await.unwrap();
@@ -344,4 +357,95 @@ async fn heart_rate_only_with_switch() {
     let (_, v) = get(&f, &format!("/api/v1/activities/{a}"), &t).await;
     assert_eq!(v["data"]["avg_heart_rate_bpm"], 140);
     assert_eq!(v["data"]["load"], browser_view["data"]["load"]);
+}
+
+/// #180: „Darf planen“ öffnet genau das Anlegen, Ändern und Löschen einzelner offener Einheiten.
+#[tokio::test]
+async fn plan_write_covers_single_open_units_only() {
+    let f = fixture().await;
+    let (a, _, _) = seed(&f).await;
+    let unit =
+        json!({ "date": "2026-07-10", "sport_class": "cycling", "title": "Locker", "mode": "zones", "zone_minutes": [10, 50, 0, 0, 0] });
+    let units = "/api/v1/plan/units";
+
+    // Ohne Schalter, ohne Bereich und mit ausgeschaltetem Modul gesperrt
+    let (_, reader) = new_access(&f, json!({ "name": "Liest", "areas": ["plan"] })).await;
+    let (s, v) = token_body(&f, Method::POST, units, &reader, unit.clone()).await;
+    assert_eq!((s, code(&v)), (StatusCode::FORBIDDEN, "access_read_only"));
+    let (_, no_area) = new_access(&f, json!({ "name": "Ohne Plan", "areas": ["activities"], "plan_write": true })).await;
+    let (s, v) = token_body(&f, Method::POST, units, &no_area, unit.clone()).await;
+    assert_eq!((s, code(&v)), (StatusCode::FORBIDDEN, "access_area_not_granted"));
+    let (_, v) = get(&f, "/api/v1/access", &no_area).await;
+    assert_eq!(v["data"]["plan_write"], false, "ohne Bereich wirkungslos");
+    let (_, t) = new_access(&f, json!({ "name": "Claude", "areas": ["plan", "activities"], "plan_write": true })).await;
+    browser(&f, Method::PATCH, "/api/v1/modules", Some(json!({ "plan": false }))).await;
+    let (s, v) = token_body(&f, Method::POST, units, &t, unit.clone()).await;
+    assert_eq!((s, code(&v)), (StatusCode::FORBIDDEN, "access_area_disabled"));
+    browser(&f, Method::PATCH, "/api/v1/modules", Some(json!({ "plan": true }))).await;
+    let (_, v) = get(&f, "/api/v1/access", &t).await;
+    assert_eq!(v["data"]["plan_write"], true);
+
+    // Anlegen, verschieben, löschen
+    let (s, v) = token_body(&f, Method::POST, units, &t, unit.clone()).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    let id = v["data"]["id"].as_str().unwrap().to_string();
+    let (s, v) = token_body(&f, Method::PATCH, &format!("{units}/{id}"), &t, json!({ "date": "2026-07-12" })).await;
+    assert_eq!((s, v["data"]["date"].clone()), (StatusCode::OK, json!("2026-07-12")));
+    let (s, _) = token(&f, Method::DELETE, &format!("{units}/{id}"), &t).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let logged: Vec<String> = sqlx::query_scalar(
+        "SELECT json_extract(details, '$.operation') || ' ' || json_extract(details, '$.date') FROM audit_log
+         WHERE action = 'access' AND outcome = 'ok' AND json_extract(details, '$.unit_id') = ? ORDER BY at_ms, id",
+    )
+    .bind(&id)
+    .fetch_all(&f.db.reader)
+    .await
+    .unwrap();
+    assert_eq!(
+        logged,
+        ["POST /plan/units 2026-07-10", "PATCH /plan/units/{id} 2026-07-12", "DELETE /plan/units/{id} 2026-07-12"],
+        "jede Änderung im Protokoll"
+    );
+
+    // Keine Serien
+    let mut series = unit.clone();
+    series["repeat"] = json!({ "every_weeks": 1, "until": "2026-07-31" });
+    let (s, v) = token_body(&f, Method::POST, units, &t, series.clone()).await;
+    assert_eq!((s, code(&v)), (StatusCode::FORBIDDEN, "access_single_unit_only"));
+    let (s, v) = browser(&f, Method::POST, units, Some(series)).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    let first = v["data"]["id"].as_str().unwrap().to_string();
+    let path = format!("{units}/{first}");
+    let repeat = json!({ "repeat": { "every_weeks": 1, "until": "2026-08-31" } });
+    let (s, v) = token_body(&f, Method::PATCH, &path, &t, repeat).await;
+    assert_eq!((s, code(&v)), (StatusCode::FORBIDDEN, "access_single_unit_only"));
+    let (s, v) = token_body(&f, Method::PATCH, &format!("{path}?scope=following"), &t, json!({ "title": "X" })).await;
+    assert_eq!((s, code(&v)), (StatusCode::FORBIDDEN, "access_single_unit_only"));
+    let (s, v) = token(&f, Method::DELETE, &format!("{path}?scope=following"), &t).await;
+    assert_eq!((s, code(&v)), (StatusCode::FORBIDDEN, "access_single_unit_only"));
+
+    // Verknüpfte Einheiten bleiben
+    let (s, v) = browser(&f, Method::PUT, &format!("{path}/activity"), Some(json!({ "activity_id": a }))).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let (s, v) = token_body(&f, Method::PATCH, &path, &t, json!({ "title": "X" })).await;
+    assert_eq!((s, code(&v)), (StatusCode::FORBIDDEN, "access_unit_done"));
+    let (s, v) = token(&f, Method::DELETE, &path, &t).await;
+    assert_eq!((s, code(&v)), (StatusCode::FORBIDDEN, "access_unit_done"));
+    let (s, _) = browser(&f, Method::PATCH, &path, Some(json!({ "title": "Im Browser" }))).await;
+    assert_eq!(s, StatusCode::OK, "im Browser weiter änderbar");
+
+    // Alles andere bleibt gesperrt
+    for (method, path) in [
+        (Method::DELETE, format!("{path}/activity")),
+        (Method::POST, format!("{path}/decline")),
+        (Method::POST, "/api/v1/plan/goals".to_string()),
+        (Method::POST, "/api/v1/plan/templates".to_string()),
+        (Method::POST, "/api/v1/plan/suggestion/apply".to_string()),
+        (Method::PATCH, format!("/api/v1/activities/{a}")),
+        (Method::DELETE, format!("/api/v1/activities/{a}")),
+        (Method::PATCH, "/api/v1/modules".to_string()),
+    ] {
+        let (s, v) = token_body(&f, method.clone(), &path, &t, json!({})).await;
+        assert_eq!((s, code(&v)), (StatusCode::FORBIDDEN, "access_read_only"), "{method} {path}");
+    }
 }

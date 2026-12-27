@@ -2,32 +2,38 @@
 
 use std::collections::HashMap;
 
-use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::AppState;
+use super::access::audit_unit;
 use super::error::ApiError;
 use super::import::parse_json;
+use crate::access::Access;
 use crate::activities;
 use crate::plan::{self, Error, GoalInput, Scope, TemplateInput, UnitInput};
 use crate::plan_assist::{self, Input as SuggestionInput};
 
-fn error(e: Error) -> Response {
+fn api_error(e: Error) -> ApiError {
     match e {
-        Error::NotFound => ApiError::PLANNED_UNIT_NOT_FOUND.into_response(),
-        Error::GoalNotFound => ApiError::PLAN_GOAL_NOT_FOUND.into_response(),
-        Error::TemplateNotFound => ApiError::PLAN_TEMPLATE_NOT_FOUND.into_response(),
-        Error::TemplateExists => ApiError::PLAN_TEMPLATE_EXISTS.into_response(),
-        Error::ActivityNotFound => ApiError::ACTIVITY_NOT_FOUND.into_response(),
-        Error::ActivityTaken => ApiError::ACTIVITY_ALREADY_PLANNED.into_response(),
-        Error::Validation { field, code, message } => ApiError::validation(field, code, message).into_response(),
-        Error::Internal(e) => ApiError::from(e).into_response(),
+        Error::NotFound => ApiError::PLANNED_UNIT_NOT_FOUND,
+        Error::GoalNotFound => ApiError::PLAN_GOAL_NOT_FOUND,
+        Error::TemplateNotFound => ApiError::PLAN_TEMPLATE_NOT_FOUND,
+        Error::TemplateExists => ApiError::PLAN_TEMPLATE_EXISTS,
+        Error::ActivityNotFound => ApiError::ACTIVITY_NOT_FOUND,
+        Error::ActivityTaken => ApiError::ACTIVITY_ALREADY_PLANNED,
+        Error::Validation { field, code, message } => ApiError::validation(field, code, message),
+        Error::Internal(e) => ApiError::from(e),
     }
+}
+
+fn error(e: Error) -> Response {
+    api_error(e).into_response()
 }
 
 fn data(r: Result<Value, Error>) -> Response {
@@ -59,13 +65,34 @@ pub async fn list(State(state): State<AppState>, Query(params): Query<HashMap<St
     Ok(Json(json!({ "data": v })))
 }
 
-pub async fn create(State(state): State<AppState>, body: Bytes) -> Response {
+/// Grenzen für Zugänge mit „Darf planen“ (#180): keine Serien, und mit einer Aktivität verknüpfte Einheiten bleiben.
+/// Liefert die Einheit vor der Änderung.
+async fn open_single_unit(state: &AppState, id: &str, scope: Scope, repeat: bool) -> Result<Value, ApiError> {
+    if scope == Scope::Following || repeat {
+        return Err(ApiError::ACCESS_SINGLE_UNIT_ONLY);
+    }
+    let unit = plan::get_one(&state.db, id).await.map_err(api_error)?;
+    if unit["status"] == "done" {
+        return Err(ApiError::ACCESS_UNIT_DONE);
+    }
+    Ok(unit)
+}
+
+pub async fn create(State(state): State<AppState>, acc: Option<Extension<Access>>, body: Bytes) -> Response {
     let input: UnitInput = match parse_json(&body) {
         Ok(i) => i,
         Err(e) => return e.into_response(),
     };
+    if acc.is_some() && input.repeat.is_some() {
+        return ApiError::ACCESS_SINGLE_UNIT_ONLY.into_response();
+    }
     match plan::create(&state.db, &input).await {
-        Ok(v) => (StatusCode::CREATED, Json(json!({ "data": v }))).into_response(),
+        Ok(v) => {
+            if let Some(Extension(acc)) = acc {
+                audit_unit(&state, &acc, "POST /plan/units", &v).await;
+            }
+            (StatusCode::CREATED, Json(json!({ "data": v }))).into_response()
+        }
         Err(e) => error(e),
     }
 }
@@ -85,6 +112,7 @@ fn scope(params: &HashMap<String, String>) -> Result<Scope, ApiError> {
 
 pub async fn update(
     State(state): State<AppState>,
+    acc: Option<Extension<Access>>,
     Path(id): Path<String>,
     Query(params): Query<HashMap<String, String>>,
     body: Bytes,
@@ -97,16 +125,42 @@ pub async fn update(
         Ok(i) => i,
         Err(e) => return e.into_response(),
     };
-    data(plan::update(&state.db, &id, &input, scope).await)
+    if acc.is_some()
+        && let Err(e) = open_single_unit(&state, &id, scope, input.repeat.is_some()).await
+    {
+        return e.into_response();
+    }
+    let result = plan::update(&state.db, &id, &input, scope).await;
+    if let (Some(Extension(acc)), Ok(v)) = (&acc, &result) {
+        audit_unit(&state, acc, "PATCH /plan/units/{id}", v).await;
+    }
+    data(result)
 }
 
-pub async fn delete(State(state): State<AppState>, Path(id): Path<String>, Query(params): Query<HashMap<String, String>>) -> Response {
+pub async fn delete(
+    State(state): State<AppState>,
+    acc: Option<Extension<Access>>,
+    Path(id): Path<String>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Response {
     let scope = match scope(&params) {
         Ok(s) => s,
         Err(e) => return e.into_response(),
     };
+    let before = match &acc {
+        Some(_) => match open_single_unit(&state, &id, scope, false).await {
+            Ok(u) => u,
+            Err(e) => return e.into_response(),
+        },
+        None => Value::Null,
+    };
     match plan::delete(&state.db, &id, scope).await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Ok(()) => {
+            if let Some(Extension(acc)) = &acc {
+                audit_unit(&state, acc, "DELETE /plan/units/{id}", &before).await;
+            }
+            StatusCode::NO_CONTENT.into_response()
+        }
         Err(e) => error(e),
     }
 }

@@ -26,7 +26,7 @@ const input = "w-full rounded-lg border border-line bg-card-2 px-2 py-1.5 text-s
 
 /**
  * Einstellungen → Zugänge (#150): Programme außerhalb des Browsers (Claude, Home Assistant) lesen mit eigenem
- * Token in freigegebenen Bereichen. Liste wie Plan-Vorlagen, Anlegen und Ändern im Dialog (Uli 20.12.2026).
+ * Token in freigegebenen Bereichen, mit „Darf planen“ (#180) schreiben sie auch geplante Einheiten. Liste wie Plan-Vorlagen, Anlegen und Ändern im Dialog (Uli 20.12.2026).
  */
 export function AccessSettings() {
   const accesses = useQuery({ queryKey: ["access-tokens"], queryFn: () => apiGet<AccessListResponse>("/access-tokens") });
@@ -81,6 +81,7 @@ function areaSummary(a: Access): string {
   if (a.areas.length === 0) return t("access.noAreas");
   const names = AREAS.filter((x) => a.areas.includes(x.key)).map((x) => t(x.title));
   if (a.heart_rate) names.push(t("access.heartRate"));
+  if (a.plan_write && a.areas.includes("plan")) names.push(t("access.planWrite"));
   return names.join(" · ");
 }
 
@@ -97,6 +98,19 @@ function Switch({ on, label, disabled, onToggle }: { on: boolean; label: string;
     >
       <span aria-hidden="true" className={`absolute top-1 size-4 rounded-full bg-white shadow transition-[left] ${on ? "left-6" : "left-1"}`} />
     </button>
+  );
+}
+
+/** Eingerückter Schalter unter einem Bereich. */
+function SubSwitch({ id, title, hint, ...rest }: { id: string; title: string; hint: string; on: boolean; disabled: boolean; onToggle: () => void }) {
+  return (
+    <div className="ml-4 flex items-center gap-3 border-l-2 border-line pl-3">
+      <span id={id} className="grid min-w-0 flex-1 gap-0.5">
+        <span className="font-medium">{title}</span>
+        <span className="text-xs text-muted">{hint}</span>
+      </span>
+      <Switch label={id} {...rest} />
+    </div>
   );
 }
 
@@ -222,17 +236,28 @@ function AccessDialog({ access, onClose }: { access: Access | null; onClose: () 
                       on={form.areas.includes(key)}
                       label={`access-area-${key}`}
                       disabled={busy}
-                      onToggle={() => set({ areas: toggleArea(form.areas, key) })}
+                      onToggle={() => set({ areas: toggleArea(form.areas, key), ...(key === "plan" && { planWrite: false }) })}
                     />
                   </div>
                   {key === "activities" && (
-                    <div className="ml-4 flex items-center gap-3 border-l-2 border-line pl-3">
-                      <span id="access-heart-rate" className="grid min-w-0 flex-1 gap-0.5">
-                        <span className="font-medium">{t("access.heartRate")}</span>
-                        <span className="text-xs text-muted">{t("access.heartRateHint")}</span>
-                      </span>
-                      <Switch on={form.heartRate} label="access-heart-rate" disabled={busy} onToggle={() => set({ heartRate: !form.heartRate })} />
-                    </div>
+                    <SubSwitch
+                      id="access-heart-rate"
+                      title={t("access.heartRate")}
+                      hint={t("access.heartRateHint")}
+                      on={form.heartRate}
+                      disabled={busy}
+                      onToggle={() => set({ heartRate: !form.heartRate })}
+                    />
+                  )}
+                  {key === "plan" && form.areas.includes("plan") && (
+                    <SubSwitch
+                      id="access-plan-write"
+                      title={t("access.planWrite")}
+                      hint={t("access.planWriteHint")}
+                      on={form.planWrite}
+                      disabled={busy}
+                      onToggle={() => set({ planWrite: !form.planWrite })}
+                    />
                   )}
                 </li>
               );

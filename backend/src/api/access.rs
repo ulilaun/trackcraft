@@ -2,7 +2,7 @@
 //! `Authorization: Bearer` nach dem Routing.
 //!
 //! Der Browserschutz lässt Anfragen mit Bearer-Token ohne `Origin`/`Sec-Fetch-Site` durch, prüft aber weiter
-//! den Host ([`super::guard`]). Hier wird das Token geprüft, nur `GET` erlaubt, der Bereich der Operation mit dem
+//! den Host ([`super::guard`]). Hier wird das Token geprüft, nur `GET` erlaubt (mit „Darf planen“ auch einzelne Plan-Einheiten), der Bereich der Operation mit dem
 //! Zugang und den Modulen abgeglichen und die Antwort gefiltert (Koordinaten immer, Herzfrequenz ohne Schalter).
 
 use std::collections::HashMap;
@@ -119,6 +119,7 @@ pub async fn me(State(state): State<AppState>, acc: Option<axum::Extension<Acces
         "areas": acc.areas.iter().map(|a| a.key()).collect::<Vec<_>>(),
         "usable_areas": usable,
         "heart_rate": acc.heart_rate,
+        "plan_write": acc.plan_write && usable.contains(&Area::Plan.key()),
         "modules": modules.to_json(),
         "timezone": state.cfg.timezone.name(),
     } })))
@@ -180,10 +181,12 @@ async fn authorize(
     path: &str,
     query: Option<&str>,
 ) -> Result<Option<Area>, ApiError> {
-    if *method != Method::GET && *method != Method::HEAD {
+    let reads = *method == Method::GET || *method == Method::HEAD;
+    if !reads && !(acc.plan_write && access::is_plan_write(method.as_str(), template)) {
         return Err(ApiError::ACCESS_READ_ONLY);
     }
-    let Some(scope) = access::area_for(template) else {
+    let scope = if reads { access::area_for(template) } else { Some(Scope::Area(Area::Plan)) };
+    let Some(scope) = scope else {
         return Err(ApiError::ACCESS_NOT_ALLOWED);
     };
     let area = match scope {
@@ -245,6 +248,20 @@ async fn reject(state: &AppState, acc: Option<&Access>, operation: &str, e: &Api
     .await;
     if let Err(err) = result {
         tracing::warn!(error = %err, "Abweisung nicht im Audit-Protokoll");
+    }
+}
+
+/// Geschriebene Plan-Einheit eines Zugangs einzeln ins Audit-Protokoll (#180), damit nachvollziehbar bleibt, was ein
+/// Programm angelegt, geändert oder gelöscht hat. `unit` ist der Stand danach, beim Löschen der davor.
+pub async fn audit_unit(state: &AppState, acc: &Access, operation: &str, unit: &Value) {
+    let details = json!({ "operation": operation, "name": acc.name, "unit_id": unit["id"], "date": unit["date"], "title": unit["title"] });
+    let result = async {
+        let mut conn = state.db.writer.acquire().await?;
+        audit::record(&mut conn, Action::Access, "access_token", Some(&acc.id), true, details).await
+    }
+    .await;
+    if let Err(err) = result {
+        tracing::warn!(error = %err, "Änderung über einen Zugang nicht im Audit-Protokoll");
     }
 }
 

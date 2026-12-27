@@ -43,7 +43,11 @@ impl ApiError {
 
     // Zugänge (#150)
     pub const TOKEN_INVALID: Self = Self::new(StatusCode::UNAUTHORIZED, "token_invalid", "Access token is missing, malformed or revoked");
-    pub const ACCESS_READ_ONLY: Self = Self::new(StatusCode::FORBIDDEN, "access_read_only", "Access tokens can only read");
+    pub const ACCESS_READ_ONLY: Self = Self::new(StatusCode::FORBIDDEN, "access_read_only", "This access can only read here");
+    pub const ACCESS_SINGLE_UNIT_ONLY: Self =
+        Self::new(StatusCode::FORBIDDEN, "access_single_unit_only", "Access tokens change single units only, never a series");
+    pub const ACCESS_UNIT_DONE: Self =
+        Self::new(StatusCode::FORBIDDEN, "access_unit_done", "The unit is linked to an activity and cannot be changed by an access");
     pub const ACCESS_NOT_ALLOWED: Self =
         Self::new(StatusCode::FORBIDDEN, "access_not_allowed", "This operation is not available to access tokens");
     pub const ACCESS_AREA_NOT_GRANTED: Self =

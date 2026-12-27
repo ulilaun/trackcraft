@@ -19,13 +19,14 @@ export interface AccessForm {
   name: string;
   areas: AccessArea[];
   heartRate: boolean;
+  planWrite: boolean;
 }
 
-/** Neuer Zugang: noch nichts freigegeben, Herzfrequenz aus (Vorgabe Uli 19.12.2026). */
-export const emptyForm: AccessForm = { name: "", areas: [], heartRate: false };
+/** Neuer Zugang: noch nichts freigegeben, Herzfrequenz (Uli 19.12.2026) und „Darf planen“ (#180) aus. */
+export const emptyForm: AccessForm = { name: "", areas: [], heartRate: false, planWrite: false };
 
 export function formOf(a: Access): AccessForm {
-  return { name: a.name, areas: [...a.areas], heartRate: a.heart_rate };
+  return { name: a.name, areas: [...a.areas], heartRate: a.heart_rate, planWrite: a.plan_write };
 }
 
 /** Bereich ein- oder ausschalten; Reihenfolge wie in `AREAS`. */
@@ -46,10 +47,11 @@ export function formProblem(form: AccessForm): TextKey | null {
 /** Body für POST bzw. PATCH; beim Ändern nur, was sich geändert hat, `null` = nichts zu speichern. */
 export function inputOf(form: AccessForm, before?: Access): AccessInput | null {
   const name = form.name.trim();
-  if (!before) return { name, areas: form.areas, heart_rate: form.heartRate };
+  if (!before) return { name, areas: form.areas, heart_rate: form.heartRate, plan_write: form.planWrite };
   const body: AccessInput = {};
   if (name !== before.name) body.name = name;
   if (form.areas.join() !== before.areas.join()) body.areas = form.areas;
   if (form.heartRate !== before.heart_rate) body.heart_rate = form.heartRate;
+  if (form.planWrite !== before.plan_write) body.plan_write = form.planWrite;
   return Object.keys(body).length ? body : null;
 }
