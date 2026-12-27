@@ -1,8 +1,8 @@
 //! `trackcraft mcp` (#8): MCP-Server über stdio für KI-Assistenten wie Claude Desktop.
 //!
 //! Der Befehl läuft auf dem Rechner des Assistenten und liest über die REST-API eines TrackCraft-Dienstes, mit
-//! dem Token eines Zugangs (#150). Er enthält keine eigene Fachlogik: Jedes Werkzeug ruft eine oder zwei
-//! freigegebene GET-Operationen auf und kürzt die Antwort auf Kennzahlen mit Einheit im Feldnamen. Welche Werkzeuge
+//! dem Token eines Zugangs (#150). Mit „Darf planen“ (#180) schreibt er auch einzelne geplante Einheiten. Er enthält
+//! keine eigene Fachlogik: Jedes Werkzeug ruft eine oder zwei freigegebene Operationen auf und kürzt die Antwort auf Kennzahlen mit Einheit im Feldnamen. Welche Werkzeuge
 //! erscheinen, folgt aus `GET /access` (Bereiche des Zugangs, Modul an). Koordinaten und Messpunkte liefert die API
 //! an Zugänge ohnehin nicht, Herzfrequenz nur mit dem Unterschalter.
 
@@ -14,6 +14,7 @@ use std::time::Duration;
 use anyhow::{Context, bail};
 use chrono::{NaiveDate, TimeZone};
 use chrono_tz::Tz;
+use reqwest::Method;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, JsonObject, ListToolsResult,
     PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
@@ -25,9 +26,9 @@ use serde_json::{Map, Value, json};
 /// Umgebungsvariable mit dem Token; so steht es in der Konfiguration des Clients, nicht auf der Kommandozeile.
 pub const TOKEN_ENV: &str = "TRACKCRAFT_TOKEN";
 
-/// Lesender Zugriff auf `/api/v1`. `path` beginnt mit `/` und enthält die fertig kodierte Abfrage.
+/// Zugriff auf `/api/v1`. `path` beginnt mit `/` und enthält die fertig kodierte Abfrage.
 pub trait Source: Send + Sync + 'static {
-    fn get(&self, path: &str) -> impl Future<Output = anyhow::Result<(u16, Value)>> + Send;
+    fn send(&self, method: Method, path: &str, body: Option<&Value>) -> impl Future<Output = anyhow::Result<(u16, Value)>> + Send;
 }
 
 /// HTTPS mit Bearer-Token; das Zertifikat prüft der Zertifikatsspeicher des Systems (dort liegt die TrackCraft-CA).
@@ -60,14 +61,12 @@ impl Http {
 }
 
 impl Source for Http {
-    async fn get(&self, path: &str) -> anyhow::Result<(u16, Value)> {
-        let res = self
-            .client
-            .get(format!("{}{path}", self.base))
-            .bearer_auth(&self.token)
-            .send()
-            .await
-            .with_context(|| format!("{} nicht erreichbar", self.base))?;
+    async fn send(&self, method: Method, path: &str, body: Option<&Value>) -> anyhow::Result<(u16, Value)> {
+        let mut req = self.client.request(method, format!("{}{path}", self.base)).bearer_auth(&self.token);
+        if let Some(b) = body {
+            req = req.header(reqwest::header::CONTENT_TYPE, "application/json").body(b.to_string());
+        }
+        let res = req.send().await.with_context(|| format!("{} nicht erreichbar", self.base))?;
         let status = res.status().as_u16();
         let body = res.bytes().await?;
         Ok((status, serde_json::from_slice(&body).unwrap_or(Value::Null)))
@@ -96,6 +95,8 @@ pub struct Me {
     pub name: String,
     pub usable: Vec<String>,
     pub heart_rate: bool,
+    /// „Darf planen“, Bereich Plan frei und Modul an
+    pub plan_write: bool,
     pub timezone: Tz,
 }
 
@@ -107,6 +108,8 @@ impl Me {
             name: d["name"].as_str().unwrap_or_default().to_string(),
             usable: d["usable_areas"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect(),
             heart_rate: d["heart_rate"].as_bool().unwrap_or(false),
+            // Fehlt bei einem Dienst vor #180
+            plan_write: d["plan_write"].as_bool().unwrap_or(false),
             timezone: Tz::from_str(tz).map_err(|_| anyhow::anyhow!("Zeitzone {tz} unbekannt"))?,
         })
     }
@@ -127,23 +130,42 @@ impl<S> Clone for Server<S> {
     }
 }
 
+/// Was ein Werkzeug tut; daraus folgen die Hinweise für den Client (Nachfragen) und die nötige Freigabe.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Read,
+    /// Legt etwas an, ohne Vorhandenes zu ändern
+    Create,
+    /// Ändert oder löscht Vorhandenes
+    Change,
+}
+
 /// Ein Werkzeug und die Bereiche, von denen mindestens einer frei sein muss (leer: immer).
 struct Def {
     name: &'static str,
+    kind: Kind,
     areas: &'static [&'static str],
     description: &'static str,
     schema: fn() -> Value,
 }
 
+impl Def {
+    fn allowed(&self, me: &Me) -> bool {
+        (self.areas.is_empty() || self.areas.iter().any(|a| me.can(a))) && (self.kind == Kind::Read || me.plan_write)
+    }
+}
+
 const DEFS: &[Def] = &[
     Def {
         name: "whoami",
+        kind: Kind::Read,
         areas: &[],
         description: "Zugang, freie Bereiche, heutiges Datum und Zeitzone. Zuerst aufrufen, um relative Angaben wie „letzten Monat“ in Daten umzurechnen.",
         schema: || obj(json!({}), &[]),
     },
     Def {
         name: "search_activities",
+        kind: Kind::Read,
         areas: &["activities"],
         description: "Aktivitäten (Touren, Läufe, Einheiten) suchen und filtern, mit Summe über alle Treffer. Für Fragen wie „Wie viele km im Oktober?“ reicht die Summe; Einzelwerte je Aktivität stehen in `activities`. `moving_min` ist die Zeit ohne Pausen (Grundlage für Schnitt und Summen), `duration_min` die Gesamtzeit.",
         schema: || {
@@ -163,12 +185,14 @@ const DEFS: &[Def] = &[
     },
     Def {
         name: "get_activity",
+        kind: Kind::Read,
         areas: &["activities"],
         description: "Eine Aktivität mit allen Kennzahlen, Beschreibung und Belastung.",
         schema: || obj(json!({"id": {"type": "string", "description": "id aus search_activities"}}), &["id"]),
     },
     Def {
         name: "statistics",
+        kind: Kind::Read,
         areas: &["statistics"],
         description: "Summen je Sportklasse und Rekorde (längste, höchste, längste Zeit, schnellste) für einen Zeitraum, wahlweise je Monat oder Woche.",
         schema: || {
@@ -185,6 +209,7 @@ const DEFS: &[Def] = &[
     },
     Def {
         name: "search_segments",
+        kind: Kind::Read,
         areas: &["segments", "routes"],
         description: "Segmente (Abschnitte wie Anstiege) und Strecken (ganze Touren) suchen, mit Bestzeit und Zahl der Versuche.",
         schema: || {
@@ -202,6 +227,7 @@ const DEFS: &[Def] = &[
     },
     Def {
         name: "segment_efforts",
+        kind: Kind::Read,
         areas: &["segments", "routes"],
         description: "Bestenliste (schnellste Versuche) oder alle Versuche eines Segments bzw. einer Strecke.",
         schema: || {
@@ -221,6 +247,7 @@ const DEFS: &[Def] = &[
     },
     Def {
         name: "form",
+        kind: Kind::Read,
         areas: &["form"],
         description: "Trainingszustand: Fitness, Ermüdung und Form (Banister-Modell) heute und im Verlauf, wahlweise mit Vorschau.",
         schema: || {
@@ -238,18 +265,48 @@ const DEFS: &[Def] = &[
     },
     Def {
         name: "plan",
+        kind: Kind::Read,
         areas: &["plan"],
         description: "Geplante Einheiten (mit Ist-Werten, wenn erledigt) und alle Ziele (Wettkämpfe, Termine).",
         schema: || obj(json!({"from": date("Vorgabe heute − 7 Tage"), "to": date("Vorgabe heute + 28 Tage")}), &[]),
     },
     Def {
+        name: "plan_create",
+        kind: Kind::Create,
+        areas: &["plan"],
+        description: "Eine geplante Einheit anlegen. Umfang entweder als zone_minutes (bevorzugt) oder als duration_min mit target_load. Vorher mit plan nachsehen, was an dem Tag schon geplant ist. Eine Einheit je Aufruf, keine Serien.",
+        schema: || obj(Value::Object(unit_props()), &["date", "sport_class", "title"]),
+    },
+    Def {
+        name: "plan_update",
+        kind: Kind::Change,
+        areas: &["plan"],
+        description: "Eine geplante Einheit verschieben (date) oder ändern; nur die angegebenen Felder ändern sich. Erledigte Einheiten sind gesperrt, bei einer Serie ändert sich nur diese eine.",
+        schema: || {
+            let mut props = unit_props();
+            props.insert("id".into(), json!({"type": "string", "description": "id aus plan"}));
+            props
+                .insert("status".into(), json!({"type": "string", "enum": ["planned", "skipped"], "description": "skipped = ausgelassen"}));
+            obj(Value::Object(props), &["id"])
+        },
+    },
+    Def {
+        name: "plan_delete",
+        kind: Kind::Change,
+        areas: &["plan"],
+        description: "Eine geplante Einheit endgültig löschen. Zum Verschieben plan_update nehmen. Erledigte Einheiten sind gesperrt, bei einer Serie verschwindet nur diese eine.",
+        schema: || obj(json!({"id": {"type": "string", "description": "id aus plan"}}), &["id"]),
+    },
+    Def {
         name: "seasons",
+        kind: Kind::Read,
         areas: &["form"],
         description: "Saisons mit Zeitraum und Lage (laufend, beendet, kommend); die Daten taugen als from/to für andere Werkzeuge.",
         schema: || obj(json!({}), &[]),
     },
     Def {
         name: "health",
+        kind: Kind::Read,
         areas: &["health"],
         description: "Körpermessungen: Gewicht, Körperfett, Wasser, Muskel- und Knochenmasse, BMI.",
         schema: || {
@@ -277,8 +334,26 @@ fn sport_class() -> Value {
     json!({ "type": "string", "enum": ["cycling", "ebike", "running", "skiing", "swimming", "studio"] })
 }
 
-const INSTRUCTIONS: &str = "TrackCraft: eigene Trainingsdaten (Rad, Lauf, Ski …) nur lesen. Werte sind metrisch, die Einheit steht \
-im Feldnamen (distance_km, duration_min, time_s). Zeiten sind lokal in der Zeitzone aus whoami. Fehlt ein Werkzeug, ist sein Bereich \
+/// Felder einer geplanten Einheit; `plan_update` nimmt zusätzlich `id` und `status`.
+fn unit_props() -> Map<String, Value> {
+    let Value::Object(m) = json!({
+        "date": date("Tag der Einheit"),
+        "sport_class": sport_class(),
+        "title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "note": {"type": "string", "description": "Beschreibung, z. B. Ablauf der Intervalle; leerer Text löscht sie"},
+        "zone_minutes": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 5, "maxItems": 5, "description": "Minuten je Herzfrequenzzone 1 bis 5, z. B. [10, 50, 0, 0, 0] für eine lockere Stunde. TrackCraft rechnet daraus Dauer und Belastung"},
+        "duration_min": {"type": "integer", "minimum": 1, "maximum": 1440, "description": "Nur ohne zone_minutes, zusammen mit target_load"},
+        "target_load": {"type": "number", "minimum": 0, "maximum": 1000, "description": "Belastung (TRIMP), nur ohne zone_minutes"},
+        "intensive_pct": {"type": "integer", "minimum": 0, "maximum": 100, "description": "Intensiver Anteil der target_load, Vorgabe 0"}
+    }) else {
+        unreachable!()
+    };
+    m
+}
+
+const INSTRUCTIONS: &str = "TrackCraft: eigene Trainingsdaten (Rad, Lauf, Ski …). Ändern lassen sich nur \
+geplante Einheiten, und nur mit den Werkzeugen plan_create, plan_update und plan_delete, falls vorhanden. Werte sind metrisch, die Einheit steht \
+im Feldnamen (distance_km, duration_min, time_s). Zeiten sind lokal in der Zeitzone aus whoami. Fehlt ein Werkzeug, ist es \
 für diesen Zugang nicht freigegeben.";
 
 impl<S: Source> Server<S> {
@@ -299,7 +374,7 @@ impl<S: Source> Server<S> {
     pub async fn refresh(&self) -> bool {
         let Ok(me) = fetch_me(&*self.src).await else { return false };
         let mut cur = self.me.write().expect("me");
-        let changed = cur.usable != me.usable || cur.heart_rate != me.heart_rate;
+        let changed = cur.usable != me.usable || cur.heart_rate != me.heart_rate || cur.plan_write != me.plan_write;
         *cur = me;
         changed
     }
@@ -309,13 +384,13 @@ impl<S: Source> Server<S> {
         self.refresh().await;
         let me = self.me();
         DEFS.iter()
-            .filter(|d| d.areas.is_empty() || d.areas.iter().any(|a| me.can(a)))
+            .filter(|d| d.allowed(&me))
             .map(|d| {
                 let Value::Object(schema) = (d.schema)() else { unreachable!() };
                 let mut annotations = ToolAnnotations::new();
-                annotations.read_only_hint = Some(true);
-                annotations.destructive_hint = Some(false);
-                annotations.idempotent_hint = Some(true);
+                annotations.read_only_hint = Some(d.kind == Kind::Read);
+                annotations.destructive_hint = Some(d.kind == Kind::Change);
+                annotations.idempotent_hint = Some(d.kind != Kind::Create);
                 annotations.open_world_hint = Some(false);
                 Tool::new(d.name, d.description, schema).with_annotations(annotations)
             })
@@ -330,6 +405,9 @@ impl<S: Source> Server<S> {
         if !def.areas.is_empty() && !def.areas.iter().any(|a| me.can(a)) {
             return Err(format!("Der Bereich von {name} ist für den Zugang „{}“ nicht freigegeben", me.name));
         }
+        if !def.allowed(&me) {
+            return Err(format!("Der Zugang „{}“ darf nicht planen (Einstellungen → Zugänge → Plan → Darf planen)", me.name));
+        }
         let a = Args(args);
         match name {
             "whoami" => Ok(self.whoami(&me)),
@@ -340,6 +418,9 @@ impl<S: Source> Server<S> {
             "segment_efforts" => self.segment_efforts(&me, &a).await,
             "form" => self.form(&a).await,
             "plan" => self.plan(&a).await,
+            "plan_create" => self.plan_create(&a).await,
+            "plan_update" => self.plan_update(&a).await,
+            "plan_delete" => self.plan_delete(&a).await,
             "seasons" => self.seasons().await,
             "health" => self.health(&me, &a).await,
             _ => unreachable!(),
@@ -347,14 +428,24 @@ impl<S: Source> Server<S> {
     }
 
     async fn api(&self, path: &str, query: &[(&str, Option<String>)]) -> Result<Value, String> {
-        let path = with_query(path, query);
-        let (status, body) = self.src.get(&path).await.map_err(|e| format!("{e:#}"))?;
+        self.request(Method::GET, &with_query(path, query), None).await
+    }
+
+    async fn request(&self, method: Method, path: &str, body: Option<&Value>) -> Result<Value, String> {
+        let (status, body) = self.src.send(method, path, body).await.map_err(|e| format!("{e:#}"))?;
         if (200..300).contains(&status) {
             return Ok(body);
         }
         let code = body["error"]["code"].as_str().unwrap_or("error");
         let message = body["error"]["message"].as_str().unwrap_or("ohne Meldung");
-        Err(format!("TrackCraft antwortet {status} {code}: {message}"))
+        // Bei falschen Eingaben steht der Grund am Feld.
+        let fields: String = body["error"]["details"]["fields"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|f| format!("; {}: {}", f["field"].as_str().unwrap_or("?"), f["message"].as_str().unwrap_or("ungültig")))
+            .collect();
+        Err(format!("TrackCraft antwortet {status} {code}: {message}{fields}"))
     }
 
     fn whoami(&self, me: &Me) -> Value {
@@ -363,6 +454,7 @@ impl<S: Source> Server<S> {
             "access": me.name,
             "areas": me.usable,
             "heart_rate": me.heart_rate,
+            "plan_write": me.plan_write,
             "timezone": me.timezone.name(),
             "today": today.to_string(),
         })
@@ -587,19 +679,7 @@ impl<S: Source> Server<S> {
     async fn plan(&self, a: &Args<'_>) -> Result<Value, String> {
         let v = self.api("/plan", &[("from", a.date("from")?), ("to", a.date("to")?)]).await?;
         let d = &v["data"];
-        let units: Vec<Value> = d["units"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|u| {
-                clean(json!({
-                    "date": u["date"], "title": u["title"], "sport_class": u["sport_class"], "sub_sport": u["sub_sport"],
-                    "status": u["status"], "duration_min": u["duration_min"], "planned_load": round(&u["load"]["total"], 0),
-                    "intensive_pct": u["intensive_pct"], "note": u["note"], "activity_id": u["activity_id"],
-                    "actual": rounded(&u["actual"], 0),
-                }))
-            })
-            .collect();
+        let units: Vec<Value> = d["units"].as_array().into_iter().flatten().map(planned_unit).collect();
         let goals: Vec<Value> = d["goals"]
             .as_array()
             .into_iter()
@@ -613,6 +693,27 @@ impl<S: Source> Server<S> {
             })
             .collect();
         Ok(json!({ "today": d["today"], "units": units, "goals": goals }))
+    }
+
+    async fn plan_create(&self, a: &Args<'_>) -> Result<Value, String> {
+        let v = self.request(Method::POST, "/plan/units", Some(&unit_input(a)?)).await?;
+        Ok(json!({ "created": planned_unit(&v["data"]) }))
+    }
+
+    async fn plan_update(&self, a: &Args<'_>) -> Result<Value, String> {
+        let path = format!("/plan/units/{}", a.id("id")?);
+        let input = unit_input(a)?;
+        if input.as_object().is_none_or(Map::is_empty) {
+            return Err("Nichts zu ändern: mindestens ein Feld außer id angeben".into());
+        }
+        let v = self.request(Method::PATCH, &path, Some(&input)).await?;
+        Ok(json!({ "updated": planned_unit(&v["data"]) }))
+    }
+
+    async fn plan_delete(&self, a: &Args<'_>) -> Result<Value, String> {
+        let id = a.id("id")?;
+        self.request(Method::DELETE, &format!("/plan/units/{id}"), None).await?;
+        Ok(json!({ "deleted": id }))
     }
 
     async fn seasons(&self) -> Result<Value, String> {
@@ -649,7 +750,7 @@ impl<S: Source> Server<S> {
 }
 
 async fn fetch_me<S: Source>(src: &S) -> anyhow::Result<Me> {
-    let (status, body) = src.get("/access").await?;
+    let (status, body) = src.send(Method::GET, "/access", None).await?;
     match status {
         200 => Me::from_json(&body),
         401 => bail!("Token ungültig oder Zugang widerrufen ({TOKEN_ENV} prüfen)"),
@@ -675,10 +776,11 @@ impl<S: Source> ServerHandler for Server<S> {
 
     async fn call_tool(&self, request: CallToolRequestParams, context: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
         let args: JsonObject = request.arguments.unwrap_or_default();
-        let before = self.me().usable;
+        let tools = |me: Me| (me.usable, me.plan_write);
+        let before = tools(self.me());
         let outcome = self.call(&request.name, &args).await;
-        if self.me().usable != before {
-            // Bereiche geändert: der Client soll die Werkzeugliste neu holen.
+        if tools(self.me()) != before {
+            // Freigaben geändert: der Client soll die Werkzeugliste neu holen.
             let _ = context.peer.notify_tool_list_changed().await;
         }
         let result = match outcome {
@@ -709,6 +811,10 @@ impl Args<'_> {
         }
     }
 
+    fn is_set(&self, k: &str) -> bool {
+        self.0.get(k).is_some_and(|v| !v.is_null())
+    }
+
     fn bool(&self, k: &str) -> bool {
         matches!(self.0.get(k), Some(Value::Bool(true)))
     }
@@ -730,6 +836,48 @@ impl Args<'_> {
         }
         Ok(id)
     }
+}
+
+/// Geplante Einheit, knapp; `id` brauchen `plan_update` und `plan_delete`.
+fn planned_unit(u: &Value) -> Value {
+    clean(json!({
+        "id": u["id"], "date": u["date"], "title": u["title"], "sport_class": u["sport_class"], "sub_sport": u["sub_sport"],
+        "status": u["status"], "duration_min": u["load"]["minutes"], "planned_load": round(&u["load"]["total"], 0),
+        "intensive_pct": u["intensive_pct"], "zone_minutes": u["zone_minutes"], "note": u["note"],
+        "activity_id": u["activity_id"], "actual": rounded(&u["actual"], 0),
+    }))
+}
+
+/// Eingabe für `/plan/units` aus den gesetzten Argumenten. Die Art der Vorgabe folgt daraus: Minuten je Zone, sonst
+/// Dauer und Belastung; beides zusammen wäre mehrdeutig.
+fn unit_input(a: &Args<'_>) -> Result<Value, String> {
+    let mut m = Map::new();
+    if let Some(d) = a.date("date")? {
+        m.insert("date".into(), json!(d));
+    }
+    for k in ["sport_class", "title", "status"] {
+        if let Some(v) = a.str(k) {
+            m.insert(k.into(), json!(v));
+        }
+    }
+    // Ein leerer Text löscht die Notiz.
+    if let Some(Value::String(n)) = a.0.get("note") {
+        m.insert("note".into(), json!(n));
+    }
+    let target: Vec<&str> = ["duration_min", "target_load", "intensive_pct"].into_iter().filter(|k| a.is_set(k)).collect();
+    if a.is_set("zone_minutes") {
+        if !target.is_empty() {
+            return Err(format!("Entweder zone_minutes oder {} angeben, nicht beides", target.join(", ")));
+        }
+        m.insert("mode".into(), json!("zones"));
+        m.insert("zone_minutes".into(), a.0["zone_minutes"].clone());
+    } else if !target.is_empty() {
+        m.insert("mode".into(), json!("target"));
+        for k in target {
+            m.insert(k.into(), a.0[k].clone());
+        }
+    }
+    Ok(Value::Object(m))
 }
 
 fn with_query(path: &str, query: &[(&str, Option<String>)]) -> String {
@@ -938,7 +1086,7 @@ mod tests {
 
     #[test]
     fn local_day_bounds() {
-        let me = Me { name: "t".into(), usable: vec![], heart_rate: false, timezone: chrono_tz::Europe::Berlin };
+        let me = Me { name: "t".into(), usable: vec![], heart_rate: false, plan_write: false, timezone: chrono_tz::Europe::Berlin };
         assert_eq!(day_bound("2026-07-01", &me, false).unwrap(), "2026-06-30T22:00:00Z");
         assert_eq!(day_bound("2026-12-01", &me, true).unwrap(), "2026-12-01T22:59:59Z");
         assert_eq!(local(&json!("2026-07-01T08:00:00Z"), &me), json!("2026-07-01 10:00"));

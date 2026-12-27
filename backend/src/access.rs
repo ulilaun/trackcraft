@@ -1,4 +1,5 @@
-//! Zugänge für externe Programme (#150): Token mit freigegebenen Bereichen, nur lesend.
+//! Zugänge für externe Programme (#150): Token mit freigegebenen Bereichen, lesend; mit dem Schalter „Darf planen“
+//! (#180) auch geplante Einheiten einzeln anlegen, ändern und löschen.
 //!
 //! Das Token wird nur beim Anlegen einmal herausgegeben und nur als SHA-256 gespeichert. Ein Bereich entspricht
 //! einem Hauptmenüpunkt; welche Operationen dazugehören, legt [`area_for`] fest. Daten und Einstellungen sind
@@ -83,6 +84,12 @@ pub fn area_for(path: &str) -> Option<Scope> {
     Some(scope)
 }
 
+/// Schreibende Operationen, die ein Zugang mit „Darf planen“ erreichen kann (#180). Alles andere bleibt gesperrt,
+/// auch Ziele, Vorlagen, Planungshilfe und das Verknüpfen mit Aktivitäten.
+pub fn is_plan_write(method: &str, path: &str) -> bool {
+    matches!((method, path), ("POST", "/plan/units") | ("PATCH" | "DELETE", "/plan/units/{id}"))
+}
+
 /// Bereich zur Segmentart (`segment` oder `route`).
 pub fn area_of_kind(kind: &str) -> Area {
     if kind == "route" { Area::Routes } else { Area::Segments }
@@ -95,6 +102,8 @@ pub struct Access {
     pub token_hint: String,
     pub areas: BTreeSet<Area>,
     pub heart_rate: bool,
+    /// „Darf planen“; wirkt nur mit dem Bereich Plan
+    pub plan_write: bool,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
     pub last_used_at_ms: Option<i64>,
@@ -112,6 +121,7 @@ impl Access {
             "token_hint": self.token_hint,
             "areas": self.areas.iter().map(|a| a.key()).collect::<Vec<_>>(),
             "heart_rate": self.heart_rate,
+            "plan_write": self.plan_write,
             "created_at": timestamp(self.created_at_ms),
             "updated_at": timestamp(self.updated_at_ms),
             "last_used_at": self.last_used_at_ms.map(timestamp),
@@ -126,6 +136,7 @@ impl Access {
             token_hint: r.get("token_hint"),
             areas: areas.iter().filter_map(|a| Area::parse(a)).collect(),
             heart_rate: r.get::<i64, _>("heart_rate") == 1,
+            plan_write: r.get::<i64, _>("plan_write") == 1,
             created_at_ms: r.get("created_at_ms"),
             updated_at_ms: r.get("updated_at_ms"),
             last_used_at_ms: r.get("last_used_at_ms"),
@@ -143,12 +154,14 @@ pub struct Input {
     pub name: Option<String>,
     pub areas: Option<Vec<String>>,
     pub heart_rate: Option<bool>,
+    pub plan_write: Option<bool>,
 }
 
 struct Checked {
     name: Option<String>,
     areas: Option<BTreeSet<Area>>,
     heart_rate: Option<bool>,
+    plan_write: Option<bool>,
 }
 
 fn check(input: &Input) -> Result<Checked, Invalid> {
@@ -180,7 +193,7 @@ fn check(input: &Input) -> Result<Checked, Invalid> {
         }
         None => None,
     };
-    Ok(Checked { name, areas, heart_rate: input.heart_rate })
+    Ok(Checked { name, areas, heart_rate: input.heart_rate, plan_write: input.plan_write })
 }
 
 /// SHA-256 des Tokens, klein hexadezimal.
@@ -199,7 +212,7 @@ fn new_token() -> anyhow::Result<String> {
     Ok(format!("{TOKEN_PREFIX}{}", hex(&bytes)))
 }
 
-const COLUMNS: &str = "id, name, token_hint, areas, heart_rate, created_at_ms, updated_at_ms, last_used_at_ms";
+const COLUMNS: &str = "id, name, token_hint, areas, heart_rate, plan_write, created_at_ms, updated_at_ms, last_used_at_ms";
 
 pub async fn list(db: &Db) -> anyhow::Result<Vec<Access>> {
     let rows = sqlx::query(sqlx::AssertSqlSafe(format!("SELECT {COLUMNS} FROM access_tokens ORDER BY created_at_ms, id")))
@@ -245,8 +258,8 @@ pub async fn create(db: &Db, input: &Input) -> anyhow::Result<Result<(Access, St
     let now = chrono::Utc::now().timestamp_millis();
     let mut tx = db.writer.begin().await?;
     sqlx::query(
-        "INSERT INTO access_tokens (id, name, token_hash, token_hint, areas, heart_rate, created_at_ms, updated_at_ms)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO access_tokens (id, name, token_hash, token_hint, areas, heart_rate, plan_write, created_at_ms, updated_at_ms)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(&name)
@@ -254,6 +267,7 @@ pub async fn create(db: &Db, input: &Input) -> anyhow::Result<Result<(Access, St
     .bind(&hint)
     .bind(areas_json(&areas))
     .bind(i64::from(checked.heart_rate.unwrap_or(false)))
+    .bind(i64::from(checked.plan_write.unwrap_or(false)))
     .bind(now)
     .bind(now)
     .execute(&mut *tx)
@@ -264,7 +278,7 @@ pub async fn create(db: &Db, input: &Input) -> anyhow::Result<Result<(Access, St
     Ok(Ok((access, token)))
 }
 
-/// Ändert Name, Bereiche oder Herzfrequenz; `None`, wenn es den Zugang nicht gibt.
+/// Ändert Name, Bereiche oder Schalter; `None`, wenn es den Zugang nicht gibt.
 pub async fn update(db: &Db, id: &str, input: &Input) -> anyhow::Result<Option<Result<Access, Invalid>>> {
     let checked = match check(input) {
         Ok(c) => c,
@@ -274,11 +288,12 @@ pub async fn update(db: &Db, id: &str, input: &Input) -> anyhow::Result<Option<R
     let mut tx = db.writer.begin().await?;
     let done = sqlx::query(
         "UPDATE access_tokens SET name = COALESCE(?, name), areas = COALESCE(?, areas), heart_rate = COALESCE(?, heart_rate),
-         updated_at_ms = ? WHERE id = ?",
+         plan_write = COALESCE(?, plan_write), updated_at_ms = ? WHERE id = ?",
     )
     .bind(checked.name)
     .bind(checked.areas.as_ref().map(areas_json))
     .bind(checked.heart_rate.map(i64::from))
+    .bind(checked.plan_write.map(i64::from))
     .bind(now)
     .bind(id)
     .execute(&mut *tx)
@@ -431,5 +446,22 @@ mod tests {
         assert_eq!(area_for("/activities/{id}/track"), None);
         assert_eq!(area_for("/export"), None);
         assert_eq!(area_for("/access-tokens"), None);
+    }
+
+    #[test]
+    fn only_single_units_are_writable() {
+        assert!(is_plan_write("POST", "/plan/units"));
+        assert!(is_plan_write("PATCH", "/plan/units/{id}") && is_plan_write("DELETE", "/plan/units/{id}"));
+        for (m, p) in [
+            ("POST", "/plan/goals"),
+            ("DELETE", "/plan/goals/{id}"),
+            ("POST", "/plan/templates"),
+            ("POST", "/plan/suggestion/apply"),
+            ("PUT", "/plan/units/{id}/activity"),
+            ("POST", "/plan/units/{id}/decline"),
+            ("PATCH", "/activities/{id}"),
+        ] {
+            assert!(!is_plan_write(m, p), "{m} {p}");
+        }
     }
 }

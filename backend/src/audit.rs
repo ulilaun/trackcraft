@@ -16,7 +16,7 @@ pub enum Action {
     Delete,
     Backup,
     Restore,
-    /// Abgewiesene Anfrage mit Zugangstoken (#150)
+    /// Abgewiesene Anfrage mit Zugangstoken (#150), geschriebene Plan-Einheit eines Zugangs (#180)
     Access,
 }
 

@@ -13,6 +13,7 @@ const access = (p: Partial<Access> & { id: string; name: string }): Access => ({
   token_hint: "1234",
   areas: ["activities", "plan"],
   heart_rate: false,
+  plan_write: false,
   created_at: "2026-12-20T10:00:00.000Z",
   updated_at: "2026-12-20T10:00:00.000Z",
   last_used_at: null,
@@ -83,7 +84,7 @@ test("Anlegen zeigt das Token einmal, Herzfrequenz aus als Vorgabe", async () =>
   fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
 
   await waitFor(() => expect(screen.getByTestId("access-token")).toHaveTextContent(TOKEN));
-  expect(writes[0]).toEqual({ method: "POST", url: "/api/v1/access-tokens", body: { name: "Claude", areas: ["activities", "segments"], heart_rate: false } });
+  expect(writes[0]).toEqual({ method: "POST", url: "/api/v1/access-tokens", body: { name: "Claude", areas: ["activities", "segments"], heart_rate: false, plan_write: false } });
   expect(screen.getByRole("dialog")).toHaveTextContent("Das Token wird nur jetzt angezeigt");
   fireEvent.click(screen.getByRole("button", { name: "Fertig" }));
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -112,10 +113,26 @@ test("Ändern schickt nur Geändertes, Widerrufen fragt nach, Nutzung aufklappba
   await waitFor(() => expect(writes[1]).toEqual({ method: "DELETE", url: "/api/v1/access-tokens/a1", body: undefined }));
 });
 
+test("„Darf planen“ erscheint erst mit dem Bereich Plan, Vorgabe aus", async () => {
+  setup();
+  fireEvent.click(await screen.findByRole("button", { name: "Zugang „Home Assistant“ bearbeiten" }));
+  const dialog = screen.getByRole("dialog");
+  const area = within(dialog).getByRole("switch", { name: /^Plan/ });
+  fireEvent.click(area);
+  expect(within(dialog).queryByRole("switch", { name: /^Darf planen/ })).toBeNull();
+  fireEvent.click(area);
+  const write = within(dialog).getByRole("switch", { name: /^Darf planen/ });
+  expect(write).toHaveAttribute("aria-checked", "false");
+  fireEvent.click(write);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]).toEqual({ method: "PATCH", url: "/api/v1/access-tokens/a1", body: { plan_write: true } });
+});
+
 test("Modell: Bereiche in fester Reihenfolge, nichts zu speichern ohne Änderung", () => {
   expect(toggleArea(["plan"], "activities")).toEqual(["activities", "plan"]);
   expect(toggleArea(["activities", "plan"], "plan")).toEqual(["activities"]);
   const a = access({ id: "a1", name: "HA" });
-  expect(inputOf({ name: "HA ", areas: ["activities", "plan"], heartRate: false }, a)).toBeNull();
-  expect(inputOf({ name: "HA", areas: ["plan"], heartRate: false }, a)).toEqual({ areas: ["plan"] });
+  expect(inputOf({ name: "HA ", areas: ["activities", "plan"], heartRate: false, planWrite: false }, a)).toBeNull();
+  expect(inputOf({ name: "HA", areas: ["plan"], heartRate: false, planWrite: false }, a)).toEqual({ areas: ["plan"] });
 });
