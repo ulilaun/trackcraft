@@ -81,6 +81,7 @@ All screenshots show made-up sample data on Mallorca ([scripts/demo](scripts/dem
 - Own HTTPS with a home-network certificate authority created by the setup.
 - **Access for other programs:** create a token under Settings → Access tokens and choose the areas a program may read. It cannot change anything except planned sessions, and those only with "May plan"; it never gets coordinates or track points; heart rate only if you allow it.
 - **AI assistant:** `trackcraft mcp` connects an assistant such as Claude Desktop to your data through such an access and plans training sessions if you allow it ([guide](docs/anleitungen/ki-assistent.en.md)).
+- **Home Assistant:** distance, form and the next planned session as sensors ([guide](docs/anleitungen/home-assistant.en.md)).
 - Works on desktop, tablet and phone, light and dark theme.
 - **Optional areas:** Health, Form and Plan can each be hidden in Settings; the data stays.
 - One SQLite database plus your unchanged original files; every figure can be recomputed from the originals.
