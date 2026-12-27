@@ -95,6 +95,7 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 - Eigenes HTTPS mit einer Heimnetz-Zertifizierungsstelle, die das Setup anlegt; Handy und Tablet vertrauen ihr nach einmaligem Import.
 - **Zugänge für andere Programme:** unter Einstellungen → Zugänge ein Token anlegen und die Bereiche freigeben, die ein Programm lesen darf. Ändern kann ein Zugang nichts außer geplanten Einheiten, und das nur mit „Darf planen“; Koordinaten und Messpunkte bekommt er nie, Herzfrequenz nur auf Wunsch.
 - **KI-Assistent:** `trackcraft mcp` verbindet einen Assistenten wie Claude Desktop über einen solchen Zugang mit deinen Daten und plant auf Wunsch Trainingseinheiten ([Anleitung](docs/anleitungen/ki-assistent.md)).
+- **Home Assistant:** Kilometer, Form und die nächste geplante Einheit als Sensoren ([Anleitung](docs/anleitungen/home-assistant.md)).
 - Bedienbar am PC, Tablet und Handy, helles und dunkles Design.
 - **Wählbare Bereiche:** Gesundheit, Form und Plan lassen sich unter Einstellungen einzeln ausblenden; die Daten bleiben erhalten.
 - Eine Datenbank (SQLite) und die unveränderten Originaldateien; jede Kennzahl lässt sich aus den Originalen neu berechnen.

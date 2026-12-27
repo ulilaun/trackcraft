@@ -14,7 +14,7 @@ Das Produkt heißt **TrackCraft** (RFC-0006). „Piggy“ war der Arbeitstitel, 
 ## Neu in Version 1.5: wo es steht
 
 - Bewegungszeit (Pausenregel, Schnitt und Summen): [RFC-0009](rfc/RFC-0009-ranking-statistics-and-personal-records.md), Schwellen in [RFC-0021](rfc/RFC-0021-configuration.md), Spalten in [RFC-0001](rfc/RFC-0001-data-schema.md)
-- Zugänge mit Token und Bereichen, MCP-Server: [RFC-0011](rfc/RFC-0011-security-and-authentication.md), Tabellen in [RFC-0001](rfc/RFC-0001-data-schema.md), Einrichtung in der [Anleitung](anleitungen/ki-assistent.md)
+- Zugänge mit Token und Bereichen, MCP-Server: [RFC-0011](rfc/RFC-0011-security-and-authentication.md), Tabellen in [RFC-0001](rfc/RFC-0001-data-schema.md), Einrichtung in der [Anleitung](anleitungen/ki-assistent.md), Sensoren in [Home Assistant](anleitungen/home-assistant.md)
 - Glättung der Kurven, Seite Daten und Einstellungen → Quellen, Filter „Nur mit Fahrzeug“: [RFC-0006](rfc/RFC-0006-frontend-architecture-and-pwa.md)
 - Geschwindigkeit und Fahrzeugabschnitt beim Zuschneiden: [RFC-0017](rfc/RFC-0017-activity-management.md)
 - Zoom beim Feinjustieren von Segmenten: [RFC-0016](rfc/RFC-0016-segment-user-experience.md)
