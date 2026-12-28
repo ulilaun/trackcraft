@@ -179,7 +179,7 @@ export function RouteView(props: ViewProps & { climbs: Climb[]; highlight?: { fr
       const [x, y] = at(index);
       const foot = Math.min(y, surface(x, 10)) - 13;
       const text = meters(ele[index]!);
-      const end = foot - textWidth(`${text} ${name}`);
+      const end = foot - textWidth(`${text} ${name}`) * (bold ? 1.08 : 1);
       const box: Box = [x - 9, x + 9, end - extra, foot + 6];
       if (x < 9 || x > width - 9 || box[2] < 0 || boxes.some((b) => overlaps(b, box))) return null;
       boxes.push(box);
