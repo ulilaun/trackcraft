@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Maximize2, Minimize2 } from "lucide-react";
-import { apiGet, type PlacesAlongResponse, type TrackResponse } from "../../api/client";
+import { apiGet, type MapSegmentsResponse, type PlacesAlongResponse, type TrackResponse } from "../../api/client";
 import { Dialog, secondaryButton } from "../../components/Dialog";
 import { Problem } from "../../components/Problem";
 import { t } from "../../i18n";
@@ -19,7 +19,9 @@ import {
 import { ElevationBand } from "./ElevationBand";
 import { ClimbView, RouteView } from "./ElevationProfileViews";
 import { fullscreenAvailable } from "./mapFullscreen";
-import { CLIMB_REACH_M, loadPlacesShown, nameNear, placeHits, savePlacesShown } from "./profilePlaces";
+import { climbName, loadPlacesShown, placeHits, savePlacesShown } from "./profilePlaces";
+import { ProfileSegments } from "./ProfileSegments";
+import { loadSegmentsShown, saveSegmentsShown, segmentFor, segmentHits, type SegmentHit } from "./profileSegments";
 import { mergeSections, type TrackPoint } from "./trackModel";
 
 /** Feiner als Karte und Verlauf laden, damit kurze steile Stücke nicht untergehen; reicht für gut fünf Stunden je Sekunde. */
@@ -41,6 +43,7 @@ export function ElevationProfileDialog({
   points,
   error,
   placesPath,
+  segmentId,
   onClose,
 }: {
   name: string;
@@ -49,6 +52,8 @@ export function ElevationProfileDialog({
   error?: Error | null;
   /** Endpunkt für Orte und Pässe entlang der Strecke. */
   placesPath: string;
+  /** Gehört das Profil selbst zu einem Segment, fehlt es unter den Segmenten der Strecke. */
+  segmentId?: string;
   onClose: () => void;
 }) {
   return (
@@ -62,18 +67,21 @@ export function ElevationProfileDialog({
         </button>
       }
     >
-      {error ? <Problem error={error} /> : points ? <Profile points={points} placesPath={placesPath} /> : <p className="text-muted">{t("state.loading")}</p>}
+      {error ? <Problem error={error} /> : points ? <Profile points={points} placesPath={placesPath} segmentId={segmentId} /> : <p className="text-muted">{t("state.loading")}</p>}
     </Dialog>
   );
 }
 
 /** Ein leerer Bestand, damit die Zeichnungen nicht bei jedem Mal neu rechnen. */
 const NO_PLACES: PlacesAlongResponse["data"]["places"] = [];
+const SEGMENTS_PATH = "/map/segments?kind=segment";
 
-function Profile({ points, placesPath }: { points: TrackPoint[]; placesPath: string }) {
+function Profile({ points, placesPath, segmentId }: { points: TrackPoint[]; placesPath: string; segmentId?: string }) {
   const [smoothing, setSmoothing] = useState(loadProfileSmoothing);
   const [selected, setSelected] = useState<number | null>(null);
   const [named, setNamed] = useState(loadPlacesShown);
+  const [barsShown, setBarsShown] = useState(loadSegmentsShown);
+  const [segment, setSegment] = useState<SegmentHit | null>(null);
   const [band, setBand] = useState(false);
   /** Überhöhung in 3D; `null`: Vorgabe je nach Ausschnitt. */
   const [height3d, setHeight3d] = useState<number | null>(null);
@@ -83,7 +91,6 @@ function Profile({ points, placesPath }: { points: TrackPoint[]; placesPath: str
   const full = useFullscreen(box);
   const pts = useMemo(() => profilePoints(points), [points]);
   const ele = useMemo(() => smooth(pts, smoothing), [pts, smoothing]);
-  const climbs = useMemo(() => findClimbs(pts), [pts]);
   const hasPosition = pts.some((p) => p.lat != null && p.lon != null);
   // Erst jetzt und nur, wenn eingeschaltet, fragt der Server nach Kacheln (RFC-0020)
   const along = useQuery({
@@ -94,6 +101,16 @@ function Profile({ points, placesPath }: { points: TrackPoint[]; placesPath: str
   });
   const found = named ? (along.data?.data.places ?? NO_PLACES) : NO_PLACES;
   const places = useMemo(() => placeHits(pts, ele, found), [pts, ele, found]);
+  // Kommt vom eigenen Server; derselbe Bestand wie auf der Kartenseite
+  const own = useQuery({
+    queryKey: ["segments", "map", SEGMENTS_PATH],
+    queryFn: () => apiGet<MapSegmentsResponse>(SEGMENTS_PATH),
+    enabled: (named || barsShown) && hasPosition,
+  });
+  const hits = useMemo(() => segmentHits(pts, (own.data?.data.segments ?? []).filter((s) => s.id !== segmentId)), [pts, own.data, segmentId]);
+  const bare = useMemo(() => findClimbs(pts), [pts]);
+  const climbs = useMemo(() => bare.map((c) => ({ ...c, name: named ? climbName(pts, places, c.to, segmentFor(pts, hits, c)) : null })), [bare, pts, places, hits, named]);
+  const marked = barsShown && segment && hits.includes(segment) ? segment : null;
   const climb = selected == null ? null : climbs[selected];
 
   if (pts.length < 2 || pts[pts.length - 1]!.d <= 0) return <p className="text-muted">{t("segment.profile.none")}</p>;
@@ -101,7 +118,6 @@ function Profile({ points, placesPath }: { points: TrackPoint[]; placesPath: str
   const show3d = band && hasPosition;
   const exaggeration = height3d ?? (climb ? 3 : 6);
   const view = { pts, ele, smoothingM: smoothing, places, width: size.width, height: size.height };
-  const summit = (i: number) => nameNear(pts, places, i, CLIMB_REACH_M);
   return (
     <div ref={box} className={`flex flex-col gap-3 bg-card text-text ${full.active ? "h-full overflow-y-auto p-4" : ""}`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -151,6 +167,19 @@ function Profile({ points, placesPath }: { points: TrackPoint[]; placesPath: str
             {t("elevationProfile.places")}
           </label>
         )}
+        {hasPosition && !show3d && !climb && (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={barsShown}
+              onChange={(e) => {
+                setBarsShown(e.target.checked);
+                saveSegmentsShown(e.target.checked);
+              }}
+            />
+            {t("elevationProfile.segments")}
+          </label>
+        )}
         <span className="hidden flex-1 sm:block" />
         {hasPosition && (
           <div className="flex overflow-hidden rounded-lg border border-line" role="group" aria-label={t("elevationProfile.view")}>
@@ -178,8 +207,12 @@ function Profile({ points, placesPath }: { points: TrackPoint[]; placesPath: str
       </div>
 
       <div ref={stage} className={`w-full overflow-hidden ${full.active ? "min-h-[320px] flex-1" : "h-[min(56dvh,520px)] min-h-[320px]"}`} data-testid="elevation-profile">
-        {size.width > 0 && (show3d ? <ElevationBand key={selected ?? "all"} {...view} climb={climb ?? null} exaggeration={exaggeration} /> : climb ? <ClimbView {...view} climb={climb} /> : <RouteView {...view} climbs={climbs} />)}
+        {size.width > 0 && (show3d ? <ElevationBand key={selected ?? "all"} {...view} climb={climb ?? null} climbs={climbs} exaggeration={exaggeration} /> : climb ? <ClimbView {...view} climb={climb} /> : <RouteView {...view} climbs={climbs} highlight={marked} />)}
       </div>
+
+      {barsShown && hasPosition && !show3d && !climb && size.width > 0 && (
+        own.error ? <Problem error={own.error} /> : own.data ? <ProfileSegments pts={pts} hits={hits} width={size.width} selected={marked} onSelect={setSegment} /> : <p className="text-xs text-muted">{t("state.loading")}</p>
+      )}
 
       {show3d && <p className="text-xs text-muted">{t("elevationProfile.band.hint")}</p>}
 
@@ -237,7 +270,7 @@ function Profile({ points, placesPath }: { points: TrackPoint[]; placesPath: str
                     stage.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
                   }}
                 >
-                  {summit(c.to) && <span className="block font-semibold">{summit(c.to)}</span>}
+                  {c.name && <span className="block font-semibold">{c.name}</span>}
                   <span className="flex flex-wrap items-baseline gap-x-2">
                     <span className="num font-semibold">
                       {distWithUnit(c.lengthM, 1)} · {num(toElevation(c.heightM))} {elevationUnit()}

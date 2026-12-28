@@ -6,6 +6,7 @@ import { fromDistance } from "../../utils/format";
 import { CAMERA_START, positions, project, repeated, ribbon, turn, zoomBy, type Camera, type Ribbon } from "./elevationBandModel";
 import { GRADE_CLASSES, extent, gradeAt, profileBase, type Climb, type ProfilePoint } from "./elevationProfileModel";
 import { endName, type PlaceHit } from "./profilePlaces";
+import { shorten } from "./ElevationProfileViews";
 
 /** Mehr Stücke sieht man nicht, sie machen nur das Drehen zäh. */
 const MAX_PARTS = 1200;
@@ -21,10 +22,11 @@ interface Props {
   height: number;
   /** Nur dieser Anstieg, sonst die ganze Strecke. */
   climb: Climb | null;
+  climbs: Climb[];
   exaggeration: number;
 }
 
-export function ElevationBand({ pts, ele, smoothingM, places, width, height, climb, exaggeration }: Props) {
+export function ElevationBand({ pts, ele, smoothingM, places, width, height, climb, climbs, exaggeration }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [camera, setCamera] = useState<Camera>(CAMERA_START);
   const dark = useIsDark();
@@ -56,17 +58,22 @@ export function ElevationBand({ pts, ele, smoothingM, places, width, height, cli
     // Namen am nächsten gezeichneten Punkt: Pässe vor Orten, jeder Name nur einmal
     const names = new Map<string, { j: number; bold: boolean }>();
     const drawn = new Set(parts);
-    for (const p of [...places].sort((x, y) => x.rank - y.rank || x.index - y.index)) {
-      if (p.index < a || p.index > b || names.has(p.name)) continue;
-      const j = Math.min(idx.length - 1, Math.round((p.index - a) / step));
-      if (drawn.has(j) || drawn.has(j - 1)) names.set(p.name, { j, bold: p.top });
-    }
+    const add = (name: string, index: number, bold: boolean) => {
+      if (index < a || index > b || names.has(name)) return;
+      const j = Math.min(idx.length - 1, Math.round((index - a) / step));
+      if (drawn.has(j) || drawn.has(j - 1)) names.set(name, { j, bold });
+    };
+    const ranked = [...places].sort((x, y) => x.rank - y.rank || x.index - y.index);
+    for (const p of ranked) if (p.top) add(p.name, p.index, true);
+    // Anstiege, die nach einem eigenen Segment heißen, vor den Orten
+    for (const c of climb ? [climb] : climbs) if (c.name && !places.some((p) => p.name === c.name)) add(shorten(c.name, 26), c.to, true);
+    for (const p of ranked) if (!p.top) add(p.name, p.index, false);
     if (!climb) {
       const start = endName(pts, places, 0);
       if (start && !names.has(start)) names.set(start, { j: 0, bold: false });
     }
     return { idx, base, parts, grades, road, names: [...names].map(([name, n]) => ({ name, ...n })) };
-  }, [pts, ele, pos, repeats, climb, smoothingM, width, places]);
+  }, [pts, ele, pos, repeats, climb, climbs, smoothingM, width, places]);
 
   useEffect(() => {
     const el = canvas.current;

@@ -15,6 +15,7 @@ function points(climb = true): TrackPoint[] {
 }
 
 let answer: unknown;
+let segments: unknown[] = [];
 let asked: string[] = [];
 
 function ElevationProfileDialog(props: { name: string; points: TrackPoint[]; onClose: () => void }) {
@@ -29,10 +30,12 @@ function ElevationProfileDialog(props: { name: string; points: TrackPoint[]; onC
 beforeEach(() => {
   localStorage.clear();
   asked = [];
+  segments = [];
   answer = { status: "ok", places: [] };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
+      if (url.includes("/map/segments")) return json(200, { data: { segments } });
       asked.push(url);
       return json(200, { data: answer });
     }),
@@ -138,4 +141,22 @@ it.each([
   render(<ElevationProfileDialog name="Runde" points={points()} onClose={() => {}} />);
   expect(await screen.findByText(text)).toBeInTheDocument();
   expect(screen.getByText("Start")).toBeInTheDocument();
+});
+
+it("benennt Anstiege nach eigenen Segmenten und zeigt Segmente auf Wunsch als Balken", async () => {
+  // 47,009° bis 47,045° auf 11° O: der Anstieg von Kilometer 1 bis 5
+  segments = [{ id: "s1", name: "Mein Hausberg", kind: "segment", sport_class: "cycling", length_m: 4000, lines: ["gm|}G_mcbA_`F?"] }];
+  render(<ElevationProfileDialog name="Runde" points={points()} onClose={() => {}} />);
+  expect(await screen.findByRole("button", { name: /Mein Hausberg.*Kategorie 3/ })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Mein Hausberg" })).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Segmente" }));
+  const bar = screen.getByRole("button", { name: "Mein Hausberg" });
+  fireEvent.click(bar);
+  expect(bar).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByTestId("profile-segment")).toBeInTheDocument();
+  expect(screen.getByText(/4,0 km, Ø 8,0 %, von 1,0 km bis 5,0 km/)).toBeInTheDocument();
+  fireEvent.click(bar);
+  expect(screen.queryByTestId("profile-segment")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "3D" }));
+  expect(screen.queryByRole("checkbox", { name: "Segmente" })).toBeNull();
 });

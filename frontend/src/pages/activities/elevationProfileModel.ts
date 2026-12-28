@@ -24,6 +24,8 @@ export interface Climb {
   /** Steilste 100 m in Prozent; `null`, wenn die Punkte dafür zu weit auseinander liegen. */
   steepestPct: number | null;
   category: ClimbCategory | null;
+  /** Name aus Pass, Segment oder Ort, falls bekannt. */
+  name?: string | null;
 }
 
 export const SMOOTHING_MAX_M = 500;

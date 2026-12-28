@@ -70,6 +70,12 @@ export function nameNear(pts: readonly ProfilePoint[], hits: readonly PlaceHit[]
   return near[0]?.name ?? null;
 }
 
+/** Name eines Anstiegs: Pass oder Gipfel, sonst ein eigenes Segment (`segment`), sonst der nächste Ort. */
+export function climbName(pts: readonly ProfilePoint[], hits: readonly PlaceHit[], summit: number, segment: string | null): string | null {
+  const top = nameNear(pts, hits.filter((h) => h.top), summit, CLIMB_REACH_M);
+  return top ?? segment ?? nameNear(pts, hits, summit, CLIMB_REACH_M);
+}
+
 /** Name für Fuß und Gipfel eines Anstiegs. */
 export const CLIMB_REACH_M = 600;
 /** Name für Start und Ziel: ein Ort, sonst ein Pass oder Gipfel genau dort. */
