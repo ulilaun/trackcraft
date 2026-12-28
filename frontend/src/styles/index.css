@@ -15,6 +15,19 @@
   --tc-accent-strong: #0369a1;
   /* Deckkraft der HF-Zonenbänder im Diagramm (#122); dunkel kräftiger, sonst kaum sichtbar. */
   --tc-zone-band: 0.13;
+  /* Höhenprofil-Fenster (#128): Block, Kilometerleiste, Kante und Klassen der Steigung. */
+  --tc-profile-top: #38a9e0;
+  --tc-profile-bottom: #0369a1;
+  --tc-profile-bar: #0b2a45;
+  --tc-profile-rim: #0b2a45;
+  --tc-profile-badge: #0369a1;
+  --tc-grade-1: #dff1fc;
+  --tc-grade-2: #a9dbf8;
+  --tc-grade-3: #62b4ee;
+  --tc-grade-4: #2f7fd6;
+  --tc-grade-5: #1c4a9c;
+  --tc-grade-6: #0a1d47;
+  --tc-grade-down: #94a3b8;
   color-scheme: light;
 }
 :root.dark {
@@ -27,6 +40,11 @@
   --tc-accent: #38bdf8;
   --tc-accent-strong: #0284c7;
   --tc-zone-band: 0.3;
+  --tc-profile-top: #2795cf;
+  --tc-profile-bottom: #0c4a74;
+  --tc-profile-bar: #061425;
+  --tc-profile-rim: #1b4a73;
+  --tc-grade-down: #64748b;
   color-scheme: dark;
 }
 

@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { ElevationProfileButton } from "./ElevationProfileButton";
 import type { HrZoneSet, PowerZoneSet } from "../../api/client";
 import { t, type TextKey } from "../../i18n";
 import { distanceUnit, duration, num, toDistance } from "../../utils/format";
@@ -27,6 +28,8 @@ interface Props {
   powerZoneTotals?: number[] | null;
   /** Gezoomter Ausschnitt als Punktindizes (für die Karte), `null` ohne Zoom. */
   onZoom?: (range: [number, number] | null) => void;
+  /** Öffnet das Höhenprofil-Fenster (#128); ohne Höhen nicht gesetzt. */
+  onProfile?: () => void;
 }
 
 const SECOND = "#f43f5e";
@@ -86,6 +89,7 @@ export const ActivityChart = memo(function ActivityChart({
   powerZones = null,
   powerZoneTotals = null,
   onZoom,
+  onProfile,
 }: Props) {
   const has = useMemo(() => Object.fromEntries(CHANNELS.map((c) => [c, available(points, c)])) as Record<Channel, boolean>, [points]);
   const firstAvailable = CHANNELS.find((c) => has[c]) ?? "ele";
@@ -163,6 +167,7 @@ export const ActivityChart = memo(function ActivityChart({
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">{t("detail.chart.title")}</h2>
+        {onProfile && <ElevationProfileButton onClick={onProfile} />}
         <span className="flex-1" />
         <span className="flex min-w-0 max-w-full items-center gap-1.5">
           <Select label={t("detail.chart.curve1")} value={c1} options={channelOptions} onChange={setC1} />

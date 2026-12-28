@@ -85,13 +85,13 @@ beforeEach(() => {
         }
         if (url.endsWith("/places/settings")) {
           osmEnabled = (JSON.parse(String(init?.body)) as { osm_enabled: boolean }).osm_enabled;
-          return json(200, { data: { osm_enabled: osmEnabled } });
+          return json(200, { data: { osm_enabled: osmEnabled, names_enabled: true } });
         }
         return method === "DELETE" ? new Response(null, { status: 204 }) : json(200, { data: {} });
       }
       if (url.endsWith("/sport-mappings")) return json(200, { data: mappings, meta: { total: mappings.length } });
       if (url.endsWith("/sub-sports")) return json(200, { data: subs, meta: { total: subs.length } });
-      if (url.endsWith("/places/settings")) return json(200, { data: { osm_enabled: osmEnabled } });
+      if (url.endsWith("/places/settings")) return json(200, { data: { osm_enabled: osmEnabled, names_enabled: true } });
       if (url.endsWith("/modules")) return json(200, { data: modules });
       return json(404, { error: { code: "not_found", message: "nope" } });
     }),

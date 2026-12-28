@@ -189,12 +189,25 @@ pub struct PlacesSection {
     /// Basis des Nominatim-Dienstes für die Rückwärtssuche; nur für Tests oder eine eigene Instanz ändern.
     #[serde(default = "default_nominatim")]
     pub nominatim_url: String,
+    /// Verzeichnis (TileJSON) der Vektorkacheln für Namen im Höhenprofil (#128), Schema OpenMapTiles.
+    #[serde(default = "default_place_tiles")]
+    pub tiles_url: String,
 }
 
 impl Default for PlacesSection {
     fn default() -> Self {
-        Self { nominatim_url: default_nominatim() }
+        Self { nominatim_url: default_nominatim(), tiles_url: default_place_tiles() }
     }
+}
+
+fn default_place_tiles() -> String {
+    "https://tiles.openfreemap.org/planet".into()
+}
+
+/// Adressen nach außen nur verschlüsselt; http allein für Tests am eigenen Rechner.
+pub fn outbound_url_ok(url: &str) -> bool {
+    let local = |host: &str| url.strip_prefix(host).is_some_and(|r| r.is_empty() || r.starts_with([':', '/']));
+    (url.starts_with("https://") && url.len() >= 12) || local("http://127.0.0.1") || local("http://localhost")
 }
 
 fn default_nominatim() -> String {
@@ -700,6 +713,11 @@ impl Validated {
     }
 
     /// Kacheln des Höhenmodells (#105); man kann sie auch selbst hineinlegen.
+    /// Namen für das Höhenprofil (#128); wie die Höhenkacheln nicht Teil der Sicherung.
+    pub fn place_names_dir(&self) -> PathBuf {
+        self.raw.paths.database_dir.join("place-names")
+    }
+
     pub fn dem_dir(&self) -> PathBuf {
         self.raw.paths.database_dir.join("dem")
     }
@@ -771,6 +789,9 @@ fn validate(path: &Path, raw: Config) -> Result<Validated, ConfigError> {
     let n = raw.places.nominatim_url.trim_end_matches('/');
     if !(n.starts_with("https://") || n.starts_with("http://127.0.0.1") || n.starts_with("http://localhost")) || n.len() < 12 {
         p.push(format!("[places] nominatim_url: '{}' braucht https:// (http nur für 127.0.0.1/localhost)", raw.places.nominatim_url));
+    }
+    if !outbound_url_ok(raw.places.tiles_url.trim_end_matches('/')) {
+        p.push(format!("[places] tiles_url: '{}' braucht https:// (http nur für 127.0.0.1/localhost)", raw.places.tiles_url));
     }
     let e = raw.elevation_model.url.trim_end_matches('/');
     if !(e.starts_with("https://") || e.starts_with("http://127.0.0.1") || e.starts_with("http://localhost")) || e.len() < 12 {

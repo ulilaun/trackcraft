@@ -293,11 +293,36 @@ paths:
       responses:
         '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/LocationSuggestionResponse'}}}}
         '404': {$ref: '#/components/responses/NotFound'}
+  /activities/{id}/places:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    get:
+      tags: [Activities]
+      operationId: getActivityPlaces
+      summary: Orte, Pässe und Gipfel entlang der Aktivität
+      description: |
+        RFC-0020 „Höhenprofil-Fenster“ (#128). Lädt fehlende Kacheln von OpenFreeMap, wenn `/places/settings` das erlaubt; das kann
+        einige Sekunden dauern. `status`: `ok`; `disabled` (Kacheln fehlen, Abruf ist abgeschaltet); `unavailable` (Abruf gescheitert).
+        `places` nennt immer, was aus schon geladenen Kacheln bekannt ist.
+      responses:
+        '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/PlacesAlongResponse'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /segments/{id}/places:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    get:
+      tags: [Segments]
+      operationId: getSegmentPlaces
+      summary: Orte, Pässe und Gipfel entlang des Segments
+      description: 'Wie `/activities/{id}/places`.'
+      responses:
+        '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/PlacesAlongResponse'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
   /places/settings:
     get:
       tags: [Activities]
       operationId: getPlaceSettings
-      summary: Ob der Ortsvorschlag OpenStreetMap fragen darf
+      summary: Ob Ortsvorschlag und Höhenprofil Namen von außen laden dürfen
       responses:
         '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/PlaceSettingsResponse'}}}}
     patch:
@@ -312,9 +337,10 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [osm_enabled]
+              description: 'Nicht genannte Schalter bleiben unverändert.'
               properties:
                 osm_enabled: {type: boolean}
+                names_enabled: {type: boolean}
       responses:
         '200': {description: 'Geändert', content: {application/json: {schema: {$ref: '#/components/schemas/PlaceSettingsResponse'}}}}
         '400': {$ref: '#/components/responses/BadRequest'}
@@ -2153,9 +2179,29 @@ components:
       properties:
         data:
           type: object
-          required: [osm_enabled]
+          required: [osm_enabled, names_enabled]
           properties:
-            osm_enabled: {type: boolean}
+            osm_enabled: {type: boolean, description: 'Ortsvorschlag darf OpenStreetMap (Nominatim) fragen'}
+            names_enabled: {type: boolean, description: 'Kacheln mit Orts- und Passnamen für das Höhenprofil laden (#128)'}
+    PlacesAlongResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [status, places]
+          properties:
+            status: {type: string, enum: [ok, disabled, unavailable]}
+            places:
+              type: array
+              items:
+                type: object
+                required: [name, class, lat, lon]
+                properties:
+                  name: {type: string}
+                  class: {type: string, enum: [saddle, peak, volcano, city, town, village, hamlet]}
+                  lat: {type: number, minimum: -90, maximum: 90}
+                  lon: {type: number, minimum: -180, maximum: 180}
     BodyMeasurement:
       type: object
       required: [id, measured_at, weight_g, body_fat_pct, body_water_pct, muscle_mass_g, bone_mass_g, bmi, bmi_source, note, source, garmin_source_type, edited]
