@@ -26,6 +26,7 @@ const writes: { method: string; url: string; body: unknown }[] = [];
 let patchError: unknown = null;
 let efforts: Effort[] = [];
 let suggestion: unknown = null;
+let similar: unknown[] = [];
 let planMatch: unknown = { linked: null, candidates: [] };
 
 function effort(over: Partial<Effort> = {}): Effort {
@@ -83,6 +84,7 @@ beforeEach(() => {
   patchError = null;
   efforts = [];
   suggestion = null;
+  similar = [];
   planMatch = { linked: null, candidates: [] };
   vi.stubGlobal(
     "fetch",
@@ -114,6 +116,7 @@ beforeEach(() => {
       const u = new URL(url, "http://x");
       if (u.pathname.endsWith("/track")) return json(200, track);
       if (u.pathname.endsWith("/location-suggestion")) return json(200, { data: suggestion });
+      if (u.pathname.endsWith("/compare-candidates")) return json(200, { data: similar });
       if (u.pathname.endsWith("/plan")) return json(200, { data: planMatch });
       if (u.pathname.endsWith("/efforts"))
         return json(200, { data: efforts, meta: { total: efforts.length, calculation: { status: "current", version_id: "v", published_at: null } } });
@@ -259,6 +262,42 @@ describe("Aktivitätsdetail", () => {
     expect(writes).toEqual([
       { method: "PATCH", url: "/api/v1/activities/a1", body: { title: "Runde Feldberg", location: null, sport_class: "ebike", sub_sport: null } },
     ]);
+  });
+
+  it("sucht ähnliche Aktivitäten erst auf Klick und übernimmt einen Titel (#190)", async () => {
+    similar = [{ overlap: { a: 0.98, b: 0.93 }, activity: activity({ id: "old", title: "Ältere", start_time: "2026-10-30T09:00:00.000Z" }) }];
+    setup("a1");
+    await screen.findByRole("heading", { name: "Runde Wald" });
+    fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    const dialog = screen.getByRole("dialog");
+    const searched = () => calls.some((c) => c.endsWith("/activities/a1/compare-candidates"));
+    expect(searched()).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ähnliche Aktivitäten suchen" }));
+    const entry = await within(dialog).findByTestId("similar-title");
+    expect(searched()).toBe(true);
+    expect(entry).toHaveTextContent("93 % deckungsgleich");
+    const link = within(dialog).getByRole("link", { name: "„Ältere“ in neuem Tab öffnen" });
+    expect(link).toHaveAttribute("href", "/aktivitaeten/old");
+    expect(link).toHaveAttribute("target", "_blank");
+    fireEvent.click(entry);
+    expect(within(dialog).getByLabelText("Titel")).toHaveValue("Ältere");
+    expect(writes).toEqual([]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(writes).toEqual([{ method: "PATCH", url: "/api/v1/activities/a1", body: { title: "Ältere" } }]));
+  });
+
+  it("ohne ähnliche Aktivität steht ein Hinweis, ohne GPS gibt es die Suche nicht (#190)", async () => {
+    const { unmount } = setup("a1");
+    await screen.findByRole("heading", { name: "Runde Wald" });
+    fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ähnliche Aktivitäten suchen" }));
+    expect(await screen.findByText(/^Keine ähnliche Aktivität/)).toBeInTheDocument();
+    unmount();
+    all = [activity({ id: "a1", has_position: false })];
+    setup("a1");
+    await screen.findByRole("heading", { name: "Runde Wald" });
+    fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    expect(screen.queryByRole("button", { name: "Ähnliche Aktivitäten suchen" })).not.toBeInTheDocument();
   });
 
   it("leerer Ort: Vorschlag ist vorbelegt und wird gespeichert (#22)", async () => {
