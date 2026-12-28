@@ -37,3 +37,36 @@ Eigene Seite **Karte** (`/karte`), in der Kopfzeile nach „Strecken“. Sie zei
 **Zeichnen**: im Browser auf ein Canvas, ohne Kacheln aus dem Backend und ohne zusätzliche Bibliothek. Je Zoomstufe entfallen Punkte, die weniger als 3 Pixel auseinanderliegen; gezeichnet wird nach dem Verschieben, nicht währenddessen. Die Heatmap zählt je Bildpunkt selbst, statt halbdurchsichtige Linien zu addieren: Das Canvas rundet halb bedeckte Pixel und zählte einzelne Aktivitäten stellenweise doppelt.
 
 Messung vom 27.12.2026 (fertige Seite, 3000 Linien aus Demo-Touren im selben Gebiet, Chromium ohne Grafikkarte, 1440 × 960), je Verschieben oder Zoomen: höchstens 0,41 s für Linien und 0,26 s für die Heatmap; auf ein Viertel gedrosselt (Handy) 2,4 s und 1,5 s. Wird es auf echten Geräten zu langsam, zeichnet die Seite in Teilen.
+
+## Höhenprofil-Fenster (#128, Entwurf für 1.6)
+
+Eigenes großes Fenster, auch im Vollbild. Es öffnet über einen Knopf am Verlauf einer Aktivität und am Höhenprofil von Segmenten und Strecken, vorerst nicht im Vergleich zweier Aktivitäten. Ohne Höhen gibt es den Knopf nicht. Der Verlauf (`ActivityChart`) bleibt, wie er ist.
+
+**Ansichten**
+- **Ganze Strecke**: Silhouette mit Kilometerleiste. Orte und Pässe stehen senkrecht mit Höhe darüber, Anstiege mit Kategorie tragen ein Zeichen, dazu Länge und Ø Steigung.
+- **Einzelner Anstieg** (Auswahl aus der Liste darunter): schräg gestellter Block, die Straße obenauf in der Farbe der Steigung, die Prozentwerte je Kilometer auf der Front, unter 3,5 km je 500 m.
+- **3D**: farbiges Band entlang des Streckenverlaufs, drehbar und zoombar, Überhöhung per Regler. Auf Canvas ohne zusätzliche Bibliothek und ohne Geländedaten. Fährt die Aktivität dieselbe Straße mehrmals, zeigt die ganze Strecke dort nur die erste Durchfahrt; ein ausgewählter Anstieg erscheint immer in seiner Richtung.
+
+**Gestaltung**: eigene Farben und Zeichen im TrackCraft-Design, hell und dunkel. Der Aufbau folgt dem, was bei Etappenprofilen üblich ist; Logos, Schriften und Originalgrafiken von Rennveranstaltern kommen nicht ins Repository. Welche Farbvariante gilt, ist offen.
+
+**Glättung**: Regler von 0 bis 500 m, gleitendes Mittel über die Distanz, Vorgabe 100 m. Sie ändert nur dieses Fenster, nie gespeicherte Höhen, Aufstieg oder die Liste der Anstiege.
+
+**Steigung**: Klassen bergab, bis 3 %, 3–6 %, 6–9 %, 9–12 %, über 12 %. Die Farbe steht nie allein, der Wert erscheint beim Zeigen und je Kilometer.
+
+**Anstiege**: Regel der Segment-Vorschläge (RFC-0016: ab 1 km, 50 Höhenmeter, Ø 3 %, bis 10 m Gegengefälle), danach wird die flache Zufahrt abgeschnitten: Start und Ziel liegen dort, wo Höhe minus 2 % der Distanz am kleinsten bzw. größten ist. Die Segment-Vorschläge selbst ändern sich nicht. Angezeigt werden Länge, Höhenmeter, Ø Steigung und die steilsten 100 m.
+
+**Kategorie**: Länge in Metern mal Ø Steigung in Prozent, ab 8.000 Kategorie 4, ab 16.000 Kategorie 3, ab 32.000 Kategorie 2, ab 64.000 Kategorie 1, ab 80.000 HC. Eine eigene Berechnung, keine offizielle Einstufung. Sie steht nur in diesem Fenster und ist nicht die Kategorie eines Segments (RFC-0016).
+
+**Orte und Pässe** (Uli, 28.12.2026: mit Namen, abschaltbar wie der Kachelabruf von Copernicus)
+- **Quelle**: Vektorkacheln von OpenFreeMap mit OpenStreetMap-Daten (Ebenen `place` und `mountain_peak`, Zoom 14). Der öffentliche Overpass-Dienst scheidet aus, weil sein Betreiber von der Nutzung durch Apps abrät; Nominatim kennt an einer Koordinate den Ort, aber keine Pässe entlang der Strecke. Adresse in der TOML: `[places] tiles_url`, Vorgabe `https://tiles.openfreemap.org/planet`.
+- **Einstellung** unter Einstellungen → Orte und Höhe: „Namen für das Höhenprofil laden“, Vorgabe an. Aus heißt kein Abruf; schon geladene Kacheln gelten weiter.
+- **Abruf** nur auf Anforderung: erst wenn „Orte und Pässe“ im Fenster eingeschaltet ist, nie beim Import. Die Wahl merkt sich der Browser. Der Server lädt die berührten Kacheln, höchstens vier gleichzeitig und mit eigenem User-Agent, und bewahrt sie im Datenbankordner auf.
+- **Preisgegeben** werden die berührten Kacheln (je etwa 1,5 bis 2 km Kantenlänge), also der grobe Verlauf, aber keine Punkte, Zeiten oder Messwerte.
+- **Auswahl**: Pässe bis 150 m, Gipfel bis 100 m, Orte bis 500 m neben der Strecke. Pässe, die an einem Tiefpunkt der Strecke liegen, entfallen. Bei Platzmangel gehen Anstiege vor Pässen und Pässe vor Orten. Die Höhe kommt aus der Aktivität, nicht aus OpenStreetMap.
+- **Ohne Netz oder Treffer** bleibt das Profil ohne Namen, mit kurzem Hinweis. Fehlt ein Pass in OpenStreetMap als Sattel, fehlt er auch hier.
+- **Quellenangabe** im Fenster: „© OpenStreetMap-Mitwirkende, OpenFreeMap, © OpenMapTiles“.
+- **Zugänge** (RFC-0011) lösen keinen Abruf aus und bekommen keine Koordinaten.
+
+Prüfung vom 28.12.2026: Für die Demo-Fahrt nach Sa Calobra (82 km) waren es 18 Kacheln mit zusammen 0,4 MB, mit allen wichtigen Pässen und Orten. Bei Stilfser Joch, Galibier und Tourmalet stand der Pass in den Daten, beim Furkapass nicht.
+
+**Reihenfolge**: 1. Fenster mit Profil, Glättung und Anstiegen, 2. 3D-Band, 3. Orte und Pässe.
