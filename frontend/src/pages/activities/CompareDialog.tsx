@@ -7,9 +7,7 @@ import { EditedMark } from "../../components/EditedMark";
 import { Problem } from "../../components/Problem";
 import { t } from "../../i18n";
 import { dateTime, distWithUnit, duration, num, shortLength } from "../../utils/format";
-
-/** Höchstens so weit dürfen die Linien auseinanderliegen (Backend `compare::OVERLAP_TOLERANCE_M`). */
-const COMPARE_MAX_GAP_M = 50;
+import { COMPARE_MAX_GAP_M } from "./activityCompareModel";
 
 /**
  * Zweite Aktivität für den Vergleich wählen (#107, #118): nur ähnliche Aktivitäten derselben Sportart, größte

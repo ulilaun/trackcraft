@@ -21,6 +21,7 @@ import { t, type TextKey } from "../../i18n";
 import { dateTime, duration, shortLength, signedShortLength } from "../../utils/format";
 import { subSportEntryLabel } from "../../utils/sports";
 import { formProblem, initialForm, NEW_SUB_SPORT, patchOf, SPORT_CLASSES, subSportOptions, withSportClass, type EditForm } from "./editModel";
+import { SimilarTitles } from "./SimilarTitles";
 
 const input = "w-full rounded-lg border border-line bg-card-2 px-2 py-1.5 text-sm text-text disabled:opacity-60";
 
@@ -155,6 +156,9 @@ export function EditDialog({
         <Field label={t("edit.field.title")}>
           <input className={input} value={form.title} disabled={busy} onChange={(e) => set({ title: e.target.value })} />
         </Field>
+        {a.has_position && (
+          <SimilarTitles activity={a} timeZone={timeZone} current={form.title} disabled={busy} onPick={(title) => set({ title })} />
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field plain label={t("edit.field.sportClass")} hint={form.sportClass !== a.sport_class ? t("edit.sportClassHint") : undefined}>
             <IconSelect
