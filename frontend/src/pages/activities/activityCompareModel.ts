@@ -6,6 +6,9 @@ import { t, type TextKey } from "../../i18n";
 import { dist, distanceUnit, distWithUnit, duration, elev, elevationUnit, num, paceSeconds, paceUnit, shortLength, speed, speedUnit, toDistance, toSpeed } from "../../utils/format";
 import { DEFAULT_SMOOTHING, smoothedSeries, smoothingOf, type Channel, type Smoothing, type SmoothingByChannel, type TrackPoint } from "./trackModel";
 
+/** Höchstens so weit dürfen die Linien auseinanderliegen (Backend `compare::OVERLAP_TOLERANCE_M`). */
+export const COMPARE_MAX_GAP_M = 50;
+
 export type Tone = "better" | "worse" | "neutral";
 
 export interface Tile {
