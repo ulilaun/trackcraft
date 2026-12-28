@@ -84,6 +84,14 @@ Der Ortsvorschlag (unten) nimmt weiter den ersten gespeicherten Punkt.
 6. **Original-Download** (RFC-0019): ein ZIP mit den Originalen aller Teile (Uli 17.12.); GPX gibt es weiterhin für die ganze Fahrt.
 7. **„Wieder trennen“** (`DELETE /activities/{id}/merge`) legt alle Teile auf einmal mit ihrer alten ID und ihren Werten wieder an und gibt ihnen Abschnitte, Garmin-Einträge und geplante Einheit zurück; die erste bekommt ihre Werte von vor dem ersten Zusammenfügen. Schnitte und Höhenkorrektur der zusammengefügten Fahrt entfallen dabei, weil sie zu Punkten mehrerer Teile gehören. Löschen einer zusammengefügten Aktivität löscht alle Teile samt ihrer Originale, soweit nichts anderes darauf zeigt.
 
+## Ähnliche Aktivitäten beim Vergeben des Titels
+
+#190, Uli 28.12.2026. Wer eine Aktivität neu hinzufügt, möchte wissen, ob er sie oder eine ähnliche schon einmal gefahren ist und wie sie damals hieß, auch wenn es dafür keine Strecke gibt. Im Bearbeiten-Dialog steht bei Aktivitäten mit GPS-Punkten unter dem Titel der Knopf **„Ähnliche Aktivitäten suchen“**. Gesucht wird erst nach dem Klick, nie von selbst.
+
+- Suche und Kriterien wie bei „Vergleichen mit …“ (`GET /activities/{id}/compare-candidates`, RFC-0006 „Zwei Aktivitäten vergleichen“), größte Überdeckung zuerst. Ohne Treffer steht ein Hinweis statt der Liste.
+- Jeder Eintrag zeigt Titel, Datum, Distanz, Bewegungszeit und Überdeckung. Ein Klick übernimmt den Titel ins Eingabefeld; gespeichert wird erst mit „Speichern“.
+- Das Symbol daneben öffnet die Aktivität in einem neuen Tab, damit Eingaben im Dialog erhalten bleiben.
+
 ## Ortsvorschlag
 
 #22, Uli 22.11.2026. Ist der Ort einer Aktivität mit GPS-Punkten leer, fragt der Bearbeiten-Dialog `GET /activities/{id}/location-suggestion` und belegt das Feld mit dem Vorschlag vor; ein Hinweis darunter nennt die Quelle. Wer das Feld ändert oder leert, behält seine Eingabe. Gespeichert wird erst mit „Speichern“.
