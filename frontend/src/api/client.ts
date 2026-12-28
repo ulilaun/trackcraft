@@ -432,7 +432,20 @@ export interface LocationSuggestionResponse {
 
 /** GET/PATCH /places/settings (#22) */
 export interface PlaceSettingsResponse {
-  data: { osm_enabled: boolean };
+  data: { osm_enabled: boolean; names_enabled: boolean };
+}
+
+/** Benannter Punkt nahe der Strecke (#128). */
+export interface PlaceAlong {
+  name: string;
+  class: "saddle" | "peak" | "volcano" | "city" | "town" | "village" | "hamlet";
+  lat: number;
+  lon: number;
+}
+
+export interface PlacesAlongResponse {
+  /** `disabled`: Kacheln fehlen, Abruf abgeschaltet; `unavailable`: Abruf gescheitert. */
+  data: { status: "ok" | "disabled" | "unavailable"; places: PlaceAlong[] };
 }
 
 // Track bearbeiten (#106)

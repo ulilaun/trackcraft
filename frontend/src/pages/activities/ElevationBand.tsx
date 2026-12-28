@@ -5,6 +5,7 @@ import { t } from "../../i18n";
 import { fromDistance } from "../../utils/format";
 import { CAMERA_START, positions, project, repeated, ribbon, turn, zoomBy, type Camera, type Ribbon } from "./elevationBandModel";
 import { GRADE_CLASSES, extent, gradeAt, profileBase, type Climb, type ProfilePoint } from "./elevationProfileModel";
+import { endName, type PlaceHit } from "./profilePlaces";
 
 /** Mehr Stücke sieht man nicht, sie machen nur das Drehen zäh. */
 const MAX_PARTS = 1200;
@@ -15,6 +16,7 @@ interface Props {
   pts: ProfilePoint[];
   ele: number[];
   smoothingM: number;
+  places: PlaceHit[];
   width: number;
   height: number;
   /** Nur dieser Anstieg, sonst die ganze Strecke. */
@@ -22,7 +24,7 @@ interface Props {
   exaggeration: number;
 }
 
-export function ElevationBand({ pts, ele, smoothingM, width, height, climb, exaggeration }: Props) {
+export function ElevationBand({ pts, ele, smoothingM, places, width, height, climb, exaggeration }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [camera, setCamera] = useState<Camera>(CAMERA_START);
   const dark = useIsDark();
@@ -51,8 +53,20 @@ export function ElevationBand({ pts, ele, smoothingM, width, height, climb, exag
     const size = Math.max(x1 - x0, y1 - y0, 1);
     const pixels = width < 600 ? 9 : climb ? 18 : 13;
     const road = ribbon(line, idx.map((i) => pts[i]!.d), (pixels * size) / Math.max(width, 200));
-    return { idx, base, parts, grades, road };
-  }, [pts, ele, pos, repeats, climb, smoothingM, width]);
+    // Namen am nächsten gezeichneten Punkt: Pässe vor Orten, jeder Name nur einmal
+    const names = new Map<string, { j: number; bold: boolean }>();
+    const drawn = new Set(parts);
+    for (const p of [...places].sort((x, y) => x.rank - y.rank || x.index - y.index)) {
+      if (p.index < a || p.index > b || names.has(p.name)) continue;
+      const j = Math.min(idx.length - 1, Math.round((p.index - a) / step));
+      if (drawn.has(j) || drawn.has(j - 1)) names.set(p.name, { j, bold: p.top });
+    }
+    if (!climb) {
+      const start = endName(pts, places, 0);
+      if (start && !names.has(start)) names.set(start, { j: 0, bold: false });
+    }
+    return { idx, base, parts, grades, road, names: [...names].map(([name, n]) => ({ name, ...n })) };
+  }, [pts, ele, pos, repeats, climb, smoothingM, width, places]);
 
   useEffect(() => {
     const el = canvas.current;
@@ -131,6 +145,7 @@ interface Drawing {
   parts: number[];
   grades: number[];
   road: Ribbon;
+  names: { name: string; j: number; bold: boolean }[];
   pos: { x: number; y: number }[];
   ele: number[];
   width: number;
@@ -226,6 +241,34 @@ function draw(c: CanvasRenderingContext2D, s: Drawing) {
     curb(topL[j]!, topL[k]!);
     curb(topR[j]!, topR[k]!);
     for (const e of ends) curb(topL[e]!, topR[e]!);
+  }
+
+  // Namen zuletzt, damit nichts sie verdeckt; was mit einem wichtigeren zusammenstößt, entfällt
+  const ink = color("--tc-text");
+  const halo = color("--tc-card");
+  c.textAlign = "center";
+  c.textBaseline = "alphabetic";
+  const boxes: [number, number, number][] = [];
+  for (const n of s.names) {
+    c.font = `${n.bold ? 700 : 500} 13px system-ui, sans-serif`;
+    const x = (X(topL[n.j]!) + X(topR[n.j]!)) / 2;
+    const y = (Y(topL[n.j]!) + Y(topR[n.j]!)) / 2;
+    const half = c.measureText(n.name).width / 2;
+    if (x < 0 || x > w || y < 34 || y > h) continue;
+    const at = Math.min(Math.max(x, half + 6), w - half - 6);
+    if (boxes.some(([u, r, v]) => Math.abs(u - at) < r + half + 6 && Math.abs(v - y) < 18)) continue;
+    boxes.push([at, half, y]);
+    c.strokeStyle = ink;
+    c.lineWidth = 1.2;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x, y - 16);
+    c.stroke();
+    c.strokeStyle = halo;
+    c.lineWidth = 4;
+    c.strokeText(n.name, at, y - 21);
+    c.fillStyle = ink;
+    c.fillText(n.name, at, y - 21);
   }
 
   north(c, camera, w - 40, h - 40, color("--tc-muted"));

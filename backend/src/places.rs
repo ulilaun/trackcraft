@@ -23,24 +23,30 @@ pub const OWN_RADIUS_M: f64 = 1500.0;
 const OSM_SPACING: Duration = Duration::from_secs(1);
 
 pub async fn settings(db: &Db) -> anyhow::Result<Value> {
-    let on: i64 = sqlx::query_scalar("SELECT osm_enabled FROM place_settings WHERE id = 1").fetch_one(&db.reader).await?;
-    Ok(json!({ "osm_enabled": on == 1 }))
+    let r = sqlx::query("SELECT osm_enabled, names_enabled FROM place_settings WHERE id = 1").fetch_one(&db.reader).await?;
+    Ok(json!({ "osm_enabled": r.get::<i64, _>("osm_enabled") == 1, "names_enabled": r.get::<i64, _>("names_enabled") == 1 }))
 }
 
+/// Nicht genannte Schalter bleiben, wie sie sind.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SettingsInput {
-    pub osm_enabled: bool,
+    pub osm_enabled: Option<bool>,
+    /// Kacheln mit Namen für das Höhenprofil laden (#128, [`crate::place_names`]).
+    pub names_enabled: Option<bool>,
 }
 
 pub async fn update_settings(db: &Db, input: &SettingsInput) -> anyhow::Result<Value> {
     let now = chrono::Utc::now().timestamp_millis();
     let mut tx = db.writer.begin().await?;
-    sqlx::query("UPDATE place_settings SET osm_enabled = ?, updated_at_ms = ? WHERE id = 1")
-        .bind(input.osm_enabled as i64)
-        .bind(now)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE place_settings SET osm_enabled = COALESCE(?, osm_enabled), names_enabled = COALESCE(?, names_enabled), updated_at_ms = ? WHERE id = 1",
+    )
+    .bind(input.osm_enabled.map(i64::from))
+    .bind(input.names_enabled.map(i64::from))
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
     bump_revision(&mut tx, now).await?;
     tx.commit().await?;
     settings(db).await

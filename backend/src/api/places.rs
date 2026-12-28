@@ -1,4 +1,4 @@
-//! Ortsvorschlag (#22) und seine Einstellung.
+//! Ortsvorschlag (#22), Namen für das Höhenprofil (#128) und ihre Einstellungen.
 
 use axum::Json;
 use axum::body::Bytes;
@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use super::AppState;
 use super::error::ApiError;
 use super::import::parse_json;
-use crate::places;
+use crate::{place_names, places};
 
 /// Vorschlag für den Ort einer Aktivität aus eigenen Daten oder OpenStreetMap; `data: null` ohne Vorschlag.
 pub async fn suggestion(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
@@ -17,6 +17,16 @@ pub async fn suggestion(State(state): State<AppState>, Path(id): Path<String>) -
         Some(s) => Ok(Json(json!({ "data": s }))),
         None => Err(ApiError::ACTIVITY_NOT_FOUND),
     }
+}
+
+/// Orte, Pässe und Gipfel entlang einer Aktivität; lädt fehlende Kacheln, wenn erlaubt.
+pub async fn along_activity(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
+    place_names::for_activity(&state.cfg, &state.db, &id).await?.map(Json).ok_or(ApiError::ACTIVITY_NOT_FOUND)
+}
+
+/// Wie [`along_activity`] für ein Segment oder eine Strecke.
+pub async fn along_segment(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
+    place_names::for_segment(&state.cfg, &state.db, &id).await?.map(Json).ok_or(ApiError::SEGMENT_NOT_FOUND)
 }
 
 pub async fn get_settings(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {

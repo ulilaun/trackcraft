@@ -199,7 +199,7 @@ mod tests {
     #[test]
     fn simplify_drops_noise_and_keeps_corners_and_turnarounds() {
         // 1 km nach Norden mit 3 m Rauschen, dann 300 m nach Osten
-        let north = |i: usize| (47.0 + i as f64 * 0.0001, 11.0 + if i % 2 == 0 { 0.0 } else { 0.00004 });
+        let north = |i: usize| (47.0 + i as f64 * 0.0001, 11.0 + if i.is_multiple_of(2) { 0.0 } else { 0.00004 });
         let mut pts: Vec<_> = (0..=90).map(north).collect();
         pts.extend((1..=40).map(|i| (47.009, 11.0 + i as f64 * 0.0001)));
         let s = simplify(&pts, TOLERANCE_M);

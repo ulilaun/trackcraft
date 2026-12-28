@@ -47,6 +47,7 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
     (36, include_str!("../migrations/0036_access_tokens.sql")),
     (37, include_str!("../migrations/0037_moving_time.sql")),
     (38, include_str!("../migrations/0038_access_plan_write.sql")),
+    (39, include_str!("../migrations/0039_place_names.sql")),
 ];
 
 /// Schemaversion dieses Programms.

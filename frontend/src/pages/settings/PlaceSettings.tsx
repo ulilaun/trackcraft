@@ -8,12 +8,12 @@ import { lengthText } from "../../utils/format";
 /** Umkreis für Ortsvorschläge aus eigenen Aktivitäten (Backend `places::OWN_RADIUS_M`). */
 const PLACE_SUGGEST_RADIUS_M = 1500;
 
-/** Einstellungen → Orte (#22): ob der Ortsvorschlag ohne eigenen Treffer OpenStreetMap fragen darf. */
+/** Einstellungen → Orte: ob der Ortsvorschlag OpenStreetMap fragt (#22) und das Höhenprofil Namen lädt (#128). */
 export function PlaceSettings() {
   const queryClient = useQueryClient();
   const settings = useQuery({ queryKey: ["places", "settings"], queryFn: () => apiGet<PlaceSettingsResponse>("/places/settings") });
   const save = useMutation({
-    mutationFn: (osm_enabled: boolean) => apiPatch<PlaceSettingsResponse>("/places/settings", { osm_enabled }),
+    mutationFn: (change: Partial<PlaceSettingsResponse["data"]>) => apiPatch<PlaceSettingsResponse>("/places/settings", change),
     onSuccess: (r) => queryClient.setQueryData(["places", "settings"], r),
   });
   const s = settings.data?.data;
@@ -27,16 +27,25 @@ export function PlaceSettings() {
         ) : !s ? (
           <p className="text-muted">{t("state.loading")}</p>
         ) : (
-          <label className="flex items-start gap-2">
-            <input type="checkbox" className="mt-0.5" checked={s.osm_enabled} disabled={save.isPending} onChange={(e) => save.mutate(e.target.checked)} />
-            <span className="grid gap-0.5">
-              <span>{t("places.osm")}</span>
-              <span className="text-xs text-muted">{t("places.osmHint")}</span>
-            </span>
-          </label>
+          <>
+            <Choice title={t("places.osm")} hint={t("places.osmHint")} checked={s.osm_enabled} disabled={save.isPending} onChange={(osm_enabled) => save.mutate({ osm_enabled })} />
+            <Choice title={t("places.names")} hint={t("places.namesHint")} checked={s.names_enabled} disabled={save.isPending} onChange={(names_enabled) => save.mutate({ names_enabled })} />
+          </>
         )}
         {save.error && <Problem error={save.error} />}
       </div>
     </Card>
+  );
+}
+
+function Choice({ title, hint, checked, disabled, onChange }: { title: string; hint: string; checked: boolean; disabled: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex items-start gap-2">
+      <input type="checkbox" className="mt-0.5" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span className="grid gap-0.5">
+        <span>{title}</span>
+        <span className="text-xs text-muted">{hint}</span>
+      </span>
+    </label>
   );
 }

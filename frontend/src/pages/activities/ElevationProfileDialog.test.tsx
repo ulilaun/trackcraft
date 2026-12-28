@@ -1,5 +1,8 @@
+import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { ElevationProfileDialog } from "./ElevationProfileDialog";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ElevationProfileDialog as Dialog } from "./ElevationProfileDialog";
+import { json } from "./testData";
 import type { TrackPoint } from "./trackModel";
 
 /** 1 km flach, 4 km mit 8 %, 2 km bergab. */
@@ -7,12 +10,33 @@ function points(climb = true): TrackPoint[] {
   let ele = 100;
   return Array.from({ length: 701 }, (_, i) => {
     if (climb && i > 100) ele += i <= 500 ? 0.8 : -0.5;
-    return { timeS: i, distM: i * 10, lat: 0, lon: 0, ele, hr: null, power: null, cadence: null, kmh: null };
+    return { timeS: i, distM: i * 10, lat: 47 + i * 0.00009, lon: 11, ele, hr: null, power: null, cadence: null, kmh: null };
   });
+}
+
+let answer: unknown;
+let asked: string[] = [];
+
+function ElevationProfileDialog(props: { name: string; points: TrackPoint[]; onClose: () => void }) {
+  const [qc] = useState(() => new QueryClient());
+  return (
+    <QueryClientProvider client={qc}>
+      <Dialog {...props} placesPath="/activities/a1/places" />
+    </QueryClientProvider>
+  );
 }
 
 beforeEach(() => {
   localStorage.clear();
+  asked = [];
+  answer = { status: "ok", places: [] };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      asked.push(url);
+      return json(200, { data: answer });
+    }),
+  );
   // jsdom legt nichts aus: feste Größe der Zeichenfläche
   vi.stubGlobal(
     "ResizeObserver",
@@ -78,4 +102,40 @@ it("kommt ohne Anstiege und ohne Höhen aus", () => {
   expect(screen.getByText(/Kein Anstieg/)).toBeInTheDocument();
   rerender(<ElevationProfileDialog name="Runde" points={[]} onClose={() => {}} />);
   expect(screen.getByText("Keine Höhendaten.")).toBeInTheDocument();
+});
+
+it("zeigt Namen an Start, Gipfel und unterwegs; abgeschaltet fragt es nicht", async () => {
+  answer = {
+    status: "ok",
+    places: [
+      { name: "Musterdorf", class: "village", lat: 47, lon: 11.001 },
+      { name: "Beispielpass", class: "saddle", lat: 47 + 500 * 0.00009, lon: 11 },
+      { name: "Almhütte", class: "hamlet", lat: 47 + 300 * 0.00009, lon: 11 },
+    ],
+  };
+  const { unmount } = render(<ElevationProfileDialog name="Runde" points={points()} onClose={() => {}} />);
+  const climb = await screen.findByRole("button", { name: /Beispielpass/ });
+  expect(asked).toEqual(["/api/v1/activities/a1/places"]);
+  expect(screen.getByText("Musterdorf")).toBeInTheDocument();
+  expect(screen.queryByText("Start")).toBeNull();
+  expect(screen.getByText("Almhütte")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "OpenFreeMap" })).toBeInTheDocument();
+  fireEvent.click(climb);
+  expect(screen.queryByText("Gipfel")).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Orte und Pässe" }));
+  expect(screen.getByText("Gipfel")).toBeInTheDocument();
+  unmount();
+  render(<ElevationProfileDialog name="Runde" points={points()} onClose={() => {}} />);
+  expect(screen.getByRole("checkbox", { name: "Orte und Pässe" })).not.toBeChecked();
+  expect(asked).toHaveLength(1);
+});
+
+it.each([
+  ["disabled", /abgeschaltet/],
+  ["unavailable", /nicht vollständig geladen/],
+])("sagt bei %s, warum Namen fehlen", async (status, text) => {
+  answer = { status, places: [] };
+  render(<ElevationProfileDialog name="Runde" points={points()} onClose={() => {}} />);
+  expect(await screen.findByText(text)).toBeInTheDocument();
+  expect(screen.getByText("Start")).toBeInTheDocument();
 });

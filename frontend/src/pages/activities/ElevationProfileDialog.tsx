@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Maximize2, Minimize2 } from "lucide-react";
-import { apiGet, type TrackResponse } from "../../api/client";
+import { apiGet, type PlacesAlongResponse, type TrackResponse } from "../../api/client";
 import { Dialog, secondaryButton } from "../../components/Dialog";
 import { Problem } from "../../components/Problem";
 import { t } from "../../i18n";
@@ -19,6 +19,7 @@ import {
 import { ElevationBand } from "./ElevationBand";
 import { ClimbView, RouteView } from "./ElevationProfileViews";
 import { fullscreenAvailable } from "./mapFullscreen";
+import { CLIMB_REACH_M, loadPlacesShown, nameNear, placeHits, savePlacesShown } from "./profilePlaces";
 import { mergeSections, type TrackPoint } from "./trackModel";
 
 /** Feiner als Karte und Verlauf laden, damit kurze steile Stücke nicht untergehen; reicht für gut fünf Stunden je Sekunde. */
@@ -31,7 +32,7 @@ export function ActivityElevationProfile({ id, name, onClose }: { id: string; na
     queryFn: () => apiGet<TrackResponse>(`/activities/${id}/track?max_points=${MAX_POINTS}`),
   });
   const points = useMemo(() => (track.data ? mergeSections(track.data.data.sections) : null), [track.data]);
-  return <ElevationProfileDialog name={name} points={points} error={track.error} onClose={onClose} />;
+  return <ElevationProfileDialog name={name} points={points} error={track.error} placesPath={`/activities/${id}/places`} onClose={onClose} />;
 }
 
 /** Höhenprofil als eigenes Fenster (#128, RFC-0020): ganze Strecke oder ein Anstieg, mit Glättung und Vollbild. */
@@ -39,12 +40,15 @@ export function ElevationProfileDialog({
   name,
   points,
   error,
+  placesPath,
   onClose,
 }: {
   name: string;
   /** `null`, solange der Track lädt. */
   points: TrackPoint[] | null;
   error?: Error | null;
+  /** Endpunkt für Orte und Pässe entlang der Strecke. */
+  placesPath: string;
   onClose: () => void;
 }) {
   return (
@@ -58,14 +62,18 @@ export function ElevationProfileDialog({
         </button>
       }
     >
-      {error ? <Problem error={error} /> : points ? <Profile points={points} /> : <p className="text-muted">{t("state.loading")}</p>}
+      {error ? <Problem error={error} /> : points ? <Profile points={points} placesPath={placesPath} /> : <p className="text-muted">{t("state.loading")}</p>}
     </Dialog>
   );
 }
 
-function Profile({ points }: { points: TrackPoint[] }) {
+/** Ein leerer Bestand, damit die Zeichnungen nicht bei jedem Mal neu rechnen. */
+const NO_PLACES: PlacesAlongResponse["data"]["places"] = [];
+
+function Profile({ points, placesPath }: { points: TrackPoint[]; placesPath: string }) {
   const [smoothing, setSmoothing] = useState(loadProfileSmoothing);
   const [selected, setSelected] = useState<number | null>(null);
+  const [named, setNamed] = useState(loadPlacesShown);
   const [band, setBand] = useState(false);
   /** Überhöhung in 3D; `null`: Vorgabe je nach Ausschnitt. */
   const [height3d, setHeight3d] = useState<number | null>(null);
@@ -76,14 +84,24 @@ function Profile({ points }: { points: TrackPoint[] }) {
   const pts = useMemo(() => profilePoints(points), [points]);
   const ele = useMemo(() => smooth(pts, smoothing), [pts, smoothing]);
   const climbs = useMemo(() => findClimbs(pts), [pts]);
+  const hasPosition = pts.some((p) => p.lat != null && p.lon != null);
+  // Erst jetzt und nur, wenn eingeschaltet, fragt der Server nach Kacheln (RFC-0020)
+  const along = useQuery({
+    queryKey: ["places", "along", placesPath],
+    queryFn: () => apiGet<PlacesAlongResponse>(placesPath),
+    enabled: named && hasPosition,
+    retry: false,
+  });
+  const found = named ? (along.data?.data.places ?? NO_PLACES) : NO_PLACES;
+  const places = useMemo(() => placeHits(pts, ele, found), [pts, ele, found]);
   const climb = selected == null ? null : climbs[selected];
 
   if (pts.length < 2 || pts[pts.length - 1]!.d <= 0) return <p className="text-muted">{t("segment.profile.none")}</p>;
 
-  const hasPosition = pts.some((p) => p.lat != null && p.lon != null);
   const show3d = band && hasPosition;
   const exaggeration = height3d ?? (climb ? 3 : 6);
-  const view = { pts, ele, smoothingM: smoothing, width: size.width, height: size.height };
+  const view = { pts, ele, smoothingM: smoothing, places, width: size.width, height: size.height };
+  const summit = (i: number) => nameNear(pts, places, i, CLIMB_REACH_M);
   return (
     <div ref={box} className={`flex flex-col gap-3 bg-card text-text ${full.active ? "h-full overflow-y-auto p-4" : ""}`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -120,6 +138,19 @@ function Profile({ points }: { points: TrackPoint[] }) {
             <span className="num w-8 text-right">{t("elevationProfile.exaggeration.value", { factor: exaggeration })}</span>
           </label>
         )}
+        {hasPosition && (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={named}
+              onChange={(e) => {
+                setNamed(e.target.checked);
+                savePlacesShown(e.target.checked);
+              }}
+            />
+            {t("elevationProfile.places")}
+          </label>
+        )}
         <span className="hidden flex-1 sm:block" />
         {hasPosition && (
           <div className="flex overflow-hidden rounded-lg border border-line" role="group" aria-label={t("elevationProfile.view")}>
@@ -151,6 +182,22 @@ function Profile({ points }: { points: TrackPoint[] }) {
       </div>
 
       {show3d && <p className="text-xs text-muted">{t("elevationProfile.band.hint")}</p>}
+
+      {named && hasPosition && (
+        <p className="text-xs text-muted" role="status">
+          {along.isPending ? (
+            t("elevationProfile.places.loading")
+          ) : along.error || along.data?.data.status === "unavailable" ? (
+            t("elevationProfile.places.unavailable")
+          ) : along.data?.data.status === "disabled" ? (
+            t("elevationProfile.places.disabled")
+          ) : places.length === 0 ? (
+            t("elevationProfile.places.none")
+          ) : (
+            <Attribution />
+          )}
+        </p>
+      )}
 
       {(climbs.length > 0 || show3d) && (
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label={t("elevationProfile.legend")}>
@@ -190,6 +237,7 @@ function Profile({ points }: { points: TrackPoint[] }) {
                     stage.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
                   }}
                 >
+                  {summit(c.to) && <span className="block font-semibold">{summit(c.to)}</span>}
                   <span className="flex flex-wrap items-baseline gap-x-2">
                     <span className="num font-semibold">
                       {distWithUnit(c.lengthM, 1)} · {num(toElevation(c.heightM))} {elevationUnit()}
@@ -216,6 +264,27 @@ function Profile({ points }: { points: TrackPoint[] }) {
         <p className="text-sm text-muted">{t("elevationProfile.noClimbs")}</p>
       )}
     </div>
+  );
+}
+
+/** Quellenangabe, wie sie OpenFreeMap, OpenMapTiles und OpenStreetMap verlangen. */
+function Attribution() {
+  const link = "underline hover:text-text";
+  return (
+    <>
+      {t("elevationProfile.places.source")}{" "}
+      <a className={link} href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+        {t("elevationProfile.places.osm")}
+      </a>
+      {", "}
+      <a className={link} href="https://openfreemap.org" target="_blank" rel="noreferrer">
+        {"OpenFreeMap"}
+      </a>
+      {", "}
+      <a className={link} href="https://www.openmaptiles.org/" target="_blank" rel="noreferrer">
+        {"© OpenMapTiles"}
+      </a>
+    </>
   );
 }
 

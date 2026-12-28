@@ -60,15 +60,13 @@ Eigenes großes Fenster, auch im Vollbild. Es öffnet über einen Knopf am Verla
 **Orte und Pässe** (Uli, 28.12.2026: mit Namen, abschaltbar wie der Kachelabruf von Copernicus)
 - **Quelle**: Vektorkacheln von OpenFreeMap mit OpenStreetMap-Daten (Ebenen `place` und `mountain_peak`, Zoom 14). Der öffentliche Overpass-Dienst scheidet aus, weil sein Betreiber von der Nutzung durch Apps abrät; Nominatim kennt an einer Koordinate den Ort, aber keine Pässe entlang der Strecke. Adresse in der TOML: `[places] tiles_url`, Vorgabe `https://tiles.openfreemap.org/planet`.
 - **Einstellung** unter Einstellungen → Orte und Höhe: „Namen für das Höhenprofil laden“, Vorgabe an. Aus heißt kein Abruf; schon geladene Kacheln gelten weiter.
-- **Abruf** nur auf Anforderung: erst wenn „Orte und Pässe“ im Fenster eingeschaltet ist, nie beim Import. Die Wahl merkt sich der Browser. Der Server lädt die berührten Kacheln, höchstens vier gleichzeitig und mit eigenem User-Agent, und bewahrt sie im Datenbankordner auf.
+- **Abruf** nur auf Anforderung: erst wenn „Orte und Pässe“ im Fenster eingeschaltet ist, nie beim Import. Vorgabe an, die Wahl merkt sich der Browser. Der Server lädt die berührten Kacheln, höchstens vier gleichzeitig und mit eigenem User-Agent, und bewahrt daraus nur Name, Art und Lage in `database/place-names` auf; die Sicherung lässt den Ordner aus. Endpunkte: `GET /activities/{id}/places`, `GET /segments/{id}/places`. Höchstens 1.500 neue Kacheln je Abruf.
 - **Preisgegeben** werden die berührten Kacheln (je etwa 1,5 bis 2 km Kantenlänge), also der grobe Verlauf, aber keine Punkte, Zeiten oder Messwerte.
-- **Auswahl**: Pässe bis 150 m, Gipfel bis 100 m, Orte bis 500 m neben der Strecke. Pässe, die an einem Tiefpunkt der Strecke liegen, entfallen. Bei Platzmangel gehen Anstiege vor Pässen und Pässe vor Orten. Die Höhe kommt aus der Aktivität, nicht aus OpenStreetMap.
+- **Auswahl**: Pässe bis 150 m, Gipfel bis 100 m, Orte bis 500 m neben der Strecke. Pässe, die an einem Tiefpunkt der Strecke liegen (beidseits binnen 1 km mehr als 15 m höher), entfallen. Fuß und Gipfel eines Anstiegs heißen nach dem Pass, Gipfel oder Ort höchstens 600 m daneben auf der Strecke, Start und Ziel nach dem Ort in 1,5 km. Eigene Namen eintragen geht vorerst nicht (Uli, 28.12.2026). Bei Platzmangel gehen Anstiege vor Pässen und Pässe vor Orten. Die Höhe kommt aus der Aktivität, nicht aus OpenStreetMap.
 - **Ohne Netz oder Treffer** bleibt das Profil ohne Namen, mit kurzem Hinweis. Fehlt ein Pass in OpenStreetMap als Sattel, fehlt er auch hier.
 - **Quellenangabe** im Fenster: „© OpenStreetMap-Mitwirkende, OpenFreeMap, © OpenMapTiles“.
 - **Zugänge** (RFC-0011) lösen keinen Abruf aus und bekommen keine Koordinaten.
 
-Prüfung vom 28.12.2026: Für die Demo-Fahrt nach Sa Calobra (82 km) waren es 18 Kacheln mit zusammen 0,4 MB, mit allen wichtigen Pässen und Orten. Bei Stilfser Joch, Galibier und Tourmalet stand der Pass in den Daten, beim Furkapass nicht.
+Prüfung vom 28.12.2026: Für die Demo-Fahrt nach Sa Calobra (82 km) waren es 18 Kacheln mit zusammen 0,4 MB, mit allen wichtigen Pässen und Orten. Bei Stilfser Joch, Galibier und Tourmalet stand der Pass in den Daten, beim Furkapass nicht. Auf Gran Canaria fanden zwei Testrouten unter anderem Degollada de las Yeguas, Pico de las Nieves, Degollada Becerra, Ayacata, Soria und Artenara; Cruz de Tejeda steht dort als Ort, nicht als Pass.
 
-**Stand**: Schritte 1 und 2 umgesetzt (Aktivität lädt dafür bis zu 20.000 Punkte je Abschnitt; Start, Ziel, Fuß und Gipfel noch ohne Ortsnamen), 3 folgt.
-
-**Reihenfolge**: 1. Fenster mit Profil, Glättung und Anstiegen, 2. 3D-Band, 3. Orte und Pässe.
+**Auflösung**: Das Fenster lädt eine Aktivität mit bis zu 20.000 Punkten je Abschnitt, feiner als Karte und Verlauf.

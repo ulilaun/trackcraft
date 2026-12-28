@@ -93,6 +93,8 @@ pub fn router(state: AppState) -> Router {
         .route("/activities/{id}/original", get(export::original))
         .route("/activities/{id}/gpx", get(export::gpx))
         .route("/activities/{id}/location-suggestion", get(places::suggestion))
+        .route("/activities/{id}/places", get(places::along_activity))
+        .route("/segments/{id}/places", get(places::along_segment))
         .route("/activities/{id}/elevation-correction", put(elevation::apply).delete(elevation::remove))
         .route("/activities/{id}/elevation-correction/preview", post(elevation::preview))
         .route("/activities/{id}/track-edit", put(track_edit::apply).delete(track_edit::remove))

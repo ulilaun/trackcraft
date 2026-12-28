@@ -663,7 +663,7 @@ export function SegmentDetailPage() {
       </>
       )}
 
-      {dialog === "profile" && <ElevationProfileDialog name={s.name} points={points} onClose={() => setDialog(null)} />}
+      {dialog === "profile" && <ElevationProfileDialog name={s.name} points={points} placesPath={`/segments/${s.id}/places`} onClose={() => setDialog(null)} />}
       {dialog === "edit" && <SegmentEditDialog segment={s} onClose={() => setDialog(null)} />}
       {dialog === "names" && <NameTransferDialog segment={s} onClose={() => setDialog(null)} />}
       {dialog === "delete" && <SegmentDeleteDialog segment={s} onClose={() => setDialog(null)} onDeleted={afterDelete} />}
