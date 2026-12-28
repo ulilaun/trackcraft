@@ -16,6 +16,7 @@ import {
   saveProfileSmoothing,
   smooth,
 } from "./elevationProfileModel";
+import { ElevationBand } from "./ElevationBand";
 import { ClimbView, RouteView } from "./ElevationProfileViews";
 import { fullscreenAvailable } from "./mapFullscreen";
 import { mergeSections, type TrackPoint } from "./trackModel";
@@ -65,6 +66,9 @@ export function ElevationProfileDialog({
 function Profile({ points }: { points: TrackPoint[] }) {
   const [smoothing, setSmoothing] = useState(loadProfileSmoothing);
   const [selected, setSelected] = useState<number | null>(null);
+  const [band, setBand] = useState(false);
+  /** Überhöhung in 3D; `null`: Vorgabe je nach Ausschnitt. */
+  const [height3d, setHeight3d] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const size = useSize(stage);
@@ -76,6 +80,9 @@ function Profile({ points }: { points: TrackPoint[] }) {
 
   if (pts.length < 2 || pts[pts.length - 1]!.d <= 0) return <p className="text-muted">{t("segment.profile.none")}</p>;
 
+  const hasPosition = pts.some((p) => p.lat != null && p.lon != null);
+  const show3d = band && hasPosition;
+  const exaggeration = height3d ?? (climb ? 3 : 6);
   const view = { pts, ele, smoothingM: smoothing, width: size.width, height: size.height };
   return (
     <div ref={box} className={`flex flex-col gap-3 bg-card text-text ${full.active ? "h-full overflow-y-auto p-4" : ""}`}>
@@ -98,9 +105,36 @@ function Profile({ points }: { points: TrackPoint[] }) {
           />
           <span className="num w-14 text-right">{smoothing ? shortLength(smoothing) : t("elevationProfile.smoothing.off")}</span>
         </label>
+        {show3d && (
+          <label className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:max-w-xs sm:flex-1">
+            <span>{t("elevationProfile.exaggeration")}</span>
+            <input
+              type="range"
+              className="min-w-0 flex-1 accent-(--tc-accent)"
+              min={1}
+              max={15}
+              value={exaggeration}
+              aria-valuetext={t("elevationProfile.exaggeration.value", { factor: exaggeration })}
+              onChange={(e) => setHeight3d(Number(e.target.value))}
+            />
+            <span className="num w-8 text-right">{t("elevationProfile.exaggeration.value", { factor: exaggeration })}</span>
+          </label>
+        )}
         <span className="hidden flex-1 sm:block" />
+        {hasPosition && (
+          <div className="flex overflow-hidden rounded-lg border border-line" role="group" aria-label={t("elevationProfile.view")}>
+            {[false, true].map((v) => (
+              <button key={String(v)} type="button" aria-pressed={band === v} className={`px-3 py-1.5 ${band === v ? "bg-accent text-white" : "bg-card-2 hover:text-accent"}`} onClick={() => setBand(v)}>
+                {t(v ? "elevationProfile.view.band" : "elevationProfile.view.profile")}
+              </button>
+            ))}
+          </div>
+        )}
         {climb && (
-          <button type="button" className={secondaryButton} onClick={() => setSelected(null)}>
+          <button type="button" className={secondaryButton} onClick={() => {
+              setSelected(null);
+              setHeight3d(null);
+            }}>
             {t("elevationProfile.whole")}
           </button>
         )}
@@ -113,11 +147,12 @@ function Profile({ points }: { points: TrackPoint[] }) {
       </div>
 
       <div ref={stage} className={`w-full overflow-hidden ${full.active ? "min-h-[320px] flex-1" : "h-[min(56dvh,520px)] min-h-[320px]"}`} data-testid="elevation-profile">
-        {size.width > 0 && (climb ? <ClimbView {...view} climb={climb} /> : <RouteView {...view} climbs={climbs} />)}
+        {size.width > 0 && (show3d ? <ElevationBand key={selected ?? "all"} {...view} climb={climb ?? null} exaggeration={exaggeration} /> : climb ? <ClimbView {...view} climb={climb} /> : <RouteView {...view} climbs={climbs} />)}
       </div>
 
-      {climbs.length > 0 ? (
-        <>
+      {show3d && <p className="text-xs text-muted">{t("elevationProfile.band.hint")}</p>}
+
+      {(climbs.length > 0 || show3d) && (
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label={t("elevationProfile.legend")}>
             {GRADE_CLASSES.map((c, i) => {
               const from = i ? GRADE_CLASSES[i - 1]!.below : 0;
@@ -129,7 +164,16 @@ function Profile({ points }: { points: TrackPoint[] }) {
                 </li>
               );
             })}
+            {show3d && (
+              <li className="flex items-center gap-1.5">
+                <span className="inline-block h-3 w-5 rounded-sm border border-line" style={{ background: "var(--tc-grade-down)" }} aria-hidden />
+                {t("elevationProfile.legend.down")}
+              </li>
+            )}
           </ul>
+      )}
+      {climbs.length > 0 ? (
+        <>
           <section>
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{t("elevationProfile.climbs")}</h3>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -139,7 +183,12 @@ function Profile({ points }: { points: TrackPoint[] }) {
                   type="button"
                   aria-pressed={i === selected}
                   className={`rounded-lg border bg-card-2 px-3 py-2 text-left text-sm hover:border-accent ${i === selected ? "border-accent" : "border-line"}`}
-                  onClick={() => setSelected(i === selected ? null : i)}
+                  onClick={() => {
+                    setSelected(i === selected ? null : i);
+                    setHeight3d(null);
+                    // auf dem Handy liegt die Liste unter dem Bild
+                    stage.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+                  }}
                 >
                   <span className="flex flex-wrap items-baseline gap-x-2">
                     <span className="num font-semibold">

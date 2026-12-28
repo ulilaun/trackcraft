@@ -2,7 +2,7 @@
 import { useId, useMemo, useState, type PointerEvent, type ReactNode } from "react";
 import { t } from "../../i18n";
 import { distWithUnit, distanceUnit, elevationUnit, fromDistance, num, toDistance, toElevation } from "../../utils/format";
-import { gradeAt, gradeBins, gradeColor, indexAt, niceStep, type Climb, type ClimbCategory, type ProfilePoint } from "./elevationProfileModel";
+import { MIN_SPAN_M, extent, gradeAt, gradeBins, gradeColor, indexAt, niceStep, profileBase, type Climb, type ClimbCategory, type ProfilePoint } from "./elevationProfileModel";
 
 export interface ViewProps {
   pts: ProfilePoint[];
@@ -101,19 +101,6 @@ function Stage({ pts, ele, smoothingM, width, height, frame: f, label, children 
   );
 }
 
-function extent(ele: number[], from: number, to: number): [number, number] {
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (let i = from; i <= to; i++) {
-    lo = Math.min(lo, ele[i]!);
-    hi = Math.max(hi, ele[i]!);
-  }
-  return [lo, hi];
-}
-
-/** Kleinster gezeigter Höhenunterschied, sonst wird aus einer flachen Runde ein Gebirge. */
-const MIN_SPAN_M = 60;
-
 /** Ganze Strecke: Silhouette mit Kilometerleiste, Anstiege farbig nach Steigung, Kategorien darüber. */
 export function RouteView(props: ViewProps & { climbs: Climb[] }) {
   const { pts, ele, width, height, climbs } = props;
@@ -125,8 +112,7 @@ export function RouteView(props: ViewProps & { climbs: Climb[] }) {
     const side = compact ? 8 : 14;
     const [lo, hi] = extent(ele, 0, last);
     const span = Math.max(hi - lo, MIN_SPAN_M);
-    // Sockel ab Meereshöhe, bei hoch gelegenen Strecken knapp darunter
-    const base = lo >= 0 && lo < span * 0.35 ? 0 : lo - span * 0.25;
+    const base = profileBase(lo, hi);
     const shown = Math.max(hi - base, span * 1.25);
     const frame: Frame = {
       left: side,

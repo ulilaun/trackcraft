@@ -7,6 +7,9 @@ import { smoothedElevation, suggestions } from "./suggestModel";
 export interface ProfilePoint {
   d: number;
   ele: number;
+  /** Position für die 3D-Ansicht. */
+  lat?: number | null;
+  lon?: number | null;
 }
 
 export type ClimbCategory = "HC" | "1" | "2" | "3" | "4";
@@ -46,7 +49,7 @@ export function gradeColor(pct: number): string {
 }
 
 /** Punkte mit Distanz und Höhe, ab 0 m; rückläufige Distanzen (Abschnittsgrenzen) entfallen. */
-export function profilePoints(points: readonly { distM: number | null; ele: number | null }[]): ProfilePoint[] {
+export function profilePoints(points: readonly { distM: number | null; ele: number | null; lat?: number | null; lon?: number | null }[]): ProfilePoint[] {
   const out: ProfilePoint[] = [];
   let start: number | null = null;
   for (const p of points) {
@@ -54,7 +57,7 @@ export function profilePoints(points: readonly { distM: number | null; ele: numb
     start ??= p.distM;
     const d = p.distM - start;
     if (out.length && d < out[out.length - 1]!.d) continue;
-    out.push({ d, ele: p.ele });
+    out.push({ d, ele: p.ele, lat: p.lat, lon: p.lon });
   }
   return out;
 }
@@ -163,6 +166,26 @@ export function gradeBins(pts: readonly ProfilePoint[], ele: readonly number[], 
     a = b;
   }
   return out;
+}
+
+/** Tiefste und höchste Höhe zwischen zwei Punkten. */
+export function extent(ele: readonly number[], from: number, to: number): [number, number] {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = from; i <= to; i++) {
+    lo = Math.min(lo, ele[i]!);
+    hi = Math.max(hi, ele[i]!);
+  }
+  return [lo, hi];
+}
+
+/** Kleinster gezeigter Höhenunterschied, sonst wird aus einer flachen Runde ein Gebirge. */
+export const MIN_SPAN_M = 60;
+
+/** Sockel des Körpers: Meereshöhe, bei hoch gelegenen Strecken knapp unter dem tiefsten Punkt. */
+export function profileBase(lo: number, hi: number): number {
+  const span = Math.max(hi - lo, MIN_SPAN_M);
+  return lo >= 0 && lo < span * 0.35 ? 0 : lo - span * 0.25;
 }
 
 /** Runder Teilungsschritt (1, 2, 5 mal Zehnerpotenz), so dass höchstens `max` Schritte in `span` passen. */

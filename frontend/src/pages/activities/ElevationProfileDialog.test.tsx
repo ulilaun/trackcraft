@@ -41,6 +41,19 @@ it("zeigt die ganze Strecke, nach Auswahl den Anstieg mit Prozentwerten je Kilom
   expect(screen.queryAllByTestId("profile-bin")).toHaveLength(0);
 });
 
+it("wechselt zu 3D mit Überhöhung, ohne Position gibt es keinen Umschalter", () => {
+  const { rerender } = render(<ElevationProfileDialog name="Runde" points={points()} onClose={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "3D" }));
+  expect(screen.getByTestId("elevation-band")).toBeInTheDocument();
+  expect(screen.getByText("bergab")).toBeInTheDocument();
+  expect(screen.getByRole("slider", { name: /Überhöhung/ })).toHaveValue("6");
+  fireEvent.click(screen.getByRole("button", { name: /Kategorie 3/ }));
+  expect(screen.getByRole("slider", { name: /Überhöhung/ })).toHaveValue("3");
+  rerender(<ElevationProfileDialog name="Runde" points={points().map((p) => ({ ...p, lat: null, lon: null }))} onClose={() => {}} />);
+  expect(screen.queryByRole("button", { name: "3D" })).toBeNull();
+  expect(screen.queryByTestId("elevation-band")).toBeNull();
+});
+
 it("merkt sich die Glättung und lässt die Anstiege unverändert", () => {
   const { unmount } = render(<ElevationProfileDialog name="Runde" points={points()} onClose={() => {}} />);
   const before = screen.getByRole("button", { name: /Kategorie 3/ }).textContent;

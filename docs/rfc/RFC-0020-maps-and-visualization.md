@@ -69,6 +69,6 @@ Eigenes großes Fenster, auch im Vollbild. Es öffnet über einen Knopf am Verla
 
 Prüfung vom 28.12.2026: Für die Demo-Fahrt nach Sa Calobra (82 km) waren es 18 Kacheln mit zusammen 0,4 MB, mit allen wichtigen Pässen und Orten. Bei Stilfser Joch, Galibier und Tourmalet stand der Pass in den Daten, beim Furkapass nicht.
 
-**Stand**: Schritt 1 umgesetzt (Aktivität lädt dafür bis zu 20.000 Punkte je Abschnitt; Start, Ziel, Fuß und Gipfel noch ohne Ortsnamen), 2 und 3 folgen.
+**Stand**: Schritte 1 und 2 umgesetzt (Aktivität lädt dafür bis zu 20.000 Punkte je Abschnitt; Start, Ziel, Fuß und Gipfel noch ohne Ortsnamen), 3 folgt.
 
 **Reihenfolge**: 1. Fenster mit Profil, Glättung und Anstiegen, 2. 3D-Band, 3. Orte und Pässe.
