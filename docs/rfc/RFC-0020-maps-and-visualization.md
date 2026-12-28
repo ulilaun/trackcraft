@@ -38,20 +38,20 @@ Eigene Seite **Karte** (`/karte`), in der Kopfzeile nach „Strecken“. Sie zei
 
 Messung vom 27.12.2026 (fertige Seite, 3000 Linien aus Demo-Touren im selben Gebiet, Chromium ohne Grafikkarte, 1440 × 960), je Verschieben oder Zoomen: höchstens 0,41 s für Linien und 0,26 s für die Heatmap; auf ein Viertel gedrosselt (Handy) 2,4 s und 1,5 s. Wird es auf echten Geräten zu langsam, zeichnet die Seite in Teilen.
 
-## Höhenprofil-Fenster (#128, Entwurf für 1.6)
+## Höhenprofil-Fenster (#128)
 
 Eigenes großes Fenster, auch im Vollbild. Es öffnet über einen Knopf am Verlauf einer Aktivität und am Höhenprofil von Segmenten und Strecken, vorerst nicht im Vergleich zweier Aktivitäten. Ohne Höhen gibt es den Knopf nicht. Der Verlauf (`ActivityChart`) bleibt, wie er ist.
 
 **Ansichten**
 - **Ganze Strecke**: Silhouette mit Kilometerleiste. Orte und Pässe stehen senkrecht mit Höhe darüber, Anstiege mit Kategorie tragen ein Zeichen, dazu Länge und Ø Steigung.
 - **Einzelner Anstieg** (Auswahl aus der Liste darunter): schräg gestellter Block, die Straße obenauf in der Farbe der Steigung, die Prozentwerte je Kilometer auf der Front, unter 3,5 km je 500 m.
-- **3D**: farbiges Band entlang des Streckenverlaufs, drehbar und zoombar, Überhöhung per Regler. Auf Canvas ohne zusätzliche Bibliothek und ohne Geländedaten. Fährt die Aktivität dieselbe Straße mehrmals, zeigt die ganze Strecke dort nur die erste Durchfahrt; ein ausgewählter Anstieg erscheint immer in seiner Richtung.
+- **3D**: blauer Körper entlang des Streckenverlaufs, obenauf die Straße als breite Linie in der Farbe der Steigung (bergab grau), drehbar und zoombar, Überhöhung per Regler. Auf Canvas ohne zusätzliche Bibliothek und ohne Geländedaten. Fährt die Aktivität dieselbe Straße mehrmals, zeigt die ganze Strecke dort nur die erste Durchfahrt; ein ausgewählter Anstieg erscheint immer in seiner Richtung.
 
-**Gestaltung**: eigene Farben und Zeichen im TrackCraft-Design, hell und dunkel. Der Aufbau folgt dem, was bei Etappenprofilen üblich ist; Logos, Schriften und Originalgrafiken von Rennveranstaltern kommen nicht ins Repository. Welche Farbvariante gilt, ist offen.
+**Gestaltung**: eigene Farben und Zeichen im TrackCraft-Design, hell und dunkel. Der Aufbau folgt dem, was bei Etappenprofilen üblich ist; Logos, Schriften und Originalgrafiken von Rennveranstaltern kommen nicht ins Repository. Körper und Block sind in allen Ansichten im TrackCraft-Blau, die Kilometerleiste dunkelblau; die Steigung färbt nur die Straße, in Blautönen von hell (flach) bis dunkel (steil) (Uli, 28.12.2026).
 
 **Glättung**: Regler von 0 bis 500 m, gleitendes Mittel über die Distanz, Vorgabe 100 m. Sie ändert nur dieses Fenster, nie gespeicherte Höhen, Aufstieg oder die Liste der Anstiege.
 
-**Steigung**: Klassen bergab, bis 3 %, 3–6 %, 6–9 %, 9–12 %, über 12 %. Die Farbe steht nie allein, der Wert erscheint beim Zeigen und je Kilometer.
+**Steigung**: Klassen bis 3 %, 3–5 %, 5–7 %, 7–9 %, 9–12 %, über 12 %. Gefälle innerhalb eines Anstiegs zählt zur flachsten Klasse, nur 3D zeigt bergab eigens. Der Rand der Straße ist in hell und dunkel dunkelblau, nicht weiß. Die Farbe steht nie allein, der Wert erscheint beim Zeigen und je Kilometer.
 
 **Anstiege**: Regel der Segment-Vorschläge (RFC-0016: ab 1 km, 50 Höhenmeter, Ø 3 %, bis 10 m Gegengefälle), danach wird die flache Zufahrt abgeschnitten: Start und Ziel liegen dort, wo Höhe minus 2 % der Distanz am kleinsten bzw. größten ist. Die Segment-Vorschläge selbst ändern sich nicht. Angezeigt werden Länge, Höhenmeter, Ø Steigung und die steilsten 100 m.
 
@@ -68,5 +68,7 @@ Eigenes großes Fenster, auch im Vollbild. Es öffnet über einen Knopf am Verla
 - **Zugänge** (RFC-0011) lösen keinen Abruf aus und bekommen keine Koordinaten.
 
 Prüfung vom 28.12.2026: Für die Demo-Fahrt nach Sa Calobra (82 km) waren es 18 Kacheln mit zusammen 0,4 MB, mit allen wichtigen Pässen und Orten. Bei Stilfser Joch, Galibier und Tourmalet stand der Pass in den Daten, beim Furkapass nicht.
+
+**Stand**: Schritt 1 umgesetzt (Aktivität lädt dafür bis zu 20.000 Punkte je Abschnitt; Start, Ziel, Fuß und Gipfel noch ohne Ortsnamen), 2 und 3 folgen.
 
 **Reihenfolge**: 1. Fenster mit Profil, Glättung und Anstiegen, 2. 3D-Band, 3. Orte und Pässe.

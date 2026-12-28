@@ -1,0 +1,196 @@
+// Höhenprofil-Fenster (#128, RFC-0020 „Höhenprofil-Fenster“): Glättung, Steigung, Anstiege und Achsen; reine Logik ohne React.
+import { fromDistance, toDistance } from "../../utils/format";
+import type { SelPoint } from "./createModel";
+import { smoothedElevation, suggestions } from "./suggestModel";
+
+/** Punkt mit Höhe; `d` in Metern ab dem ersten Punkt. */
+export interface ProfilePoint {
+  d: number;
+  ele: number;
+}
+
+export type ClimbCategory = "HC" | "1" | "2" | "3" | "4";
+
+export interface Climb {
+  /** Indizes in den Profilpunkten. */
+  from: number;
+  to: number;
+  lengthM: number;
+  heightM: number;
+  gradePct: number;
+  /** Steilste 100 m in Prozent; `null`, wenn die Punkte dafür zu weit auseinander liegen. */
+  steepestPct: number | null;
+  category: ClimbCategory | null;
+}
+
+export const SMOOTHING_MAX_M = 500;
+export const SMOOTHING_STEP_M = 10;
+export const SMOOTHING_DEFAULT_M = 100;
+const SMOOTHING_KEY = "trackcraft.elevationProfile.smoothing";
+
+/**
+ * Klassen der Steigung, von hell nach dunkel (Uli, 28.12.2026): Obergrenze in Prozent und Farbe (Token in `index.css`). Einzige Stelle, an der Grenzen und
+ * Farben stehen; Gefälle innerhalb eines Anstiegs zählt zur flachsten Klasse.
+ */
+export const GRADE_CLASSES = [
+  { below: 3, color: "var(--tc-grade-1)" },
+  { below: 5, color: "var(--tc-grade-2)" },
+  { below: 7, color: "var(--tc-grade-3)" },
+  { below: 9, color: "var(--tc-grade-4)" },
+  { below: 12, color: "var(--tc-grade-5)" },
+  { below: Infinity, color: "var(--tc-grade-6)" },
+] as const;
+
+export function gradeColor(pct: number): string {
+  return GRADE_CLASSES.find((c) => pct < c.below)!.color;
+}
+
+/** Punkte mit Distanz und Höhe, ab 0 m; rückläufige Distanzen (Abschnittsgrenzen) entfallen. */
+export function profilePoints(points: readonly { distM: number | null; ele: number | null }[]): ProfilePoint[] {
+  const out: ProfilePoint[] = [];
+  let start: number | null = null;
+  for (const p of points) {
+    if (p.distM == null || p.ele == null) continue;
+    start ??= p.distM;
+    const d = p.distM - start;
+    if (out.length && d < out[out.length - 1]!.d) continue;
+    out.push({ d, ele: p.ele });
+  }
+  return out;
+}
+
+/** Für ein Profil braucht es Höhen und eine Strecke. */
+export function hasProfile(points: readonly { distM: number | null; ele: number | null }[]): boolean {
+  const p = profilePoints(points);
+  return p.length >= 2 && p[p.length - 1]!.d > 0;
+}
+
+/** Gleitender Mittelwert der Höhe über `windowM` Distanz; 0 lässt die Werte, wie sie sind. */
+export function smooth(pts: readonly ProfilePoint[], windowM: number): number[] {
+  if (windowM <= 0) return pts.map((p) => p.ele);
+  const half = windowM / 2;
+  const out: number[] = [];
+  let lo = 0;
+  let hi = 0;
+  let sum = 0;
+  for (const p of pts) {
+    while (hi < pts.length && pts[hi]!.d <= p.d + half) sum += pts[hi++]!.ele;
+    while (pts[lo]!.d < p.d - half) sum -= pts[lo++]!.ele;
+    out.push(sum / (hi - lo));
+  }
+  return out;
+}
+
+/** Index des ersten Punktes ab der Distanz `d`, höchstens der letzte. */
+export function indexAt(pts: readonly ProfilePoint[], d: number): number {
+  let lo = 0;
+  let hi = pts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (pts[mid]!.d < d) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Steigung in Prozent an der Stelle `i`, aus dem Höhenunterschied über ±`halfM`. */
+export function gradeAt(pts: readonly ProfilePoint[], ele: readonly number[], i: number, halfM: number): number {
+  let a = i;
+  let b = i;
+  while (a > 0 && pts[i]!.d - pts[a]!.d < halfM) a--;
+  while (b < pts.length - 1 && pts[b]!.d - pts[i]!.d < halfM) b++;
+  const len = pts[b]!.d - pts[a]!.d;
+  return len > 0 ? ((ele[b]! - ele[a]!) / len) * 100 : 0;
+}
+
+/** Länge in Metern mal Ø Steigung in Prozent; eigene Berechnung, keine offizielle Einstufung. */
+export function climbCategory(lengthM: number, gradePct: number): ClimbCategory | null {
+  const v = lengthM * gradePct;
+  return v >= 80_000 ? "HC" : v >= 64_000 ? "1" : v >= 32_000 ? "2" : v >= 16_000 ? "3" : v >= 8_000 ? "4" : null;
+}
+
+/** Flache Zufahrt zählt nicht zum Anstieg: Start und Ziel, wo Höhe minus 2 % der Distanz am kleinsten bzw. größten ist. */
+const APPROACH_GRADE = 0.02;
+const STEEPEST_M = 100;
+
+/** Anstiege nach der Regel der Segment-Vorschläge, ohne flache Zufahrt; unabhängig vom Glättungsregler. */
+export function climbs(pts: readonly ProfilePoint[]): Climb[] {
+  const sel: SelPoint[] = pts.map((p, index) => ({ index, lat: 0, lon: 0, ele: p.ele, t: null, d: p.d }));
+  const ele = smoothedElevation(sel) as number[];
+  return suggestions(sel, "").flatMap(({ range: [a, b] }) => {
+    const v = (i: number) => ele[i]! - APPROACH_GRADE * pts[i]!.d;
+    let from = a;
+    for (let i = a; i <= b; i++) if (v(i) < v(from)) from = i;
+    let to = from;
+    for (let i = from; i <= b; i++) if (v(i) > v(to)) to = i;
+    const lengthM = pts[to]!.d - pts[from]!.d;
+    if (lengthM <= 0) return [];
+    const heightM = ele[to]! - ele[from]!;
+    const gradePct = (heightM / lengthM) * 100;
+    let steepestPct: number | null = null;
+    for (let i = from, s = from; i <= to; i++) {
+      while (pts[i]!.d - pts[s]!.d > STEEPEST_M) s++;
+      const len = pts[i]!.d - pts[s]!.d;
+      if (len >= STEEPEST_M * 0.8) steepestPct = Math.max(steepestPct ?? -Infinity, ((ele[i]! - ele[s]!) / len) * 100);
+    }
+    return [{ from, to, lengthM, heightM, gradePct, steepestPct, category: climbCategory(lengthM, gradePct) }];
+  });
+}
+
+export interface GradeBin {
+  from: number;
+  to: number;
+  /** Ende ab dem Fuß des Anstiegs, in Metern. */
+  endM: number;
+  gradePct: number;
+}
+
+/** Abschnitte eines Anstiegs je Kilometer (Meile), unter 3,5 halbe; ein kurzer Rest zählt zum letzten Abschnitt. */
+export function gradeBins(pts: readonly ProfilePoint[], ele: readonly number[], from: number, to: number): GradeBin[] {
+  const start = pts[from]!.d;
+  const len = pts[to]!.d - start;
+  const step = fromDistance(toDistance(len) < 3.5 ? 0.5 : 1);
+  const ends: number[] = [];
+  for (let d = step; d < len - step * 0.3; d += step) ends.push(d);
+  ends.push(len);
+  const out: GradeBin[] = [];
+  let a = from;
+  for (const endM of ends) {
+    const b = endM === len ? to : Math.min(to, indexAt(pts, start + endM));
+    if (b <= a) continue; // Lücke in der Aufzeichnung: kein eigener Abschnitt
+    const l = pts[b]!.d - pts[a]!.d;
+    if (l > 0) out.push({ from: a, to: b, endM, gradePct: ((ele[b]! - ele[a]!) / l) * 100 });
+    a = b;
+  }
+  return out;
+}
+
+/** Runder Teilungsschritt (1, 2, 5 mal Zehnerpotenz), so dass höchstens `max` Schritte in `span` passen. */
+export function niceStep(span: number, max: number): number {
+  if (!(span > 0)) return 1;
+  const raw = span / Math.max(max, 1);
+  const p = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 5, 10].map((f) => f * p).find((s) => s >= raw * (1 - 1e-9))!;
+}
+
+export function parseProfileSmoothing(raw: string | null): number {
+  const v = raw == null || raw.trim() === "" ? NaN : Number(raw);
+  return Number.isInteger(v) && v >= 0 && v <= SMOOTHING_MAX_M ? v : SMOOTHING_DEFAULT_M;
+}
+
+/** Glättung des Fensters, je Browser gemerkt. */
+export function loadProfileSmoothing(): number {
+  try {
+    return parseProfileSmoothing(localStorage.getItem(SMOOTHING_KEY));
+  } catch {
+    return SMOOTHING_DEFAULT_M;
+  }
+}
+
+export function saveProfileSmoothing(meters: number): void {
+  try {
+    localStorage.setItem(SMOOTHING_KEY, String(meters));
+  } catch {
+    // ohne Speicher gilt die Wahl nur, solange das Fenster offen ist
+  }
+}

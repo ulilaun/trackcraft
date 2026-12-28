@@ -19,6 +19,9 @@ import { CompareMap } from "./CompareMap";
 import { maxDeviation, positioned } from "./compareModel";
 import { Medal } from "../activities/SegmentEfforts";
 import { useSeasons } from "../seasons/useSeasons";
+import { ElevationProfileButton } from "../activities/ElevationProfileButton";
+import { ElevationProfileDialog } from "../activities/ElevationProfileDialog";
+import { hasProfile } from "../activities/elevationProfileModel";
 import { ElevationProfile, ProgressionChart } from "./SegmentCharts";
 import { NameTransferDialog, SegmentDeleteDialog, SegmentEditDialog } from "./SegmentDialogs";
 import {
@@ -58,7 +61,7 @@ export function SegmentDetailPage() {
   const tz = cfg?.timezone;
   const flash = useFlash();
   const [hover, setHover] = useState<number | null>(null);
-  const [dialog, setDialog] = useState<"edit" | "delete" | "names" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "delete" | "names" | "profile" | null>(null);
   // Zeitraum: Art, gewähltes Jahr und gewählte Saison (ohne Wahl laufendes Jahr bzw. Vorgabesaison)
   const [mode, setMode] = useState<BoardPeriod["kind"]>("all");
   const [pickedYear, setPickedYear] = useState<number | null>(null);
@@ -356,7 +359,11 @@ export function SegmentDetailPage() {
             <ActivityMap points={points} tileUrl={cfg.map.tile_url} attribution={cfg.map.attribution} hoverIndex={hover} />
           )}
         </Card>
-        <Card title={t("segment.profile")} className="grid grid-rows-[auto_1fr]">
+        <Card className="grid grid-rows-[auto_1fr]">
+          <div className="mb-3 flex items-center gap-3">
+            <h2 className="flex-1 text-xs font-semibold uppercase tracking-wide text-muted">{t("segment.profile")}</h2>
+            {hasProfile(points) && <ElevationProfileButton onClick={() => setDialog("profile")} />}
+          </div>
           {track.data ? <ElevationProfile points={points} onHover={setHover} /> : <p className="text-muted">{t("state.loading")}</p>}
         </Card>
       </div>
@@ -656,6 +663,7 @@ export function SegmentDetailPage() {
       </>
       )}
 
+      {dialog === "profile" && <ElevationProfileDialog name={s.name} points={points} onClose={() => setDialog(null)} />}
       {dialog === "edit" && <SegmentEditDialog segment={s} onClose={() => setDialog(null)} />}
       {dialog === "names" && <NameTransferDialog segment={s} onClose={() => setDialog(null)} />}
       {dialog === "delete" && <SegmentDeleteDialog segment={s} onClose={() => setDialog(null)} onDeleted={afterDelete} />}

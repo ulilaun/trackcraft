@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { subSportLabel } from "../../utils/sports";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -33,6 +33,8 @@ import { API_BASE } from "../../api/client";
 import { EditDialog } from "./EditDialog";
 import { MergeDialog } from "./MergeDialog";
 import { ElevationDialog } from "./ElevationDialog";
+import { ActivityElevationProfile } from "./ElevationProfileDialog";
+import { hasProfile } from "./elevationProfileModel";
 import { TrimDialog } from "./TrimDialog";
 import { VehicleNote } from "./VehicleNote";
 import { VehicleBadge } from "../../components/VehicleBadge";
@@ -107,7 +109,7 @@ export function ActivityDetailPage() {
   const [hover, setHover] = useState<number | null>(null);
   const [zoomRange, setZoomRange] = useState<[number, number] | null>(null);
   const [zonesOn] = useZonesShown();
-  const [dialog, setDialog] = useState<"edit" | "elevation" | "trim" | "merge" | "delete" | "segment" | "route" | "compare" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "elevation" | "trim" | "merge" | "delete" | "segment" | "route" | "compare" | "profile" | null>(null);
   const [hoverEffort, setHoverEffort] = useState<Effort | null>(null);
   const flash = useFlash();
 
@@ -122,6 +124,8 @@ export function ActivityDetailPage() {
   const a = activity.data?.data;
   const { older, newer } = useNeighbours(a, cfg?.timezone);
   const points = useMemo(() => (track.data ? mergeSections(track.data.data.sections) : []), [track.data]);
+  const profile = useMemo(() => hasProfile(points), [points]);
+  const openProfile = useCallback(() => setDialog("profile"), []);
   const t0 = useMemo(() => (track.data ? trackStartMs(track.data.data.sections) : null), [track.data]);
   const highlight = useMemo(
     () => (hoverEffort ? pointRange(points, t0, hoverEffort.start_time, hoverEffort.end_time) : null),
@@ -359,6 +363,7 @@ export function ActivityDetailPage() {
             powerZones={a.sensors?.power?.zone_set ?? null}
             powerZoneTotals={a.sensors?.power?.zone_seconds ?? null}
             onZoom={setZoomRange}
+            onProfile={profile ? openProfile : undefined}
           />
         </Card>
       )}
@@ -424,6 +429,7 @@ export function ActivityDetailPage() {
         />
       )}
       {dialog === "compare" && <CompareDialog activity={a} timeZone={cfg?.timezone} onClose={() => setDialog(null)} />}
+      {dialog === "profile" && <ActivityElevationProfile id={a.id} name={a.title} onClose={() => setDialog(null)} />}
       {dialog === "delete" && (
         <DeleteDialog activity={a} timeZone={cfg?.timezone} onClose={() => setDialog(null)} onDeleted={afterDelete} />
       )}
