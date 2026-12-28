@@ -153,14 +153,23 @@ export function RouteView(props: ViewProps & { climbs: Climb[] }) {
       });
     const unitTotal = toDistance(total);
     const kmStep = niceStep(unitTotal, Math.max(2, Math.floor(width / 55)));
+    // Kilometer der Gipfel in der Leiste, die größten Anstiege zuerst; runde Kilometer nur, wo noch Platz ist
+    const peaks: { x: number; y: number; label: string | null }[] = [];
+    const taken = [side + 8, width - side - 40];
+    for (const c of [...climbs].sort((a, b) => b.heightM - a.heightM)) {
+      const [x, y] = at(c.to);
+      const free = taken.every((u) => Math.abs(u - x) >= 38);
+      if (free) taken.push(x);
+      peaks.push({ x, y, label: free ? num(toDistance(pts[c.to]!.d), 1) : null });
+    }
     const ticks: number[] = [];
     for (let k = 1; k * kmStep < unitTotal; k++) {
       const x = frame.x(fromDistance(k * kmStep));
-      if (x > side + 34 && x < width - side - 74) ticks.push(k * kmStep);
+      if (x > side + 34 && x < width - side - 74 && taken.every((u) => Math.abs(u - x) >= 38)) ticks.push(k * kmStep);
     }
-    return { frame, outline, edges, marks, ticks, digits: kmStep < 1 ? Math.ceil(-Math.log10(kmStep)) : 0 };
+    return { frame, outline, edges, marks, peaks, ticks, digits: kmStep < 1 ? Math.ceil(-Math.log10(kmStep)) : 0 };
   }, [pts, ele, climbs, width, height, compact, last, total]);
-  const { frame, outline, edges, marks, ticks, digits } = model;
+  const { frame, outline, edges, marks, peaks, ticks, digits } = model;
   const bar = height - frame.bottom;
   const x0 = frame.left;
   const x1 = width - frame.right;
@@ -169,6 +178,9 @@ export function RouteView(props: ViewProps & { climbs: Climb[] }) {
       <BodyGradient id={id} />
       <path d={`M${x0} ${bar}L${path(outline)}V${bar}Z`} fill={`url(#${id})`} />
       <rect x={x0} y={bar} width={x1 - x0} height={30} fill="var(--tc-profile-bar)" />
+      {peaks.map((p) => (
+        <line key={p.x} data-testid="profile-peak" x1={p.x} x2={p.x} y1={p.y} y2={bar} stroke="#fff" strokeOpacity={0.75} strokeWidth={1.2} />
+      ))}
       {edges.map((e, i) => (
         <g key={i} fill="none" strokeLinejoin="round">
           <path d={`M${path(e.all)}`} stroke="var(--tc-profile-rim)" strokeWidth={9} />
@@ -212,10 +224,17 @@ export function RouteView(props: ViewProps & { climbs: Climb[] }) {
           0
         </text>
         {ticks.map((k) => (
-          <text key={k} x={frame.x(fromDistance(k))} y={bar + 20} textAnchor="middle">
+          <text key={k} x={frame.x(fromDistance(k))} y={bar + 20} textAnchor="middle" fontWeight={400} opacity={0.65}>
             {num(k, digits)}
           </text>
         ))}
+        {peaks.map((p) =>
+          p.label ? (
+            <text key={p.x} x={p.x} y={bar + 20} textAnchor="middle">
+              {p.label}
+            </text>
+          ) : null,
+        )}
         <text x={x1 - 6} y={bar + 20} textAnchor="end">
           {distWithUnit(total, 1)}
         </text>

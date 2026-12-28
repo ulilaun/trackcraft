@@ -32,6 +32,7 @@ it("zeigt die ganze Strecke, nach Auswahl den Anstieg mit Prozentwerten je Kilom
   expect(screen.getByRole("dialog", { name: "Höhenprofil: Runde" })).toBeInTheDocument();
   expect(screen.getByRole("img", { name: /^Höhenprofil über 7,0 km, Anstiege: 1/ })).toBeInTheDocument();
   expect(screen.getAllByTestId("profile-mark")).toHaveLength(1);
+  expect(screen.getAllByTestId("profile-peak")).toHaveLength(1);
   const climb = screen.getByRole("button", { name: /Kategorie 3/ });
   fireEvent.click(climb);
   expect(climb).toHaveAttribute("aria-pressed", "true");

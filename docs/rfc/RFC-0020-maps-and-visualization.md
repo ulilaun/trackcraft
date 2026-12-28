@@ -43,9 +43,9 @@ Messung vom 27.12.2026 (fertige Seite, 3000 Linien aus Demo-Touren im selben Geb
 Eigenes großes Fenster, auch im Vollbild. Es öffnet über einen Knopf am Verlauf einer Aktivität und am Höhenprofil von Segmenten und Strecken, vorerst nicht im Vergleich zweier Aktivitäten. Ohne Höhen gibt es den Knopf nicht. Der Verlauf (`ActivityChart`) bleibt, wie er ist.
 
 **Ansichten**
-- **Ganze Strecke**: Silhouette mit Kilometerleiste. Orte und Pässe stehen senkrecht mit Höhe darüber, Anstiege mit Kategorie tragen ein Zeichen, dazu Länge und Ø Steigung.
+- **Ganze Strecke**: Silhouette mit Kilometerleiste. Orte und Pässe stehen senkrecht mit Höhe darüber, an jedem Gipfel eine senkrechte Linie bis zur Leiste mit dem Kilometer (Uli, 28.12.2026), Anstiege mit Kategorie tragen ein Zeichen, dazu Länge und Ø Steigung.
 - **Einzelner Anstieg** (Auswahl aus der Liste darunter): schräg gestellter Block, die Straße obenauf in der Farbe der Steigung, die Prozentwerte je Kilometer auf der Front, unter 3,5 km je 500 m.
-- **3D**: blauer Körper entlang des Streckenverlaufs, obenauf die Straße als breite Linie in der Farbe der Steigung (bergab grau), drehbar und zoombar, Überhöhung per Regler. Auf Canvas ohne zusätzliche Bibliothek und ohne Geländedaten. Fährt die Aktivität dieselbe Straße mehrmals, zeigt die ganze Strecke dort nur die erste Durchfahrt; ein ausgewählter Anstieg erscheint immer in seiner Richtung.
+- **3D**: blauer Körper entlang des Streckenverlaufs, obenauf die Straße in der Farbe der Steigung (bergab grau), genau so breit wie der Körper, damit nichts übersteht (Uli, 28.12.2026), drehbar und zoombar, Überhöhung per Regler. Auf Canvas ohne zusätzliche Bibliothek und ohne Geländedaten. Fährt die Aktivität dieselbe Straße mehrmals, zeigt die ganze Strecke dort nur die erste Durchfahrt; ein ausgewählter Anstieg erscheint immer in seiner Richtung.
 
 **Gestaltung**: eigene Farben und Zeichen im TrackCraft-Design, hell und dunkel. Der Aufbau folgt dem, was bei Etappenprofilen üblich ist; Logos, Schriften und Originalgrafiken von Rennveranstaltern kommen nicht ins Repository. Körper und Block sind in allen Ansichten im TrackCraft-Blau, die Kilometerleiste dunkelblau; die Steigung färbt nur die Straße, in Blautönen von hell (flach) bis dunkel (steil) (Uli, 28.12.2026).
 

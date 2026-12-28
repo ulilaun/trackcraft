@@ -47,6 +47,66 @@ export function repeated(pts: readonly ProfilePoint[], pos: readonly { x: number
   });
 }
 
+type Point = { x: number; y: number };
+
+export interface Ribbon {
+  left: Point[];
+  right: Point[];
+  /** Helligkeit der Wand je Punkt nach der Richtung der Straße, 0,78 bis 1. */
+  light: number[];
+}
+
+/**
+ * Linke und rechte Kante der Straße, `width` Meter auseinander. Lage und Richtung sind über die Breite gemittelt, sonst
+ * faltet sich das Band in Kehren, die enger sind als es selbst.
+ */
+export function ribbon(line: readonly Point[], dist: readonly number[], width: number): Ribbon {
+  const n = line.length;
+  const mean: Point[] = [];
+  let lo = 0;
+  let hi = 0;
+  let sx = 0;
+  let sy = 0;
+  for (let i = 0; i < n; i++) {
+    // zu den Enden hin schmaler, damit Start und Ziel an ihrer Stelle bleiben
+    const half = Math.min(width * 0.8, dist[i]! - dist[0]!, dist[n - 1]! - dist[i]!);
+    while (hi < n && dist[hi]! <= dist[i]! + half) {
+      sx += line[hi]!.x;
+      sy += line[hi++]!.y;
+    }
+    while (hi - 1 > i && dist[hi - 1]! > dist[i]! + half) {
+      sx -= line[--hi]!.x;
+      sy -= line[hi]!.y;
+    }
+    while (lo < i && dist[lo]! < dist[i]! - half) {
+      sx -= line[lo]!.x;
+      sy -= line[lo++]!.y;
+    }
+    while (lo > 0 && dist[lo - 1]! >= dist[i]! - half) {
+      sx += line[--lo]!.x;
+      sy += line[lo]!.y;
+    }
+    mean.push({ x: sx / (hi - lo), y: sy / (hi - lo) });
+  }
+  const out: Ribbon = { left: [], right: [], light: [] };
+  let dir: Point = { x: 1, y: 0 };
+  for (let i = 0; i < n; i++) {
+    let a = i;
+    let b = i;
+    while (a > 0 && dist[i]! - dist[a]! < width / 2) a--;
+    while (b < n - 1 && dist[b]! - dist[i]! < width / 2) b++;
+    const dx = mean[b]!.x - mean[a]!.x;
+    const dy = mean[b]!.y - mean[a]!.y;
+    const len = Math.hypot(dx, dy);
+    if (len > 0) dir = { x: dx / len, y: dy / len }; // im Stand gilt die letzte Richtung
+    const p = mean[i]!;
+    out.left.push({ x: p.x - (dir.y * width) / 2, y: p.y + (dir.x * width) / 2 });
+    out.right.push({ x: p.x + (dir.y * width) / 2, y: p.y - (dir.x * width) / 2 });
+    out.light.push(0.78 + 0.22 * Math.min(1, Math.abs(dir.y * 0.45 + dir.x * 0.9)));
+  }
+  return out;
+}
+
 export interface Camera {
   /** Drehung um die Hochachse und Blickwinkel von oben (π/2 = senkrecht), im Bogenmaß. */
   azimuth: number;

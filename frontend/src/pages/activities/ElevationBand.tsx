@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 import { useIsDark } from "../../hooks/useTheme";
 import { t } from "../../i18n";
 import { fromDistance } from "../../utils/format";
-import { CAMERA_START, positions, project, repeated, turn, zoomBy, type Camera } from "./elevationBandModel";
+import { CAMERA_START, positions, project, repeated, ribbon, turn, zoomBy, type Camera, type Ribbon } from "./elevationBandModel";
 import { GRADE_CLASSES, extent, gradeAt, profileBase, type Climb, type ProfilePoint } from "./elevationProfileModel";
 
 /** Mehr Stücke sieht man nicht, sie machen nur das Drehen zäh. */
@@ -32,25 +32,27 @@ export function ElevationBand({ pts, ele, smoothingM, width, height, climb, exag
   /** Alles, was nicht vom Blickwinkel abhängt. */
   const scene = useMemo(() => {
     if (!pos) return null;
-    // beim einzelnen Anstieg etwas Straße davor und danach, damit Fuß und Gipfel erkennbar sind
-    const pad = climb ? climb.lengthM * 0.06 : 0;
-    let a = climb?.from ?? 0;
-    let b = climb?.to ?? pts.length - 1;
-    if (climb) {
-      while (a > 0 && pts[climb.from]!.d - pts[a]!.d < pad) a--;
-      while (b < pts.length - 1 && pts[b]!.d - pts[climb.to]!.d < pad) b++;
-    }
+    // Der einzelne Anstieg ohne Straße davor und danach: nach einer Wende läge sie auf ihm und mischte die Farben
+    const a = climb?.from ?? 0;
+    const b = climb?.to ?? pts.length - 1;
     const step = Math.max(1, Math.ceil((b - a) / MAX_PARTS));
     const idx: number[] = [];
     for (let i = a; i < b; i += step) idx.push(i);
     idx.push(b);
     const [lo, hi] = extent(ele, a, b);
     const base = climb ? lo - 20 : profileBase(lo, hi);
-    const half = Math.max(smoothingM / 2, 50, (pts[b]!.d - pts[a]!.d) / 300);
+    const half = Math.max(smoothingM / 2, 100, (pts[b]!.d - pts[a]!.d) / 300);
     const parts = idx.slice(1).flatMap((_, j) => (climb || (!repeats[idx[j]!] && !repeats[idx[j + 1]!]) ? [j] : []));
     const grades = idx.map((i) => gradeAt(pts, ele, i, half));
-    return { idx, base, parts, grades };
-  }, [pts, ele, pos, repeats, climb, smoothingM]);
+    // Der Körper ist so breit wie die Straße: gut sichtbar statt maßstäblich, fest gegenüber Drehung
+    const line = idx.map((i) => pos[i]!);
+    const [x0, x1] = extent(line.map((p) => p.x), 0, line.length - 1);
+    const [y0, y1] = extent(line.map((p) => p.y), 0, line.length - 1);
+    const size = Math.max(x1 - x0, y1 - y0, 1);
+    const pixels = width < 600 ? 9 : climb ? 18 : 13;
+    const road = ribbon(line, idx.map((i) => pts[i]!.d), (pixels * size) / Math.max(width, 200));
+    return { idx, base, parts, grades, road };
+  }, [pts, ele, pos, repeats, climb, smoothingM, width]);
 
   useEffect(() => {
     const el = canvas.current;
@@ -128,6 +130,7 @@ interface Drawing {
   base: number;
   parts: number[];
   grades: number[];
+  road: Ribbon;
   pos: { x: number; y: number }[];
   ele: number[];
   width: number;
@@ -141,9 +144,9 @@ type Rgb = [number, number, number];
 const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb;
 const shade = (c: Rgb, light: number) => `rgb(${c.map((v) => Math.round(v * light)).join(" ")})`;
 
-/** Malt von hinten nach vorn; jedes Stück ist eine Wand mit der Straße auf der Oberkante. */
+/** Malt von hinten nach vorn; jedes Stück ist ein Quader, seine Oberseite die Straße. So ragt sie nie über den Körper hinaus. */
 function draw(c: CanvasRenderingContext2D, s: Drawing) {
-  const { idx, pos, ele, width: w, height: h, camera, single } = s;
+  const { idx, ele, width: w, height: h, camera } = s;
   const css = getComputedStyle(document.documentElement);
   const color = (name: string) => css.getPropertyValue(name).trim();
   const ratio = window.devicePixelRatio || 1;
@@ -151,10 +154,12 @@ function draw(c: CanvasRenderingContext2D, s: Drawing) {
   c.canvas.height = Math.round(h * ratio);
   c.setTransform(ratio, 0, 0, ratio, 0, 0);
 
-  const top = idx.map((i) => project(camera, pos[i]!.x, pos[i]!.y, (ele[i]! - s.base) * s.exaggeration));
-  const foot = idx.map((i) => project(camera, pos[i]!.x, pos[i]!.y, 0));
+  const z = idx.map((i) => (ele[i]! - s.base) * s.exaggeration);
+  const edge = (side: { x: number; y: number }[], up: boolean) => side.map((p, j) => project(camera, p.x, p.y, up ? z[j]! : 0));
+  const [topL, topR] = [edge(s.road.left, true), edge(s.road.right, true)];
+  const [footL, footR] = [edge(s.road.left, false), edge(s.road.right, false)];
   let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
-  for (const [x, y] of [...top, ...foot]) {
+  for (const [x, y] of [...topL, ...topR, ...footL, ...footR]) {
     x0 = Math.min(x0, x);
     x1 = Math.max(x1, x);
     y0 = Math.min(y0, y);
@@ -173,32 +178,12 @@ function draw(c: CanvasRenderingContext2D, s: Drawing) {
   const down = color("--tc-grade-down");
   const classes = GRADE_CLASSES.map((g) => ({ below: g.below, color: color(g.color.slice(4, -1)) }));
   const roadColor = s.grades.map((g) => (g < DOWNHILL_PCT ? down : classes.find((k) => g < k.below)!.color));
-  const roadWidth = w < 600 ? 6 : single ? 13 : 9;
-  // Licht nach der Richtung der Straße, über mehrere Stücke gemittelt, sonst flimmert die Wand gestreift
-  const reach = single ? 2 : 5;
-  const drawn = new Set<number>();
-  const road = (j: number, width: number, style: string) => {
-    c.strokeStyle = style;
-    c.lineWidth = width;
-    c.beginPath();
-    c.moveTo(X(top[j]!), Y(top[j]!));
-    c.lineTo(X(top[j + 1]!), Y(top[j + 1]!));
-    c.stroke();
-  };
   c.lineCap = "round";
   c.lineJoin = "round";
-  const depth = (j: number) => top[j]![2] + top[j + 1]![2];
-  for (const j of [...s.parts].sort((a, b) => depth(b) - depth(a))) {
-    const [p, q, r, u] = [top[j]!, top[j + 1]!, foot[j + 1]!, foot[j]!];
-    const from = pos[idx[Math.max(0, j - reach)]!]!;
-    const to = pos[idx[Math.min(idx.length - 1, j + 1 + reach)]!]!;
-    const n = Math.hypot(to.x - from.x, to.y - from.y) || 1;
-    const lit = 0.78 + 0.22 * Math.min(1, Math.abs(((to.y - from.y) * 0.45 + (to.x - from.x) * 0.9) / n));
-    const wall = c.createLinearGradient(0, Math.min(Y(p), Y(q)), 0, Math.max(Y(r), Y(u)) + 1);
-    wall.addColorStop(0, shade(light, lit));
-    wall.addColorStop(1, shade(deep, lit));
-    c.fillStyle = c.strokeStyle = wall;
-    c.lineWidth = 0.8;
+  type P = readonly number[];
+  const face = (p: P, q: P, r: P, u: P, fill: string | CanvasGradient) => {
+    c.fillStyle = c.strokeStyle = fill;
+    c.lineWidth = 0.8; // schließt die Haarlinien zwischen den Stücken
     c.beginPath();
     c.moveTo(X(p), Y(p));
     c.lineTo(X(q), Y(q));
@@ -207,17 +192,40 @@ function draw(c: CanvasRenderingContext2D, s: Drawing) {
     c.closePath();
     c.fill();
     c.stroke();
-    // Der Rand eines Stücks überdeckt die Enden schon gemalter Nachbarn: deren Farbe danach noch einmal
-    road(j, roadWidth + 3, rim);
-    for (const dir of [-1, 1]) {
-      let len = 0;
-      for (let k = j + dir; drawn.has(k) && len < roadWidth + 6; k += dir) {
-        road(k, roadWidth, roadColor[k]!);
-        len += Math.hypot(X(top[k + 1]!) - X(top[k]!), Y(top[k + 1]!) - Y(top[k]!));
-      }
-    }
-    road(j, roadWidth, roadColor[j]!);
-    drawn.add(j);
+  };
+  /** Wand von der Oberkante p–q bis zum Boden r–u; `lit` hellt je nach Richtung auf. */
+  const wall = (p: P, q: P, r: P, u: P, lit: number) => {
+    const g = c.createLinearGradient(0, Math.min(Y(p), Y(q)), 0, Math.max(Y(r), Y(u)) + 1);
+    g.addColorStop(0, shade(light, lit));
+    g.addColorStop(1, shade(deep, lit));
+    face(p, q, r, u, g);
+  };
+  const curb = (p: P, q: P) => {
+    c.strokeStyle = rim;
+    c.lineWidth = 1.2;
+    c.beginPath();
+    c.moveTo(X(p), Y(p));
+    c.lineTo(X(q), Y(q));
+    c.stroke();
+  };
+  const present = new Set(s.parts);
+  const depth = (j: number) => footL[j]![2] + footR[j]![2] + footL[j + 1]![2] + footR[j + 1]![2];
+  for (const j of [...s.parts].sort((a, b) => depth(b) - depth(a))) {
+    const k = j + 1;
+    // Offene Enden (Start, Ziel, Beginn einer Wiederholung) bekommen eine Stirnseite
+    const ends = [!present.has(j - 1) ? j : -1, !present.has(k) ? k : -1].filter((e) => e >= 0);
+    const sides = [
+      { top: topL, foot: footL },
+      { top: topR, foot: footR },
+    ].sort((a, b) => b.foot[j]![2] + b.foot[k]![2] - a.foot[j]![2] - a.foot[k]![2]);
+    const lit = s.road.light[j]!;
+    wall(sides[0]!.top[j]!, sides[0]!.top[k]!, sides[0]!.foot[k]!, sides[0]!.foot[j]!, lit * 0.85);
+    for (const e of ends) wall(topL[e]!, topR[e]!, footR[e]!, footL[e]!, 0.8);
+    wall(sides[1]!.top[j]!, sides[1]!.top[k]!, sides[1]!.foot[k]!, sides[1]!.foot[j]!, lit);
+    face(topL[j]!, topL[k]!, topR[k]!, topR[j]!, roadColor[j]!);
+    curb(topL[j]!, topL[k]!);
+    curb(topR[j]!, topR[k]!);
+    for (const e of ends) curb(topL[e]!, topR[e]!);
   }
 
   north(c, camera, w - 40, h - 40, color("--tc-muted"));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAMERA_START, positions, project, repeated, turn, zoomBy } from "./elevationBandModel";
+import { CAMERA_START, positions, project, repeated, ribbon, turn, zoomBy } from "./elevationBandModel";
 import { profileBase, type ProfilePoint } from "./elevationProfileModel";
 
 /** 2 km nach Norden und zurück, alle 20 m; `back` hebt den Rückweg an. */
@@ -34,6 +34,23 @@ describe("repeated", () => {
   it("behält Straßen übereinander, etwa in Kehren", () => {
     const p = outAndBack(40);
     expect(repeated(p, positions(p)!).some(Boolean)).toBe(false);
+  });
+});
+
+describe("ribbon", () => {
+  it("legt die Kanten beidseits der Straße, Start und Ziel bleiben an ihrer Stelle", () => {
+    const line = Array.from({ length: 21 }, (_, i) => ({ x: i * 10, y: 0 }));
+    const r = ribbon(line, line.map((p) => p.x), 40);
+    line.forEach((p, i) => {
+      expect(r.left[i]!.x).toBeCloseTo(p.x);
+      expect(r.left[i]!.y).toBeCloseTo(20);
+      expect(r.right[i]!.y).toBeCloseTo(-20);
+    });
+  });
+  it("bleibt in Kehren und im Stand überall gleich breit", () => {
+    const line = [...Array.from({ length: 50 }, (_, i) => ({ x: i * 10, y: 0 })), { x: 490, y: 0 }, ...Array.from({ length: 50 }, (_, i) => ({ x: 490 - i * 10, y: 5 }))];
+    const r = ribbon(line, line.map((_, i) => i * 10), 60);
+    r.left.forEach((l, i) => expect(Math.hypot(l.x - r.right[i]!.x, l.y - r.right[i]!.y)).toBeCloseTo(60));
   });
 });
 
