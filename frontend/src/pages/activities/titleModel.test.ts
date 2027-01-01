@@ -20,7 +20,7 @@ describe("titleModel", () => {
     const list = similarTitles([
       like("Selten", 0.951, 0.99),
       like("Oft", 0.949, 1, "2026-10-01T09:00:00.000Z"),
-      like("Oft", 0.8, 0.9, "2026-11-01T09:00:00.000Z"),
+      like("Oft", 0.9, 0.92, "2026-11-01T09:00:00.000Z"),
       like("Beste", 1, 0.99),
     ]);
     expect(list.map((s) => s.title)).toEqual(["Beste", "Oft", "Selten"]);
@@ -28,7 +28,7 @@ describe("titleModel", () => {
   });
 
   it("lässt zu geringe Übereinstimmung und Ersatztitel weg, höchstens fünf", () => {
-    expect(similarTitles([like("Halb", 1, 0.74), like("Genau", 0.75, 1), like("Rennrad 02.07.2023 10:02", 1, 1)]).map((s) => s.title)).toEqual(["Genau"]);
+    expect(similarTitles([like("Knapp", 1, 0.89), like("Genau", 0.9, 1), like("Rennrad 02.07.2023 10:02", 1, 1)]).map((s) => s.title)).toEqual(["Genau"]);
     expect(similarTitles(Array.from({ length: 8 }, (_, i) => like(`T${i}`, 1, 1)))).toHaveLength(5);
   });
 });

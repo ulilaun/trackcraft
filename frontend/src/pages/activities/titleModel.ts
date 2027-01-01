@@ -1,8 +1,8 @@
 // Titel vorschlagen (#196): Name der erkannten Strecke, sonst Titel ähnlicher Aktivitäten; reine Logik ohne React.
 import type { CompareCandidate, Effort } from "../../api/client";
 
-/** Ab diesem Anteil (kleinerer beider Richtungen) zählt eine Aktivität als Vorlage für den Titel. */
-export const TITLE_MIN_OVERLAP = 0.75;
+/** Ab diesem Anteil (kleinerer beider Richtungen) zählt eine Aktivität als Vorlage für den Titel (Uli 01.01.2027, #201). */
+export const TITLE_MIN_OVERLAP = 0.9;
 /** Höchstens so viele Titel zur Auswahl. */
 export const TITLE_LIMIT = 5;
 
