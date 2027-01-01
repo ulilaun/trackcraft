@@ -105,8 +105,10 @@ export function OverviewMap({ shapes, view, viewKey, fitKey, highlight, tileUrl,
   }, [map, highlight]);
 
   return (
-    <div ref={frame} className="tc-map-frame relative h-full">
-      <div ref={el} className={`h-full w-full overflow-hidden rounded-xl ${view === "heatmap" ? "tc-heat-tiles" : ""}`} data-testid="overview-map" />
+    // Die Klasse der Heatmap gehört an den Rahmen: Leaflet setzt eigene Klassen auf die Karte, und ändert React dort
+    // `className`, gehen sie verloren und die Kacheln verschwinden.
+    <div ref={frame} className={`tc-map-frame relative h-full ${view === "heatmap" ? "tc-heat-tiles" : ""}`}>
+      <div ref={el} className="h-full w-full overflow-hidden rounded-xl" data-testid="overview-map" />
       {view === "heatmap" && max > 0 && (
         <div className="pointer-events-none absolute bottom-6 left-3 z-10 rounded-lg border border-line bg-card/90 px-3 py-2 text-xs shadow-sm" data-testid="heat-legend">
           <div className="mb-1 text-muted">{t("map.legend")}</div>
