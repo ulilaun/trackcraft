@@ -68,7 +68,7 @@ Nutzt du auch den Abruf aus Garmin Connect (Einstellungen → Quellen), kommt es
    ohne Zeitangabe warten auf deine Entscheidung.
 4. Die Seite während des Hochladens offen lassen. Bei mehreren tausend Aktivitäten dauert das einige Minuten. Offene
    Entscheidungen verfallen nach 24 Stunden; importierst du das ZIP danach noch einmal, gelten schon gespeicherte
-   Aktivitäten als „bereits importiert“.
+   Aktivitäten als „bereits vorhanden“.
 
 **Nur einen Teil importieren:** Das ZIP entpacken und `activities.csv` zusammen mit den gewünschten Dateien aus
 `activities/` auswählen. Die gepackten `.fit.gz`- und `.gpx.gz`-Dateien nimmt TrackCraft direkt an, du musst sie
@@ -95,7 +95,7 @@ Abgewiesene Dateien stehen mit Grund in der Liste, zum Beispiel beschädigte Dat
   vom Gerät und dieselbe Fahrt aus dem Strava-Export sind für TrackCraft zwei verschiedene Dateien. Die
   Duplikaterkennung (Start ±60 s, Gesamtzeit und Distanz ±5 %) erkennt sie trotzdem.
 - Hast du eine Aktivität doppelt zu Strava hochgeladen, steckt sie auch doppelt im Export. TrackCraft erkennt das:
-  Eine bytegleiche Datei wird als „bereits importiert“ übersprungen, eine ähnliche landet als vermutetes Duplikat in
+  Eine bytegleiche Datei wird als „bereits vorhanden“ übersprungen, eine ähnliche landet als vermutetes Duplikat in
   der Einzelentscheidung.
 - Distanz und Zeit rechnet TrackCraft selbst aus den Messpunkten. Sie können von den Werten in Strava abweichen, vor
   allem wenn du die Aktivität in Strava zugeschnitten oder bearbeitet hast; im Export steckt die hochgeladene Fassung.

@@ -48,7 +48,7 @@ Alle Bilder zeigen erfundene Beispieldaten auf Mallorca ([scripts/demo](scripts/
 - Detailseite mit Kennzahlen, Karte (OpenStreetMap) und Verlauf mit zwei wählbaren Kurven (Höhe, Geschwindigkeit, Puls, Leistung, Trittfrequenz), Karte und Verlauf mit gemeinsamer Markierung; Glättung je Werteklasse (ungeglättet, leicht, stark), im Vergleich ebenso; Karten am PC und Tablet auch im Vollbild.
 - **Zonen:** farbige Puls- oder Leistungszonen hinter der Kurve und die Zeit je Zone darunter, auch für einen herangezoomten Ausschnitt; die Karte zeigt die Linie dann in den Zonenfarben. Den Ausschnitt wählt man über eine Schiene mit Griffen unter dem Diagramm, auch per Touch, die Karte hebt ihn hervor.
 - **Leistung:** Kacheln mit Ø und max. Leistung, NP, Arbeit (kJ), IF und TSS sowie Ø Trittfrequenz (beim Laufen Schrittfrequenz).
-- Titel, Sportart, Ort, Beschreibung und Zeit bearbeiten; ein leerer Ort wird aus deinen anderen Aktivitäten oder per OpenStreetMap vorgeschlagen. Löschen mit Vorschau, was dabei wegfällt.
+- Titel, Sportart, Ort, Beschreibung und Zeit bearbeiten; ein leerer Ort wird aus deinen anderen Aktivitäten oder per OpenStreetMap vorgeschlagen, ein Titel auf Knopfdruck aus der erkannten Strecke oder sehr ähnlichen Aktivitäten. Löschen mit Vorschau, was dabei wegfällt.
 - Zwei ähnliche Aktivitäten vergleichen: Kacheln mit dem Unterschied, beide Tracks auf einer Karte mit den gemeinsamen Segmenten daneben, Diagramm beider Aktivitäten über der Distanz synchron zur Karte, mit Pulszonen und auch für Leistung und Trittfrequenz.
 - Track zuschneiden: Start oder Ende abschneiden (Aufzeichnung im Auto vergessen) oder einen Abschnitt als Lücke ausschneiden; nur Punkte wegnehmen, sichtbar markiert, jederzeit zurücknehmbar. Das Profil zeigt dabei Höhe oder Geschwindigkeit über Zeit oder Distanz und zoomt auf die Auswahl; ein erkannter Fahrzeugabschnitt ist hervorgehoben und lässt sich mit einem Klick auswählen.
 - **Bewegungszeit:** Pausen werden erkannt und zählen nicht im Schnitt, in Summen und im Plan; die Gesamtzeit steht daneben.
@@ -181,7 +181,8 @@ die Schlüsseldatei `secrets.key` mitnehmen (siehe Betriebsanleitung), sonst mus
 **Was verlässt mein Netz?**
 Nur die Abrufe von Kartenkacheln (Browser → OpenStreetMap oder dein Anbieter), der abschaltbare Ortsvorschlag
 (Server → Nominatim, gerundete Startkoordinate), beim Höhe-Korrigieren das abschaltbare Laden einer Höhenmodell-Kachel
-(Server → Copernicus, nur das Gebiet, kein Track) und, falls eingerichtet, der Abruf bei Garmin Connect (Aktivitäten und auf Wunsch Gesundheitswerte). Keine
+(Server → Copernicus, nur das Gebiet, kein Track) und, falls eingerichtet, der Abruf bei Garmin Connect (Aktivitäten und auf Wunsch Gesundheitswerte). Verbindest du einen
+KI-Assistenten, geht an dessen Anbieter, was er aus den freigegebenen Bereichen liest. Keine
 Telemetrie, keine Konten, keine Cloud.
 
 **Läuft es auf einem Raspberry Pi oder NAS?**
