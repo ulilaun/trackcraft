@@ -59,10 +59,24 @@ async fn index(State(s): State<Arc<Server>>) -> axum::Json<Value> {
     axum::Json(json!({ "tiles": [format!("{}/stand/{{z}}/{{x}}/{{y}}.pbf", s.base.lock().unwrap())] }))
 }
 
+/// Zählt einen laufenden Abruf; auch ein abgebrochener endet so, denn axum verwirft dann den Handler mitten im Warten.
+struct Running(Arc<Server>);
+impl Running {
+    fn start(s: Arc<Server>) -> Self {
+        s.most.fetch_max(s.now.fetch_add(1, SeqCst) + 1, SeqCst);
+        Self(s)
+    }
+}
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.0.now.fetch_sub(1, SeqCst);
+    }
+}
+
 async fn tile(State(s): State<Arc<Server>>, Path((z, x, y)): Path<(u32, u32, String)>) -> Response {
-    s.most.fetch_max(s.now.fetch_add(1, SeqCst) + 1, SeqCst);
+    let running = Running::start(s.clone());
     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    s.now.fetch_sub(1, SeqCst);
+    drop(running);
     s.tiles.lock().unwrap().push(format!("{z}/{x}/{y}"));
     if s.broken.load(SeqCst) {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
@@ -172,6 +186,10 @@ async fn names_near_the_track_are_loaded_once_and_can_be_switched_off() {
     // Dienst gestört: Antwort ohne Namen, beim nächsten Mal ein neuer Versuch
     f.server.broken.store(true, SeqCst);
     assert_eq!(places(&f, &id).await, ("unavailable".into(), vec![]));
+    // Der erste Fehler bricht die übrigen Abrufe ab; erst wenn sie auch hier beendet sind, zählt die nächste Messung
+    while f.server.now.load(SeqCst) > 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
     f.server.broken.store(false, SeqCst);
     f.server.tiles.lock().unwrap().clear();
 
