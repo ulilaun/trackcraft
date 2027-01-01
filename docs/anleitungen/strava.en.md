@@ -57,7 +57,7 @@ If you also use the Garmin Connect download (Settings → Sources), the order ma
 
 ## 4. Import into TrackCraft
 
-1. Open the **Data** page in TrackCraft (tab **Download & import**).
+1. Open the **Data** page in TrackCraft (section **Download & import**).
 2. Drag the ZIP from Strava as it is into the drop area or pick it with **Select files**. TrackCraft recognises the
    export by `activities.csv` and tells you up front how many activities will be imported and how many are skipped
    (TCX files and activities without a file).
