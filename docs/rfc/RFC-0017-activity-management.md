@@ -84,13 +84,15 @@ Der Ortsvorschlag (unten) nimmt weiter den ersten gespeicherten Punkt.
 6. **Original-Download** (RFC-0019): ein ZIP mit den Originalen aller Teile (Uli 17.12.); GPX gibt es weiterhin für die ganze Fahrt.
 7. **„Wieder trennen“** (`DELETE /activities/{id}/merge`) legt alle Teile auf einmal mit ihrer alten ID und ihren Werten wieder an und gibt ihnen Abschnitte, Garmin-Einträge und geplante Einheit zurück; die erste bekommt ihre Werte von vor dem ersten Zusammenfügen. Schnitte und Höhenkorrektur der zusammengefügten Fahrt entfallen dabei, weil sie zu Punkten mehrerer Teile gehören. Löschen einer zusammengefügten Aktivität löscht alle Teile samt ihrer Originale, soweit nichts anderes darauf zeigt.
 
-## Ähnliche Aktivitäten beim Vergeben des Titels
+## Titel vorschlagen
 
-#190, Uli 28.12.2026. Wer eine Aktivität neu hinzufügt, möchte wissen, ob er sie oder eine ähnliche schon einmal gefahren ist und wie sie damals hieß, auch wenn es dafür keine Strecke gibt. Im Bearbeiten-Dialog steht bei Aktivitäten mit GPS-Punkten unter dem Titel der Knopf **„Ähnliche Aktivitäten suchen“**. Gesucht wird erst nach dem Klick, nie von selbst.
+#190, Uli 28.12.2026; neu gefasst in #196, Uli 01.01.2027. Nach dem Import bekommt eine Aktivität ihren Titel meist im Bearbeiten-Dialog. Bei Aktivitäten mit GPS-Punkten sitzt rechts im Titelfeld ein Symbol (Stift mit Sternen, **„Titel vorschlagen“**). Gesucht wird erst nach dem Klick, gespeichert erst mit „Speichern“.
 
-- Suche und Kriterien wie bei „Vergleichen mit …“ (`GET /activities/{id}/compare-candidates`, RFC-0006 „Zwei Aktivitäten vergleichen“), größte Überdeckung zuerst. Ohne Treffer steht ein Hinweis statt der Liste.
-- Jeder Eintrag zeigt Titel, Datum, Distanz, Bewegungszeit und Überdeckung. Ein Klick übernimmt den Titel ins Eingabefeld; gespeichert wird erst mit „Speichern“.
-- Das Symbol daneben öffnet die Aktivität in einem neuen Tab, damit Eingaben im Dialog erhalten bleiben.
+1. **Erkannte Strecke:** Hat die Aktivität einen gültigen Versuch auf einer Strecke, kommt deren Name ins Feld, bei mehreren der Name der längsten (wie „Name beim Import“, RFC-0016).
+2. **Ähnliche Aktivitäten:** Sonst zählen die Titel der Kandidaten aus `GET /activities/{id}/compare-candidates` (RFC-0006 „Zwei Aktivitäten vergleichen“) ab 75 % Überdeckung in beide Richtungen. Jeder Titel steht einmal da, höchstens fünf: beste Überdeckung in ganzen Prozent zuerst, dann der häufigste, dann der neueste. Ersatztitel des Imports (RFC-0008 Abschnitt 6) werden nicht vorgeschlagen.
+3. Ein einziger Vorschlag kommt direkt ins Feld, mehrere stehen darunter zur Auswahl, mit Überdeckung, Anzahl und Datum. Ohne Vorschlag sagt das ein Hinweis.
+
+Später (ab 1.6) sollen Ortsnamen aus OpenStreetMap den Vorschlag ergänzen.
 
 ## Ortsvorschlag
 
