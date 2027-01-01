@@ -21,7 +21,7 @@ import { ClimbView, RouteView } from "./ElevationProfileViews";
 import { fullscreenAvailable } from "./mapFullscreen";
 import { climbName, loadPlacesShown, placeHits, savePlacesShown } from "./profilePlaces";
 import { ProfileSegments } from "./ProfileSegments";
-import { loadSegmentsShown, saveSegmentsShown, segmentFor, segmentHits, type SegmentHit } from "./profileSegments";
+import { loadSegmentsShown, saveSegmentsShown, segmentFor, segmentHits, type SegmentHit } from "./profileSegmentModel";
 import { mergeSections, type TrackPoint } from "./trackModel";
 
 /** Feiner als Karte und Verlauf laden, damit kurze steile Stücke nicht untergehen; reicht für gut fünf Stunden je Sekunde. */

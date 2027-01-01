@@ -3,7 +3,7 @@ import { t } from "../../i18n";
 import { distWithUnit, num } from "../../utils/format";
 import type { ProfilePoint } from "./elevationProfileModel";
 import { COMPACT_BELOW } from "./ElevationProfileViews";
-import { lanes, type SegmentHit } from "./profileSegments";
+import { lanes, type SegmentHit } from "./profileSegmentModel";
 
 /** Mindestbreite eines Balkens, damit er sich antippen lässt. */
 const MIN_PX = 16;
