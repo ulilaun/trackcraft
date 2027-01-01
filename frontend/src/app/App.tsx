@@ -33,10 +33,10 @@ function Moved({ to }: { to: string }) {
 /** Seite „Daten“ samt Weiterleitungen alter Adressen. */
 export const dataRoutes = (
   <>
-    <Route path="/daten" element={<DataPage tab="fetch" />} />
-    <Route path="/daten/sicherung" element={<DataPage tab="backup" />} />
+    <Route path="/daten" element={<DataPage />} />
+    <Route path="/daten/:section" element={<DataPage />} />
     {/* Alte Adresse (bis #166): Import als eigene Seite */}
-    <Route path="/import" element={<Moved to="/daten" />} />
+    <Route path="/import" element={<Moved to="/daten/abruf" />} />
     {/* Alte Adressen (bis 26.11.2026): Seite Sicherung und Einstellungen → Export */}
     <Route path="/sicherung" element={<Moved to="/daten/sicherung" />} />
     <Route path="/einstellungen/export" element={<Moved to="/daten/sicherung" />} />
