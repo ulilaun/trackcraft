@@ -89,8 +89,8 @@ Der Ortsvorschlag (unten) nimmt weiter den ersten gespeicherten Punkt.
 #190, Uli 28.12.2026; neu gefasst in #196, Uli 01.01.2027. Nach dem Import bekommt eine Aktivität ihren Titel meist im Bearbeiten-Dialog. Bei Aktivitäten mit GPS-Punkten sitzt rechts im Titelfeld ein Symbol (Stift mit Sternen, **„Titel vorschlagen“**). Gesucht wird erst nach dem Klick, gespeichert erst mit „Speichern“.
 
 1. **Erkannte Strecke:** Hat die Aktivität einen gültigen Versuch auf einer Strecke, kommt deren Name ins Feld, bei mehreren der Name der längsten (wie „Name beim Import“, RFC-0016).
-2. **Ähnliche Aktivitäten:** Sonst zählen die Titel der Kandidaten aus `GET /activities/{id}/compare-candidates` (RFC-0006 „Zwei Aktivitäten vergleichen“) ab 75 % Überdeckung in beide Richtungen. Jeder Titel steht einmal da, höchstens fünf: beste Überdeckung in ganzen Prozent zuerst, dann der häufigste, dann der neueste. Ersatztitel des Imports (RFC-0008 Abschnitt 6) werden nicht vorgeschlagen.
-3. Ein einziger Vorschlag kommt direkt ins Feld, mehrere stehen darunter zur Auswahl, mit Überdeckung, Anzahl und Datum. Ohne Vorschlag sagt das ein Hinweis.
+2. **Ähnliche Aktivitäten:** Sonst zählen die Titel der Kandidaten aus `GET /activities/{id}/compare-candidates` (RFC-0006 „Zwei Aktivitäten vergleichen“) ab 90 % Überdeckung in beide Richtungen (#201, zuvor 75 %). Jeder Titel steht einmal da, höchstens fünf: beste Überdeckung in ganzen Prozent zuerst, dann der häufigste, dann der neueste. Ersatztitel des Imports (RFC-0008 Abschnitt 6) werden nicht vorgeschlagen.
+3. Ein einziger Vorschlag kommt direkt ins Feld, mehrere stehen in einem Dropdown am Titelfeld zur Auswahl, mit Überdeckung, Anzahl und Datum. Es liegt über dem Formular und verschiebt nichts (#201); Esc, Klick daneben oder Eintippen schließt es, der Dialog bleibt offen. Ohne Vorschlag steht dort ein Hinweis.
 
 Später (ab 1.6) sollen Ortsnamen aus OpenStreetMap den Vorschlag ergänzen.
 
