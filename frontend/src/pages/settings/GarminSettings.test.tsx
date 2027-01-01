@@ -110,7 +110,7 @@ describe("Einstellungen → Quellen: Garmin Connect", () => {
     expect(writes.map((w) => w.body)).toEqual([{ enabled: true }, { interval_minutes: 60 }, { start_date: "2020-01-01" }]);
     // Abrufen und Verlauf stehen auf der Seite Daten (#166)
     expect(screen.queryByRole("button", { name: "Jetzt abrufen" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /unter „Daten“/ })).toHaveAttribute("href", "/daten");
+    expect(screen.getByRole("link", { name: /unter „Daten“/ })).toHaveAttribute("href", "/daten/abruf");
   });
 
   it("entfernt den Schlüssel erst nach Rückfrage", async () => {

@@ -160,7 +160,7 @@ export function GarminSettings() {
 
         {s.configured && (
           <p className="text-xs text-muted">
-            <Link className="underline" to="/daten">
+            <Link className="underline" to="/daten/abruf">
               {t("garmin.toData")}
             </Link>
           </p>

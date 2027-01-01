@@ -69,20 +69,27 @@ function setup(path = "/daten", state: unknown = null) {
 }
 
 describe("Seite Daten (#166)", () => {
-  it("zeigt Abruf und Import, Sicherung und Export im zweiten Reiter", async () => {
+  it("zeigt Abruf und Import, Sicherung und Export im zweiten Abschnitt", async () => {
     setup();
     expect(await screen.findByRole("button", { name: "Jetzt abrufen" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "Import" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Import" })).toBeInTheDocument();
     expect(screen.queryByText("Export")).not.toBeInTheDocument();
-    const tabs = within(screen.getByRole("navigation", { name: "Bereiche der Seite Daten" }));
-    expect(tabs.getByRole("link", { name: "Abruf & Import" })).toHaveAttribute("aria-current", "page");
+    const tabs = within(screen.getByRole("navigation", { name: "Abschnitte der Seite Daten" }));
+    expect(tabs.getByRole("link", { name: /^Abruf & Import/ })).toHaveAttribute("aria-current", "page");
 
-    fireEvent.click(tabs.getByRole("link", { name: "Sicherung & Export" }));
+    fireEvent.click(tabs.getByRole("link", { name: /^Sicherung & Export/ }));
     expect(screen.getByTestId("where")).toHaveTextContent("/daten/sicherung");
-    expect(tabs.getByRole("link", { name: "Sicherung & Export" })).toHaveAttribute("aria-current", "page");
-    expect(tabs.getByRole("link", { name: "Abruf & Import" })).not.toHaveAttribute("aria-current");
+    expect(tabs.getByRole("link", { name: /^Sicherung & Export/ })).toHaveAttribute("aria-current", "page");
+    expect(tabs.getByRole("link", { name: /^Abruf & Import/ })).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("link", { name: "Alles exportieren (ZIP)" })).toHaveAttribute("href", "/api/v1/export");
-    expect(screen.queryByRole("heading", { level: 2, name: "Import" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 3, name: "Import" })).not.toBeInTheDocument();
+  });
+
+  it("führt aus einem Abschnitt zurück zur Liste", () => {
+    setup("/daten/sicherung");
+    expect(screen.getByRole("heading", { level: 2, name: "Sicherung & Export" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Alle Daten-Abschnitte" }));
+    expect(screen.getByTestId("where").textContent).toBe("/daten");
   });
 
   it("führt den Import nicht mehr im Hauptmenü", () => {
@@ -93,9 +100,10 @@ describe("Seite Daten (#166)", () => {
   });
 
   it.each([
-    ["/import", "/daten"],
+    ["/import", "/daten/abruf"],
     ["/sicherung", "/daten/sicherung"],
     ["/einstellungen/export", "/daten/sicherung"],
+    ["/daten/gibt-es-nicht", "/daten"],
   ])("leitet %s nach %s weiter", (from, to) => {
     setup(from);
     expect(screen.getByTestId("where").textContent).toBe(to);
