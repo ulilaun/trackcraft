@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MapSegment } from "../../api/client";
 import { climbName } from "./profilePlaces";
-import { lanes, segmentFor, segmentHits } from "./profileSegments";
+import { lanes, segmentFor, segmentHits } from "./profileSegmentModel";
 
 const DEG = 111_195;
 const encode = (pts: [number, number][]) => {
