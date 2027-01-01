@@ -288,21 +288,32 @@ describe("Aktivitätsdetail", () => {
   });
 
   it("Titel vorschlagen: ein ähnlicher Titel kommt direkt ins Feld, mehrere zur Auswahl (#196)", async () => {
-    similar = [like("Fataga", 0.93), like("Zu verschieden", 0.7)];
+    similar = [like("Fataga", 0.93), like("Zu verschieden", 0.89)];
     const { unmount } = setup("a1");
     let dialog = await openSuggest();
     await waitFor(() => expect(within(dialog).getByLabelText("Titel")).toHaveValue("Fataga"));
     expect(within(dialog).queryByTestId("title-choice")).not.toBeInTheDocument();
     unmount();
     calls.length = 0;
-    similar = [like("Fataga", 0.93), like("Pico", 0.8)];
+    similar = [like("Fataga", 0.93), like("Pico", 0.91)];
     setup("a1");
     dialog = await openSuggest();
     const choices = await within(dialog).findAllByTestId("title-choice");
     expect(choices.map((c) => c.firstChild?.textContent)).toEqual(["Fataga", "Pico"]);
     expect(within(dialog).getByLabelText("Titel")).toHaveValue("Runde Wald");
-    fireEvent.click(choices[1]!);
+    // Esc und Klick daneben schließen nur das Dropdown, nicht den Dialog (#201)
+    const icon = within(dialog).getByRole("button", { name: "Titel vorschlagen" });
+    fireEvent.keyDown(icon, { key: "Escape" });
+    expect(within(dialog).queryByTestId("title-choice")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    fireEvent.click(icon);
+    await within(dialog).findAllByTestId("title-choice");
+    fireEvent.pointerDown(within(dialog).getByLabelText("Ort"));
+    expect(within(dialog).queryByTestId("title-choice")).not.toBeInTheDocument();
+    fireEvent.click(icon);
+    fireEvent.click((await within(dialog).findAllByTestId("title-choice"))[1]!);
     expect(within(dialog).getByLabelText("Titel")).toHaveValue("Pico");
+    expect(within(dialog).queryByTestId("title-choice")).not.toBeInTheDocument();
   });
 
   it("Titel vorschlagen: ohne Treffer ein Hinweis, ohne GPS kein Symbol (#196)", async () => {
