@@ -264,40 +264,57 @@ describe("Aktivitätsdetail", () => {
     ]);
   });
 
-  it("sucht ähnliche Aktivitäten erst auf Klick und übernimmt einen Titel (#190)", async () => {
-    similar = [{ overlap: { a: 0.98, b: 0.93 }, activity: activity({ id: "old", title: "Ältere", start_time: "2026-10-30T09:00:00.000Z" }) }];
-    setup("a1");
+  const openSuggest = async () => {
     await screen.findByRole("heading", { name: "Runde Wald" });
     fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
     const dialog = screen.getByRole("dialog");
-    const searched = () => calls.some((c) => c.endsWith("/activities/a1/compare-candidates"));
-    expect(searched()).toBe(false);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Ähnliche Aktivitäten suchen" }));
-    const entry = await within(dialog).findByTestId("similar-title");
-    expect(searched()).toBe(true);
-    expect(entry).toHaveTextContent("93 % deckungsgleich");
-    const link = within(dialog).getByRole("link", { name: "„Ältere“ in neuem Tab öffnen" });
-    expect(link).toHaveAttribute("href", "/aktivitaeten/old");
-    expect(link).toHaveAttribute("target", "_blank");
-    fireEvent.click(entry);
-    expect(within(dialog).getByLabelText("Titel")).toHaveValue("Ältere");
+    expect(calls.some((c) => c.endsWith("/compare-candidates"))).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Titel vorschlagen" }));
+    return dialog;
+  };
+  const like = (title: string, share: number) => ({ overlap: { a: 1, b: share }, activity: activity({ id: title, title }) });
+
+  it("Titel vorschlagen: erkannte Strecke gibt ihren Namen, ohne ähnliche Aktivitäten zu suchen (#196)", async () => {
+    efforts = [effort(), effort({ id: "e2", segment_name: "Hausrunde", segment: { ...effort().segment!, kind: "route", length_m: 25_000 } })];
+    similar = [like("Andere", 1)];
+    setup("a1");
+    const dialog = await openSuggest();
+    await waitFor(() => expect(within(dialog).getByLabelText("Titel")).toHaveValue("Hausrunde"));
+    expect(within(dialog).getByText("Name der erkannten Strecke.")).toBeInTheDocument();
+    expect(calls.some((c) => c.endsWith("/compare-candidates"))).toBe(false);
     expect(writes).toEqual([]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
-    await waitFor(() => expect(writes).toEqual([{ method: "PATCH", url: "/api/v1/activities/a1", body: { title: "Ältere" } }]));
+    await waitFor(() => expect(writes).toEqual([{ method: "PATCH", url: "/api/v1/activities/a1", body: { title: "Hausrunde" } }]));
   });
 
-  it("ohne ähnliche Aktivität steht ein Hinweis, ohne GPS gibt es die Suche nicht (#190)", async () => {
+  it("Titel vorschlagen: ein ähnlicher Titel kommt direkt ins Feld, mehrere zur Auswahl (#196)", async () => {
+    similar = [like("Fataga", 0.93), like("Zu verschieden", 0.7)];
     const { unmount } = setup("a1");
-    await screen.findByRole("heading", { name: "Runde Wald" });
-    fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
-    fireEvent.click(screen.getByRole("button", { name: "Ähnliche Aktivitäten suchen" }));
-    expect(await screen.findByText(/^Keine ähnliche Aktivität/)).toBeInTheDocument();
+    let dialog = await openSuggest();
+    await waitFor(() => expect(within(dialog).getByLabelText("Titel")).toHaveValue("Fataga"));
+    expect(within(dialog).queryByTestId("title-choice")).not.toBeInTheDocument();
+    unmount();
+    calls.length = 0;
+    similar = [like("Fataga", 0.93), like("Pico", 0.8)];
+    setup("a1");
+    dialog = await openSuggest();
+    const choices = await within(dialog).findAllByTestId("title-choice");
+    expect(choices.map((c) => c.firstChild?.textContent)).toEqual(["Fataga", "Pico"]);
+    expect(within(dialog).getByLabelText("Titel")).toHaveValue("Runde Wald");
+    fireEvent.click(choices[1]!);
+    expect(within(dialog).getByLabelText("Titel")).toHaveValue("Pico");
+  });
+
+  it("Titel vorschlagen: ohne Treffer ein Hinweis, ohne GPS kein Symbol (#196)", async () => {
+    const { unmount } = setup("a1");
+    await openSuggest();
+    expect(await screen.findByText(/^Kein Vorschlag/)).toBeInTheDocument();
     unmount();
     all = [activity({ id: "a1", has_position: false })];
     setup("a1");
     await screen.findByRole("heading", { name: "Runde Wald" });
     fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
-    expect(screen.queryByRole("button", { name: "Ähnliche Aktivitäten suchen" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Titel vorschlagen" })).not.toBeInTheDocument();
   });
 
   it("leerer Ort: Vorschlag ist vorbelegt und wird gespeichert (#22)", async () => {
