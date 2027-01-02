@@ -4,7 +4,7 @@ import { t, tn, type TextKey } from "../../i18n";
 import { num } from "../../utils/format";
 import { SELECTION } from "../../utils/selection";
 import { shapesAt, unproject, type Box, type Shape } from "./mapModel";
-import { badgeSpot, groupRoutes, layoutOverview, lineShape, ringTarget, sportShares, type Layout, type Ring, type Route } from "./overviewGroups";
+import { badgeSpot, groupRoutes, layoutRings, lineShape, ringTarget, showsLines, sportShares, type Ring, type Route } from "./overviewGroups";
 
 const STROKE = 7;
 const BADGE_GAP = 44;
@@ -60,19 +60,21 @@ function ringLabel(ring: Ring): string {
   return t("map.ring", { activities: tn("map.legendMax", ring.count), sports: sports.join(", ") });
 }
 
-/** Ordnet die Übersicht nach jedem Zoomen neu: Kreise zeichnet sie selbst, die übrigen Linien gehen an `onLines`. */
+/** Zeigt die Übersicht entweder als Kreise oder als Linien. Kreise zeichnet sie selbst, die Linien gehen an `onLines`. */
 export class RingsLayer extends L.Layer {
   private map: L.Map | null = null;
   private routes: Route[];
-  private layout: Layout = { rings: [], lines: [], large: [] };
-  private faint = false;
+  /** Kreise der Zoomstufe, auch wenn gerade Linien zu sehen sind */
+  private layout: Ring[] = [];
+  private asLines: boolean | null = null;
   private marked: ReadonlySet<string> = NONE;
   private rings = L.layerGroup();
   private badges = L.layerGroup();
 
   constructor(
     shapes: Shape[],
-    private onLines: (shapes: Shape[], faint: ReadonlySet<string>) => void,
+    private onLines: (shapes: Shape[]) => void,
+    private onPick: (ids: string[]) => void,
   ) {
     super();
     this.routes = groupRoutes(shapes);
@@ -106,43 +108,41 @@ export class RingsLayer extends L.Layer {
   setMarked(ids: ReadonlySet<string>) {
     this.marked = ids;
     this.rings.getLayers().forEach((marker, i) => {
-      const on = this.layout.rings[i]!.routes.some((r) => r.members.some((m) => ids.has(m.id)));
+      const on = this.layout[i]!.routes.some((r) => r.members.some((m) => ids.has(m.id)));
       (marker as L.Marker).getElement()!.style.boxShadow = on ? `0 0 0 2px ${SELECTION.edge}, 0 0 0 6px ${SELECTION.line}` : "";
     });
   }
 
   private lines(): Route[] {
-    return [...this.layout.large, ...this.layout.lines];
+    return this.asLines ? this.routes : [];
+  }
+
+  private view(map: L.Map, pad = 0): Box {
+    const scale = 2 ** map.getZoom();
+    const b = map.getPixelBounds().pad(pad);
+    return { x0: b.min!.x / scale, y0: b.min!.y / scale, x1: b.max!.x / scale, y1: b.max!.y / scale };
   }
 
   private arrange() {
-    const map = this.map;
-    if (!map) return;
-    const size = map.getSize();
-    this.layout = layoutOverview(this.routes, map.getZoom(), size.x, size.y);
-    // Mit der Tastatur geht es sonst nach jedem Kreis wieder am Seitenanfang los.
-    if (document.activeElement?.classList.contains("tc-ring")) map.getContainer().focus({ preventScroll: true });
-    this.rings.clearLayers();
-    for (const ring of this.layout.rings) this.addRing(map, ring);
-    this.setMarked(this.marked);
-    this.draw(map);
+    this.layout = this.map ? layoutRings(this.routes, this.map.getZoom()) : [];
+    this.asLines = null;
+    this.moved();
   }
 
+  /** Kreise hängen nur vom Zoom ab, ob Kreise oder Linien erscheinen auch vom Ausschnitt. */
   private moved() {
     const map = this.map;
     if (!map) return;
-    if (this.faint === this.ringInView(map)) this.placeBadges(map);
-    else this.draw(map);
-  }
-
-  private ringInView(map: L.Map): boolean {
-    return this.layout.rings.some((r) => map.getBounds().contains(unproject(r.x, r.y)));
-  }
-
-  /** Solange Kreise zu sehen sind, treten lange Strecken zurück, die den Ausschnitt nur durchqueren. */
-  private draw(map: L.Map) {
-    this.faint = this.ringInView(map);
-    this.onLines(this.lines().map(lineShape), this.faint ? new Set(this.layout.large.map((r) => r.shape.id)) : NONE);
+    const asLines = showsLines(this.routes, map.getZoom(), this.view(map));
+    if (asLines !== this.asLines) {
+      this.asLines = asLines;
+      // Mit der Tastatur geht es sonst nach jedem Kreis wieder am Seitenanfang los.
+      if (document.activeElement?.classList.contains("tc-ring")) map.getContainer().focus({ preventScroll: true });
+      this.rings.clearLayers();
+      if (!asLines) for (const ring of this.layout) this.addRing(map, ring);
+      this.setMarked(this.marked);
+      this.onLines(this.lines().map(lineShape));
+    }
     this.placeBadges(map);
   }
 
@@ -166,11 +166,10 @@ export class RingsLayer extends L.Layer {
   private placeBadges(map: L.Map) {
     this.badges.clearLayers();
     const scale = 2 ** map.getZoom();
-    const b = map.getPixelBounds().pad(-0.05);
-    const view: Box = { x0: b.min!.x / scale, y0: b.min!.y / scale, x1: b.max!.x / scale, y1: b.max!.y / scale };
+    const view = this.view(map, -0.05);
     const taken: [number, number][] = [];
     const lines = this.lines();
-    for (const r of [...(this.faint ? this.layout.lines : lines)].sort((a, c) => c.members.length - a.members.length)) {
+    for (const r of [...lines].sort((a, c) => c.members.length - a.members.length)) {
       if (r.members.length < 2) break;
       const spot = badgeSpot(r, lines, view, taken, BADGE_GAP / scale, BADGE_CLEAR / scale);
       if (!spot) continue;
@@ -186,8 +185,8 @@ export class RingsLayer extends L.Layer {
   private zoomInto(map: L.Map, ring: Ring) {
     const { box } = ring;
     const bounds = L.latLngBounds(unproject(box.x0, box.y1), unproject(box.x1, box.y0));
-    const size = map.getSize();
-    const { zoom, x, y } = ringTarget(ring, map.getZoom(), map.getBoundsZoom(bounds, false, L.point(48, 48)), size.x, size.y);
+    const { zoom, x, y, pick } = ringTarget(ring, map.getZoom(), map.getBoundsZoom(bounds, false, L.point(48, 48)));
+    if (pick) this.onPick(ring.routes.flatMap((r) => r.members.map((m) => m.id)));
     map.setView(unproject(x, y), zoom);
   }
 }

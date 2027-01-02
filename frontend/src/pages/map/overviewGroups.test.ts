@@ -1,5 +1,5 @@
-import { project, type Shape } from "./mapModel";
-import { badgeSpot, groupRoutes, layoutOverview, lineShape, ringTarget, sportShares, type Route } from "./overviewGroups";
+import { project, type Box, type Shape } from "./mapModel";
+import { badgeSpot, groupRoutes, layoutRings, lineShape, MAX_LINES, ringTarget, showsLines, sportShares, type Route } from "./overviewGroups";
 import type { SportClass } from "../../api/client";
 
 const line = (points: [number, number][]) => Float64Array.from(points.flatMap(([lat, lon]) => project(lat, lon)));
@@ -49,19 +49,17 @@ describe("gleiche Strecke", () => {
       [39.8, 3.1],
     ];
     const routes = groupRoutes([shape("a", spot), shape("b", spot)]);
-    expect(layoutOverview(routes, 16, 800, 600).rings).toHaveLength(0);
-    expect(layoutOverview(routes, 10, 800, 600).rings).toHaveLength(1);
+    expect(layoutRings(routes, 10)).toHaveLength(1);
   });
 });
 
-describe("Kreise und Linien", () => {
+describe("Kreise", () => {
   // Sechs verschiedene Runden im selben Ort, eine davon zwanzigmal, und ein zweiter Ort weit weg
   const town = Array.from({ length: 6 }, (_, i) => route(`t${i}`, 39.8 + i * 0.001, 3.1, 0.02 + i * 0.001, i === 0 ? 20 : 1));
   const far = route("fern", 48, 11, 0.02);
 
-  it("zählt im Kreis jede Aktivität und hält entfernte Orte getrennt", () => {
-    const { rings, lines } = layoutOverview([...town, far], 6, 800, 600);
-    expect(lines).toHaveLength(0);
+  it("zählen jede Aktivität und halten entfernte Orte getrennt", () => {
+    const rings = layoutRings([...town, far], 6);
     expect(rings.map((r) => [r.count, r.routes.length])).toEqual([
       [25, 6],
       [1, 1],
@@ -69,46 +67,69 @@ describe("Kreise und Linien", () => {
     expect(rings[0]!.sports).toEqual({ cycling: 25 });
   });
 
-  it("zeigt bis fünf verschiedene Strecken als Linien, sobald sie groß genug sind, gleich wie oft gefahren", () => {
-    expect(layoutOverview(town, 13, 800, 600).rings).toHaveLength(1);
-    expect(layoutOverview(town.slice(0, 5), 13, 800, 600)).toMatchObject({ rings: [], lines: { length: 5 } });
-    expect(layoutOverview(town.slice(0, 5), 10, 800, 600).rings).toHaveLength(1);
+  it("überlappen sich nicht und verlieren nichts", () => {
+    const many = Array.from({ length: 200 }, (_, i) => route(`m${i}`, 39 + ((i * 37) % 100) / 60, 2.5 + ((i * 61) % 97) / 60, 0.005, 1 + (i % 4)));
+    const rings = layoutRings(many, 9);
+    expect(rings.length).toBeGreaterThan(3);
+    expect(rings.reduce((sum, r) => sum + r.count, 0)).toBe(many.reduce((sum, r) => sum + r.members.length, 0));
+    for (const a of rings) for (const b of rings) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y) * 2 ** 9).toBeGreaterThanOrEqual(72);
   });
 
-  it("zeigt Strecken als Linie, die den Ausschnitt füllen, und löst jeden Kreis spätestens ab Zoom 16 auf", () => {
-    const big = route("lang", 39.4, 2.7, 0.8);
-    const { rings, large } = layoutOverview([...town, big], 10, 800, 600);
-    expect(large.map((r) => r.shape.id)).toEqual(["lang"]);
-    expect(rings).toHaveLength(1);
-    expect(layoutOverview(town, 16, 4000, 4000).rings).toHaveLength(0);
-  });
-
-  it("zeigt nach dem Klick alles, was der Kreis zählt, auch wenige weit entfernte Aktivitäten", () => {
+  it("zeigen nach dem Klick alles, was sie zählen, auch wenige weit entfernte Aktivitäten", () => {
     const italy = route("italien", 45.6, 10.6, 0.3, 3);
     const home = Array.from({ length: 8 }, (_, i) => route(`h${i}`, 48.3 + i * 0.01, 8.5, 0.1 + i * 0.01, 100));
-    const ring = layoutOverview([...home, italy], 4, 1000, 670).rings[0]!;
+    const ring = layoutRings([...home, italy], 4)[0]!;
     expect(ring.count).toBe(803);
-    const { zoom, x, y } = ringTarget(ring, 4, 7, 1000, 670);
-    expect(zoom).toBe(7);
+    const { zoom, x, y, pick } = ringTarget(ring, 4, 7);
+    expect([zoom, pick]).toEqual([7, false]);
     for (const r of ring.routes) {
       expect(Math.abs((r.shape.box.x0 + r.shape.box.x1) / 2 - x) * 2 ** zoom).toBeLessThan(500);
       expect(Math.abs((r.shape.box.y0 + r.shape.box.y1) / 2 - y) * 2 ** zoom).toBeLessThan(335);
     }
   });
 
-  it("überspringt beim Klick nur Stufen, in denen derselbe Kreis mit allem stehen bliebe", () => {
-    const ring = layoutOverview(town, 6, 800, 600).rings[0]!;
-    const { zoom } = ringTarget(ring, 6, 6, 800, 600);
-    expect(layoutOverview(town, zoom - 1, 800, 600).rings[0]!.count).toBe(25);
-    expect(layoutOverview(town, zoom, 800, 600).rings.every((r) => r.count < 25)).toBe(true);
+  it("überspringen beim Klick nur Stufen, in denen derselbe Kreis mit allem stehen bliebe", () => {
+    const spread = Array.from({ length: 6 }, (_, i) => route(`s${i}`, 39.8 + i * 0.01, 3.1, 0.02));
+    const { zoom } = ringTarget(layoutRings(spread, 6)[0]!, 6, 6);
+    expect(layoutRings(spread, zoom - 1)).toHaveLength(1);
+    expect(layoutRings(spread, zoom).length).toBeGreaterThan(1);
   });
 
-  it("lässt keine zwei Kreise überlappen", () => {
-    const many = Array.from({ length: 200 }, (_, i) => route(`m${i}`, 39 + ((i * 37) % 100) / 60, 2.5 + ((i * 61) % 97) / 60, 0.005, 1 + (i % 4)));
-    const { rings } = layoutOverview(many, 9, 1000, 800);
-    expect(rings.length).toBeGreaterThan(3);
-    expect(rings.reduce((sum, r) => sum + r.count, 0)).toBe(many.reduce((sum, r) => sum + r.members.length, 0));
-    for (const a of rings) for (const b of rings) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y) * 2 ** 9).toBeGreaterThanOrEqual(72);
+  it("wählen wenige Strecken aus, die sich nicht trennen lassen, und passen sie ein", () => {
+    expect(ringTarget(layoutRings([far], 6)[0]!, 6, 11)).toMatchObject({ zoom: 11, pick: true });
+    expect(ringTarget(layoutRings(town.slice(0, 5), 6)[0]!, 6, 11)).toMatchObject({ zoom: 11, pick: true });
+    expect(ringTarget(layoutRings(town, 6)[0]!, 6, 11)).toMatchObject({ zoom: 14, pick: false });
+  });
+});
+
+describe("Kreise oder Linien", () => {
+  /** Ausschnitt von 800 × 600 Pixeln */
+  const around = (lat: number, lon: number, zoom: number): Box => {
+    const [x, y] = project(lat, lon);
+    const s = 2 ** zoom;
+    return { x0: x - 400 / s, x1: x + 400 / s, y0: y - 300 / s, y1: y + 300 / s };
+  };
+  const rounds = (n: number, count = 1) => Array.from({ length: n }, (_, i) => route(`r${i}`, 39.8 + (i % 10) * 0.002, 3.1 + i * 0.001, 0.05, count));
+
+  it("entscheidet für den ganzen Ausschnitt nach der Zahl verschiedener Strecken, nicht der Aktivitäten", () => {
+    const view = around(39.83, 3.13, 11);
+    expect(showsLines(rounds(MAX_LINES, 50), 11, view)).toBe(true);
+    expect(showsLines(rounds(MAX_LINES + 1), 11, view)).toBe(false);
+    // Was außerhalb liegt, zählt nicht mit
+    expect(showsLines([...rounds(MAX_LINES), route("fern", 48, 11, 0.05)], 11, view)).toBe(true);
+  });
+
+  it("bleibt bei Kreisen, solange die meisten Strecken nur Punkte wären", () => {
+    expect(showsLines(rounds(4), 7, around(39.83, 3.13, 7))).toBe(false);
+    expect(showsLines([...rounds(4), route("kurz", 39.83, 3.13, 0.001)], 11, around(39.83, 3.13, 11))).toBe(true);
+  });
+
+  it("zeigt Linien ganz nah und dort, wo fast alle Strecken nur durchführen", () => {
+    expect(showsLines(rounds(60), 14, around(39.83, 3.13, 14))).toBe(true);
+    expect(showsLines(rounds(60), 13, around(39.8, 3.16, 13))).toBe(false);
+    // Rand der Runden: Linien im Ausschnitt, Mitten außerhalb
+    const edge = Array.from({ length: 60 }, (_, i) => route(`e${i}`, 39.4, 2.5, 0.4 + i * 0.0001));
+    expect(showsLines(edge, 12, around(39.4, 2.5, 12))).toBe(true);
   });
 });
 

@@ -153,6 +153,14 @@ path.tc-zone-band {
   filter: invert(1) hue-rotate(180deg) grayscale(0.8) brightness(0.75);
 }
 
+/* Seite Karte: Finger über anklickbaren Linien, beim Schieben weiter die greifende Hand. */
+.leaflet-container.tc-over-line {
+  cursor: pointer;
+}
+.leaflet-dragging .leaflet-container.tc-over-line {
+  cursor: grabbing;
+}
+
 /* Kreise der Übersicht (RFC-0020 „Übersicht“); .tc-route-count ist die Anzahl an einer mehrfach gefahrenen Strecke. */
 .tc-ring {
   border-radius: 9999px;

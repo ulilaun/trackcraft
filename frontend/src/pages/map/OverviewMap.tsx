@@ -96,13 +96,13 @@ export function OverviewMap({ shapes, view, grouped, viewKey, fitKey, highlight,
       layer.current?.setData({ shapes, all: shapes, view, dark });
       return;
     }
-    const added = new RingsLayer(shapes, (lines, faint) => layer.current?.setData({ shapes: lines, faint, all: shapes, view, dark })).addTo(map);
+    const added = new RingsLayer(shapes, (lines) => layer.current?.setData({ shapes: lines, all: shapes, view, dark }), onPick).addTo(map);
     rings.current = added;
     return () => {
       rings.current = null;
       added.remove();
     };
-  }, [map, shapes, view, grouped, dark]);
+  }, [map, shapes, view, grouped, dark, onPick]);
 
   useEffect(() => {
     layer.current?.setSelected(selected);
@@ -114,8 +114,8 @@ export function OverviewMap({ shapes, view, grouped, viewKey, fitKey, highlight,
 
   useEffect(() => {
     if (!map) return;
-    const hits = (e: L.LeafletMouseEvent) => {
-      const px = (e.originalEvent as PointerEvent).pointerType === "mouse" ? REACH.mouse : REACH.touch;
+    const reach = (e: L.LeafletMouseEvent) => ((e.originalEvent as PointerEvent).pointerType === "mouse" ? REACH.mouse : REACH.touch);
+    const hits = (e: L.LeafletMouseEvent, px = reach(e)) => {
       const at = [...project(e.latlng.lat, e.latlng.lng), map.getZoom(), px] as const;
       // Mit Kreisen zählt nur, was als Linie zu sehen ist, dafür jede Aktivität auf dieser Strecke.
       return rings.current ? rings.current.activitiesAt(...at) : shapesAt(shapes, ...at);
@@ -129,10 +129,23 @@ export function OverviewMap({ shapes, view, grouped, viewKey, fitKey, highlight,
       const moved = map.getZoom() !== before.zoom || map.latLngToContainerPoint(before.center).distanceTo(map.getSize().divideBy(2)) > 2;
       if (!moved) map.setZoomAround(e.latlng, before.zoom + 1);
     };
+    // Der Mauszeiger zeigt, wo ein Klick eine Linie trifft; gesucht wird höchstens einmal je Bild und nicht beim Schieben.
+    const pointer = (on: boolean) => map.getContainer().classList.toggle("tc-over-line", on);
+    let frame = 0;
+    const move = (e: L.LeafletMouseEvent) => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!(map.dragging as L.Handler & { moving(): boolean }).moving()) pointer(hits(e, REACH.mouse).length > 0);
+      });
+    };
     map.on("click", click);
+    map.on("mousemove", move);
     map.on("dblclick", double);
     return () => {
+      cancelAnimationFrame(frame);
+      pointer(false);
       map.off("click", click);
+      map.off("mousemove", move);
       map.off("dblclick", double);
     };
   }, [map, shapes, onPick]);
