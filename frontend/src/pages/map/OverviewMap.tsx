@@ -6,8 +6,10 @@ import { t, tn } from "../../i18n";
 import { num } from "../../utils/format";
 import { SELECTION } from "../../utils/selection";
 import { addFullscreenControl } from "../activities/mapFullscreen";
+import { readClick } from "./heatmapModel";
 import { LinesLayer } from "./linesLayer";
 import { RingsLayer } from "./ringsLayer";
+import { LINES_ZOOM } from "./overviewGroups";
 import { project, RAMPS, rampCss, shapesAt, union, unproject, type Box, type MapView, type Shape } from "./mapModel";
 
 /** Spielraum um den Klick in Pixeln; ein Finger trifft ungenauer als die Maus. */
@@ -17,6 +19,18 @@ function fit(map: L.Map, shapes: Shape[]) {
   const b = union(shapes);
   if (b) map.fitBounds([unproject(b.x0, b.y1), unproject(b.x1, b.y0)], { padding: [24, 24], maxZoom: 16, animate: false });
 }
+
+/** Zoomt an einer unklaren Stelle auf alles, was dort liegt, mindestens aber zwei Stufen hinein. */
+function zoomInto(map: L.Map, at: L.LatLng, shapes: Shape[]) {
+  const b = union(shapes)!;
+  const bounds = L.latLngBounds(unproject(b.x0, b.y1), unproject(b.x1, b.y0));
+  const zoom = Math.min(LINES_ZOOM, map.getBoundsZoom(bounds, false, L.point(48, 48)));
+  if (zoom > map.getZoom()) map.setView(unproject((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2), zoom);
+  else map.setZoomAround(at, Math.min(LINES_ZOOM, map.getZoom() + 2));
+}
+
+/** So lange nach dem Hineinzoomen gehört ein weiterer Klick noch zum selben Doppelklick, in Millisekunden. */
+const DOUBLE_MS = 400;
 
 /** Letzter Ausschnitt je Auswahl, nur im Speicher (die Adresse soll keine Orte verraten): nach „Zurück“ aus einer Aktivität steht die Karte wie vorher. */
 let last: { key: string; center: L.LatLng; zoom: number } | null = null;
@@ -120,9 +134,21 @@ export function OverviewMap({ shapes, view, grouped, viewKey, fitKey, highlight,
       // Mit Kreisen zählt nur, was als Linie zu sehen ist, dafür jede Aktivität auf dieser Strecke.
       return rings.current ? rings.current.activitiesAt(...at) : shapesAt(shapes, ...at);
     };
-    const click = (e: L.LeafletMouseEvent) => onPick(hits(e).map((s) => s.id));
+    let zoomed = -Infinity;
+    const again = () => performance.now() - zoomed < DOUBLE_MS;
+    const click = (e: L.LeafletMouseEvent) => {
+      if (again()) return;
+      const found = hits(e);
+      const { pick, zoom } = view === "heatmap" ? readClick(shapes, found, ...project(e.latlng.lat, e.latlng.lng), map.getZoom()) : { pick: true, zoom: false };
+      if (pick) onPick(found.map((s) => s.id));
+      if (!zoom) return;
+      zoomed = performance.now();
+      if (pick) fit(map, found);
+      else zoomInto(map, e.latlng, found);
+    };
     // Doppelklick auf Linien zeigt sie ganz; daneben, oder wenn sie schon eingepasst sind, zoomt er wie gewohnt hinein.
     const double = (e: L.LeafletMouseEvent) => {
+      if (again()) return;
       const found = hits(e);
       const before = { zoom: map.getZoom(), center: map.getCenter() };
       fit(map, found);
@@ -148,7 +174,7 @@ export function OverviewMap({ shapes, view, grouped, viewKey, fitKey, highlight,
       map.off("mousemove", move);
       map.off("dblclick", double);
     };
-  }, [map, shapes, onPick]);
+  }, [map, shapes, view, onPick]);
 
   useEffect(() => {
     if (map && zoomTo) fit(map, zoomTo);
