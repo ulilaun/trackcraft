@@ -130,7 +130,7 @@ Abgestimmt am 06.11.2026 an einem klickbaren Entwurf mit echten Daten, angelehnt
 **Verlauf** (Uli, 02.01.2027): Zurück im Browser nimmt den letzten Filter oder die letzte Ansicht zurück und schließt offene Fenster.
 - **Eigener Schritt:** neue Seite, Zeitraum, Sportart und andere Filter, Inhalt und Darstellung der Karte, Vorschau auf „Form“, Werte auf „Gesundheit“, Prüfmodus. Eine Suche ist als Ganzes ein Schritt.
 - **Nur die Adresse:** Sortieren, Weitertippen in der Suche, Datumsfelder, Blättern (Jahre, Wochen im Plan, ältere und neuere Aktivität). Gleiche Auswahl noch einmal gewählt ändert nichts.
-- **Fenster:** Zurück schließt das oberste Fenster wie „Abbrechen“, die Seite bleibt. Läuft darin gerade ein Speichern, bleibt es offen. Fenster stehen nicht in der Adresse; „Vor“ öffnet sie nicht wieder. Umsetzung: `components/dialogHistory.ts`.
+- **Fenster:** Zurück schließt das oberste Fenster wie „Abbrechen“, die Seite bleibt. Läuft darin gerade ein Speichern, bleibt es offen. Fenster stehen nicht in der Adresse; „Vor“ öffnet sie nicht wieder. Im Höhenprofil sind der gewählte Anstieg und die Ansichten Profil und Karte eigene Schritte, die Zurück und Vor bewegen; die Einstellungen der Karte nicht. Umsetzung: `components/dialogHistory.ts`.
 - „← Zurück zu …“ überspringt die eigenen Schritte der Seite.
 - Tab und Verlauf zeigen die Art der Seite („Karte – TrackCraft“), nie Namen von Aktivitäten oder Segmenten, weil sie Orte verraten können.
 
