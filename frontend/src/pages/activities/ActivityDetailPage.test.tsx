@@ -493,6 +493,7 @@ describe("Aktivitätsdetail", () => {
     const route = await screen.findByRole("button", { name: "Strecke erstellen" });
     await vi.waitFor(() => expect(route).toBeEnabled());
     expect(screen.getByText("Passt zu keiner Strecke")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Strecke:" })).toBeInTheDocument();
     fireEvent.click(route);
     expect(screen.getByText("Erstellen-Dialog route")).toBeInTheDocument();
   });
@@ -513,6 +514,7 @@ describe("Aktivitätsdetail", () => {
     expect(screen.getAllByText("Hausrunde")).toHaveLength(1);
     expect(within(screen.getByRole("region", { name: "Segmente" })).getByText("1, davon 1 PR")).toBeInTheDocument();
     expect(screen.queryByText("Passt zu keiner Strecke")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Strecke" })).toBeInTheDocument();
   });
 
   it("nennt hinter „Segmente“, warum darunter keine Ergebnisse stehen", async () => {
