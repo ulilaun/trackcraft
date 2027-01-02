@@ -2,11 +2,13 @@
 import L from "leaflet";
 import { t, tn, type TextKey } from "../../i18n";
 import { num } from "../../utils/format";
-import { unproject, type Box, type Shape } from "./mapModel";
-import { badgeSpot, groupRoutes, layoutOverview, lineShape, LINES_ZOOM, sportShares, type Ring, type Route } from "./overviewGroups";
+import { SELECTION, shapesAt, unproject, type Box, type Shape } from "./mapModel";
+import { badgeSpot, groupRoutes, layoutOverview, lineShape, LINES_ZOOM, sportShares, splitZoom, type Layout, type Ring, type Route } from "./overviewGroups";
 
 const STROKE = 7;
 const BADGE_GAP = 44;
+const BADGE_CLEAR = 14;
+const NONE: ReadonlySet<string> = new Set();
 
 /** Durchmesser in Pixeln: wächst mit der Anzahl, aber nur langsam. */
 function diameter(count: number): number {
@@ -61,13 +63,15 @@ function ringLabel(ring: Ring): string {
 export class RingsLayer extends L.Layer {
   private map: L.Map | null = null;
   private routes: Route[];
-  private lines: Route[] = [];
+  private layout: Layout = { rings: [], lines: [], large: [] };
+  private faint = false;
+  private marked: ReadonlySet<string> = NONE;
   private rings = L.layerGroup();
   private badges = L.layerGroup();
 
   constructor(
     shapes: Shape[],
-    private onLines: (shapes: Shape[]) => void,
+    private onLines: (shapes: Shape[], faint: ReadonlySet<string>) => void,
   ) {
     super();
     this.routes = groupRoutes(shapes);
@@ -78,30 +82,67 @@ export class RingsLayer extends L.Layer {
     this.rings.addTo(map);
     this.badges.addTo(map);
     map.on("zoomend resize", this.arrange, this);
-    map.on("moveend", this.placeBadges, this);
+    map.on("moveend", this.moved, this);
     this.arrange();
     return this;
   }
 
   onRemove(map: L.Map): this {
     map.off("zoomend resize", this.arrange, this);
-    map.off("moveend", this.placeBadges, this);
+    map.off("moveend", this.moved, this);
     this.rings.remove();
     this.badges.remove();
     this.map = null;
     return this;
   }
 
+  /** Aktivitäten der sichtbaren Linien an einer Stelle. */
+  activitiesAt(x: number, y: number, zoom: number, px: number): Shape[] {
+    return this.lines().filter((r) => shapesAt([r.shape], x, y, zoom, px).length > 0).flatMap((r) => r.members);
+  }
+
+  /** Umrandet die Kreise, in denen ausgewählte oder überfahrene Aktivitäten stecken: Kurze Linien verdeckt der Kreis. */
+  setMarked(ids: ReadonlySet<string>) {
+    this.marked = ids;
+    this.rings.getLayers().forEach((marker, i) => {
+      const on = this.layout.rings[i]!.routes.some((r) => r.members.some((m) => ids.has(m.id)));
+      (marker as L.Marker).getElement()!.style.boxShadow = on ? `0 0 0 2px ${SELECTION.edge}, 0 0 0 6px ${SELECTION.line}` : "";
+    });
+  }
+
+  private lines(): Route[] {
+    return [...this.layout.large, ...this.layout.lines];
+  }
+
   private arrange() {
     const map = this.map;
     if (!map) return;
     const size = map.getSize();
-    const { rings, lines } = layoutOverview(this.routes, map.getZoom(), size.x, size.y);
-    this.lines = lines;
+    this.layout = layoutOverview(this.routes, map.getZoom(), size.x, size.y);
+    // Mit der Tastatur geht es sonst nach jedem Kreis wieder am Seitenanfang los.
+    if (document.activeElement?.classList.contains("tc-ring")) map.getContainer().focus({ preventScroll: true });
     this.rings.clearLayers();
-    for (const ring of rings) this.addRing(map, ring);
-    this.onLines(lines.map(lineShape));
-    this.placeBadges();
+    for (const ring of this.layout.rings) this.addRing(map, ring);
+    this.setMarked(this.marked);
+    this.draw(map);
+  }
+
+  private moved() {
+    const map = this.map;
+    if (!map) return;
+    if (this.faint === this.ringInView(map)) this.placeBadges(map);
+    else this.draw(map);
+  }
+
+  private ringInView(map: L.Map): boolean {
+    return this.layout.rings.some((r) => map.getBounds().contains(unproject(r.x, r.y)));
+  }
+
+  /** Solange Kreise zu sehen sind, treten lange Strecken zurück, die den Ausschnitt nur durchqueren. */
+  private draw(map: L.Map) {
+    this.faint = this.ringInView(map);
+    this.onLines(this.lines().map(lineShape), this.faint ? new Set(this.layout.large.map((r) => r.shape.id)) : NONE);
+    this.placeBadges(map);
   }
 
   private addRing(map: L.Map, ring: Ring) {
@@ -112,35 +153,41 @@ export class RingsLayer extends L.Layer {
     const icon = L.divIcon({ html, className: "tc-ring", iconSize: [d, d] });
     const marker = L.marker(unproject(ring.x, ring.y), { icon, title: label, riseOnHover: true }).addTo(this.rings);
     marker.getElement()?.setAttribute("aria-label", label);
-    marker.on("click", () => zoomInto(map, ring));
+    marker.on("click", () => this.zoomInto(map, ring));
+    marker.on("keydown", ({ originalEvent: e }: L.LeafletKeyboardEvent) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      this.zoomInto(map, ring);
+    });
   }
 
   /** Anzahl an Strecken mit mehreren Aktivitäten; nach dem Verschieben wieder im Ausschnitt. */
-  private placeBadges() {
-    const map = this.map;
-    if (!map) return;
+  private placeBadges(map: L.Map) {
     this.badges.clearLayers();
     const scale = 2 ** map.getZoom();
     const b = map.getPixelBounds().pad(-0.05);
     const view: Box = { x0: b.min!.x / scale, y0: b.min!.y / scale, x1: b.max!.x / scale, y1: b.max!.y / scale };
     const taken: [number, number][] = [];
-    for (const r of [...this.lines].sort((a, c) => c.count - a.count)) {
-      if (r.count < 2) break;
-      const spot = badgeSpot(r, view, taken, BADGE_GAP / scale);
+    const lines = this.lines();
+    for (const r of [...(this.faint ? this.layout.lines : lines)].sort((a, c) => c.members.length - a.members.length)) {
+      if (r.members.length < 2) break;
+      const spot = badgeSpot(r, lines, view, taken, BADGE_GAP / scale, BADGE_CLEAR / scale);
       if (!spot) continue;
       taken.push(spot);
       const html = document.createElement("span");
-      html.textContent = `${num(r.count)}×`;
+      html.textContent = `${num(r.members.length)}×`;
       const icon = L.divIcon({ html, className: "tc-route-count", iconSize: [0, 0] });
       L.marker(unproject(...spot), { icon, interactive: false, keyboard: false }).addTo(this.badges);
     }
   }
-}
 
-/** Zoomt auf den Bereich des Kreises, mindestens eine Stufe weiter hinein. */
-function zoomInto(map: L.Map, { x, y, box }: Ring) {
-  const bounds = L.latLngBounds(unproject(box.x0, box.y1), unproject(box.x1, box.y0));
-  const fit = Math.min(LINES_ZOOM, map.getBoundsZoom(bounds, false, L.point(48, 48)));
-  if (fit > map.getZoom()) map.setView(unproject((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2), fit);
-  else map.setView(unproject(x, y), map.getZoom() + 1);
+  /** Zoomt auf den Bereich des Kreises, mindestens eine Stufe und so weit, dass er sich aufteilt. */
+  private zoomInto(map: L.Map, ring: Ring) {
+    const { box } = ring;
+    const bounds = L.latLngBounds(unproject(box.x0, box.y1), unproject(box.x1, box.y0));
+    const fit = Math.min(LINES_ZOOM, map.getBoundsZoom(bounds, false, L.point(48, 48)));
+    const size = map.getSize();
+    const { zoom, rest } = splitZoom(ring, Math.max(fit, map.getZoom() + 1), size.x, size.y);
+    map.setView(zoom === fit ? bounds.getCenter() : unproject(rest.x, rest.y), zoom);
+  }
 }

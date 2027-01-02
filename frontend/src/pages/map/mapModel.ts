@@ -189,6 +189,15 @@ export function inView(s: Shape, view: Box): boolean {
   });
 }
 
+/** Alle Linien höchstens etwa `px` Pixel neben einer Stelle der Karte, in der Reihenfolge der Liste. */
+export function shapesAt(shapes: Shape[], x: number, y: number, zoom: number, px: number): Shape[] {
+  const r = px / 2 ** zoom;
+  return shapes.filter((s) => inView(s, { x0: x - r, y0: y - r, x1: x + r, y1: y + r }));
+}
+
+/** Farbe der ausgewählten Linien und ihres Rands: hebt sich von den Sportklassen und der Heatmap ab. */
+export const SELECTION = { line: "#c026d3", edge: "#ffffff" };
+
 /** Punkte weglassen, die beim Zoom weniger als `px` Pixel vom letzten entfernt sind; Anfang und Ende bleiben. */
 export function thinForZoom(l: Float64Array, zoom: number, px = 3): Float64Array {
   const min = (px / 2 ** zoom) ** 2;
@@ -211,7 +220,7 @@ export function thinForZoom(l: Float64Array, zoom: number, px = 3): Float64Array
 
 type Stop = [at: number, r: number, g: number, b: number, a: number];
 
-/** Farbverlauf (Uli, 27.12.2026): hell von Hell- bis Dunkelblau, dunkel von Dunkelorange bis fast Weiß. */
+/** Farbverlauf (Uli, 02.01.2027): hell von Hell- bis Dunkelblau, dunkel von Dunkelblau bis fast Weiß. */
 export const RAMPS: Record<"light" | "dark", Stop[]> = {
   light: [
     [0, 125, 190, 240, 0.6],
@@ -220,10 +229,10 @@ export const RAMPS: Record<"light" | "dark", Stop[]> = {
     [1, 10, 20, 85, 1],
   ],
   dark: [
-    [0, 120, 35, 10, 0.6],
-    [0.35, 225, 75, 10, 0.82],
-    [0.7, 255, 160, 40, 0.94],
-    [1, 255, 250, 215, 1],
+    [0, 25, 70, 150, 0.6],
+    [0.35, 30, 115, 230, 0.82],
+    [0.7, 85, 190, 255, 0.94],
+    [1, 232, 249, 255, 1],
   ],
 };
 

@@ -1,7 +1,7 @@
 // Übersicht der Seite Karte (RFC-0020 „Übersicht“): gleiche Strecken und nahe Bereiche zusammenfassen; reine Logik ohne Leaflet.
 import type { SportClass } from "../../api/client";
 import { SPORT_CLASSES } from "../../utils/sports";
-import { union, type Box, type Shape } from "./mapModel";
+import { inView, union, type Box, type Shape } from "./mapModel";
 
 /** Gleiche Strecke: mindestens dieser Anteil liegt beidseits höchstens `SAME_M` Meter neben der anderen. */
 const SAME_SHARE = 0.9;
@@ -23,7 +23,8 @@ const JOIN_PX = 84;
 /** Eine oder mehrere Aktivitäten auf derselben Strecke; gezeichnet wird die neueste. */
 export interface Route {
   shape: Shape;
-  count: number;
+  /** Alle Aktivitäten, auch die gezeichnete */
+  members: Shape[];
   sports: Partial<Record<SportClass, number>>;
 }
 
@@ -71,54 +72,75 @@ function samples(lines: Float64Array[]): number[] {
   return out;
 }
 
-function near(x: number, y: number, lines: Float64Array[], max: number): boolean {
-  for (const l of lines)
-    for (let i = 2; i < l.length; i += 2) {
-      const ax = l[i - 2]!;
-      const ay = l[i - 1]!;
-      const dx = l[i]! - ax;
-      const dy = l[i + 1]! - ay;
-      const sq = dx * dx + dy * dy;
-      const t = sq === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / sq));
-      if ((ax + t * dx - x) ** 2 + (ay + t * dy - y) ** 2 <= max * max) return true;
-    }
-  return false;
+/** Alle Linienstücke hintereinander, je vier Zahlen: Anfang und Ende. */
+function pieces(lines: Float64Array[]): Float64Array {
+  const out: number[] = [];
+  for (const l of lines) for (let i = 2; i < l.length; i += 2) out.push(l[i - 2]!, l[i - 1]!, l[i]!, l[i + 1]!);
+  return Float64Array.from(out);
 }
 
-function covers(points: number[], lines: Float64Array[], max: number): boolean {
+function covers(points: number[], line: Float64Array, max: number): boolean {
+  const n = line.length / 4;
+  const near = (x: number, y: number, k: number) => {
+    const ax = line[k * 4]!;
+    const ay = line[k * 4 + 1]!;
+    const dx = line[k * 4 + 2]! - ax;
+    const dy = line[k * 4 + 3]! - ay;
+    const sq = dx * dx + dy * dy;
+    const t = sq === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / sq));
+    return (ax + t * dx - x) ** 2 + (ay + t * dy - y) ** 2 <= max * max;
+  };
   let misses = (points.length / 2) * (1 - SAME_SHARE);
-  for (let i = 0; i < points.length; i += 2) if (!near(points[i]!, points[i + 1]!, lines, max) && --misses < 0) return false;
+  // Der nächste Punkt liegt meist gleich neben dem letzten Treffer, je nach Richtung davor oder dahinter.
+  let last = 0;
+  for (let i = 0; i < points.length; i += 2) {
+    let hit = -1;
+    for (let d = 0; d < n && hit < 0; d++) {
+      if (last + d < n && near(points[i]!, points[i + 1]!, last + d)) hit = last + d;
+      else if (last - d >= 0 && near(points[i]!, points[i + 1]!, last - d)) hit = last - d;
+    }
+    if (hit >= 0) last = hit;
+    else if (--misses < 0) return false;
+  }
   return true;
 }
 
+/** Je Antwort des Backends nur einmal rechnen, nicht bei jedem Wechsel von Darstellung oder Design. */
+const known = new WeakMap<Shape[], Route[]>();
+
 /** Fasst Aktivitäten auf derselben Strecke zusammen, gleich in welcher Richtung, mit wie vielen Runden und in welcher Sportart. */
 export function groupRoutes(shapes: Shape[]): Route[] {
-  const routes: (Route & { points: number[] })[] = [];
+  const before = known.get(shapes);
+  if (before) return before;
+  const routes: (Route & { points: number[]; line: Float64Array })[] = [];
   for (const shape of shapes) {
     const points = samples(shape.lines);
+    const line = pieces(shape.lines);
     const max = SAME_M * perMeter(center(shape.box)[1]);
-    const same = routes.find(({ shape: { box, lines }, points: other }) => {
+    const same = routes.find(({ shape: { box }, points: other, line: path }) => {
       // Rechtecke zuerst: Das schließt fast alle Paare ohne Rechnen aus.
       const slack = 2 * max + 0.1 * Math.max(width(box), height(box));
       const b = shape.box;
       if (Math.abs(b.x0 - box.x0) > slack || Math.abs(b.x1 - box.x1) > slack || Math.abs(b.y0 - box.y0) > slack || Math.abs(b.y1 - box.y1) > slack) return false;
-      return covers(points, lines, max) && covers(other, shape.lines, max);
+      return covers(points, path, max) && covers(other, line, max);
     });
     if (same) {
-      same.count++;
+      same.members.push(shape);
       same.sports[shape.sport] = (same.sports[shape.sport] ?? 0) + 1;
-    } else routes.push({ shape, count: 1, sports: { [shape.sport]: 1 }, points });
+    } else routes.push({ shape, members: [shape], sports: { [shape.sport]: 1 }, points, line });
   }
-  return routes.map(({ shape, count, sports }) => ({ shape, count, sports }));
+  const result = routes.map(({ shape, members, sports }) => ({ shape, members, sports }));
+  known.set(shapes, result);
+  return result;
 }
 
 function makeRing(routes: Route[]): Ring {
   const ring: Ring = { x: 0, y: 0, count: 0, sports: {}, routes, box: union(routes.map((r) => r.shape))! };
   for (const r of routes) {
     const [x, y] = center(r.shape.box);
-    ring.x += x * r.count;
-    ring.y += y * r.count;
-    ring.count += r.count;
+    ring.x += x * r.members.length;
+    ring.y += y * r.members.length;
+    ring.count += r.members.length;
     for (const s of SPORT_CLASSES) if (r.sports[s]) ring.sports[s] = (ring.sports[s] ?? 0) + r.sports[s];
   }
   ring.x /= ring.count;
@@ -126,14 +148,23 @@ function makeRing(routes: Route[]): Ring {
   return ring;
 }
 
+export interface Layout {
+  rings: Ring[];
+  /** Kleine Gruppen, die statt ihres Kreises erscheinen */
+  lines: Route[];
+  /** Strecken, die den Ausschnitt füllen */
+  large: Route[];
+}
+
 /** Kreise und Linien einer Zoomstufe; `w` und `h` sind die Größe der Karte in Pixeln. Verschieben ändert nichts. */
-export function layoutOverview(routes: Route[], zoom: number, w: number, h: number): { rings: Ring[]; lines: Route[] } {
+export function layoutOverview(routes: Route[], zoom: number, w: number, h: number): Layout {
   const scale = 2 ** zoom;
   const lines: Route[] = [];
+  const large: Route[] = [];
   let rings: Ring[] = [];
   for (const r of routes) {
     const b = r.shape.box;
-    if (zoom >= LINES_ZOOM || width(b) * scale >= FILL * w || height(b) * scale >= FILL * h) lines.push(r);
+    if (zoom >= LINES_ZOOM || width(b) * scale >= FILL * w || height(b) * scale >= FILL * h) large.push(r);
     else rings.push(makeRing([r]));
   }
   // Große Kreise ziehen nahe kleine an sich, bis sich keine zwei mehr überdecken.
@@ -157,7 +188,20 @@ export function layoutOverview(routes: Route[], zoom: number, w: number, h: numb
       return !clear;
     }),
     lines,
+    large,
   };
+}
+
+/** Zoomstufe für den Klick auf einen Kreis: ab `from` die erste, in der er sich wirklich aufteilt; dazu der Kreis, der bis dahin bleibt. */
+export function splitZoom(ring: Ring, from: number, w: number, h: number): { zoom: number; rest: Ring } {
+  let rest = ring;
+  let zoom = from;
+  for (; zoom < LINES_ZOOM; zoom++) {
+    const main = layoutOverview(ring.routes, zoom, w, h).rings.find((r) => r.count > 0.8 * ring.count);
+    if (!main) break;
+    rest = main;
+  }
+  return { zoom, rest };
 }
 
 /** Sportart mit den meisten Aktivitäten zuerst, bei Gleichstand in der üblichen Reihenfolge. */
@@ -170,15 +214,20 @@ export function lineShape(r: Route): Shape {
   return { ...r.shape, sport: sportShares(r.sports)[0]![0] };
 }
 
-/** Stelle auf der Linie für die Anzahl: nahe der Mitte, im Ausschnitt und mit `gap` Abstand zu den schon belegten. */
-export function badgeSpot(r: Route, view: Box, taken: [number, number][], gap: number): [number, number] | null {
+/**
+ * Stelle auf der Linie für die Anzahl: nahe der Mitte, im Ausschnitt, mit `gap` Abstand zu den schon belegten und `clear`
+ * zu allen anderen Linien. Wo mehrere Strecken dieselbe Straße nutzen, wäre unklar, zu welcher die Zahl gehört.
+ */
+export function badgeSpot(r: Route, others: Route[], view: Box, taken: [number, number][], gap: number, clear: number): [number, number] | null {
   const points = samples(r.shape.lines);
   const mid = points.length / 4;
   const order = Array.from({ length: points.length / 2 }, (_, i) => i).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
   for (const i of order) {
     const [x, y] = [points[i * 2]!, points[i * 2 + 1]!];
     if (x < view.x0 || x > view.x1 || y < view.y0 || y > view.y1) continue;
-    if (taken.every(([a, b]) => Math.hypot(a - x, b - y) >= gap)) return [x, y];
+    if (taken.some(([a, b]) => Math.hypot(a - x, b - y) < gap)) continue;
+    const around = { x0: x - clear, y0: y - clear, x1: x + clear, y1: y + clear };
+    if (others.every((o) => o === r || !inView(o.shape, around))) return [x, y];
   }
   return null;
 }

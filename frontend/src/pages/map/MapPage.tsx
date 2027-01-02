@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { Maximize } from "lucide-react";
+import { ChevronRight, Maximize } from "lucide-react";
 import { apiGet, type MapActivitiesResponse, type MapSegmentsResponse, type SportClass } from "../../api/client";
 import { Card } from "../../components/Card";
 import { PeriodButton } from "../../components/PeriodButton";
@@ -13,7 +13,7 @@ import { t, tn, type TextKey } from "../../i18n";
 import { dateOnly, distWithUnit, duration, localDate, num } from "../../utils/format";
 import { PeriodFilter, usePickedSeason } from "../activities/PeriodFilter";
 import { segmentPath } from "../segments/segmentModel";
-import { CONTENTS, inView, mapPath, readMap, sportsFor, toShape, withContent, writeMap, type Box, type MapSelection, type MapView } from "./mapModel";
+import { CONTENTS, inView, mapPath, readMap, SELECTION, sportsFor, toShape, withContent, writeMap, type Box, type MapSelection, type MapView, type Shape } from "./mapModel";
 import { OverviewMap } from "./OverviewMap";
 
 /** So viele Einträge zeigt die Liste auf einmal. */
@@ -61,6 +61,20 @@ export function MapPage() {
   const [box, setBox] = useState<Box | null>(null);
   const [fitKey, setFitKey] = useState(0);
   const [hover, setHover] = useState<string | null>(null);
+  // Auf der Karte Gewähltes steht in der Liste oben; ein Klick in der Liste lässt die Reihenfolge, sonst spränge der Eintrag weg.
+  const [picked, setPicked] = useState<{ ids: ReadonlySet<string>; first: boolean }>({ ids: new Set(), first: false });
+  const [zoomTo, setZoomTo] = useState<Shape[] | null>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const pickOnMap = useCallback((ids: string[]) => {
+    setPicked({ ids: new Set(ids), first: true });
+    if (ids.length > 0 && list.current) list.current.scrollTop = 0;
+  }, [setPicked]);
+  const pickInList = (id: string, add: boolean) => {
+    const ids = new Set(add ? picked.ids : []);
+    if (picked.ids.has(id) && (add || picked.ids.size === 1)) ids.delete(id);
+    else ids.add(id);
+    setPicked({ ids, first: add && picked.first });
+  };
   // Nach jedem Verschieben beginnt die Liste wieder von vorn.
   const [more, setMore] = useState<{ box: Box | null; limit: number }>({ box: null, limit: LIST_STEP });
   const limit = more.box === box ? more.limit : LIST_STEP;
@@ -90,6 +104,11 @@ export function MapPage() {
     return new Map(list.map((e) => [e.id, e]));
   }, [data, catalog, tz]);
   const inBox = useMemo(() => (box ? shapes.filter((s) => inView(s, box)) : shapes), [shapes, box]);
+  const selected = useMemo(() => shapes.filter((s) => picked.ids.has(s.id)), [shapes, picked]);
+  const rows = useMemo(
+    () => (picked.first ? [...inBox.filter((s) => picked.ids.has(s.id)), ...inBox.filter((s) => !picked.ids.has(s.id))] : inBox),
+    [inBox, picked],
+  );
   const highlight = useMemo(() => inBox.find((s) => s.id === hover) ?? null, [inBox, hover]);
   const without = data && "activities" in data ? data.without_position : 0;
   const error = config.error ?? query.error;
@@ -156,9 +175,12 @@ export function MapPage() {
               viewKey={path ?? ""}
               fitKey={fitKey}
               highlight={highlight}
+              selected={picked.ids}
+              zoomTo={zoomTo}
               tileUrl={cfg.map.tile_url}
               attribution={cfg.map.attribution}
               onView={setBox}
+              onPick={pickOnMap}
             />
           </div>
           <section className="flex min-h-0 flex-col overflow-hidden rounded-card border border-line bg-card shadow-sm lg:h-[max(480px,calc(100vh-19rem))]">
@@ -176,26 +198,55 @@ export function MapPage() {
                 {t("map.fitAll")}
               </button>
             </div>
+            {selected.length > 0 && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-card-2 px-4 py-2 text-sm" data-testid="selection">
+                <span className="mr-auto inline-flex items-center gap-2 font-medium">
+                  <span className="size-2.5 rounded-full" style={{ background: SELECTION.line }} aria-hidden="true" />
+                  {t("map.selected", { n: num(selected.length) })}
+                </span>
+                <button type="button" className="text-accent hover:underline" onClick={() => setZoomTo([...selected])}>
+                  {t("map.zoomToSelected")}
+                </button>
+                <button type="button" className="text-accent hover:underline" onClick={() => pickOnMap([])}>
+                  {t("map.clearSelection")}
+                </button>
+              </div>
+            )}
             {inBox.length === 0 ? (
               <p className="p-4 text-sm text-muted">{t(shapes.length === 0 ? "map.empty" : "map.emptyView")}</p>
             ) : (
-              <ul className="min-h-0 flex-1 divide-y divide-line lg:overflow-y-auto" onMouseLeave={() => setHover(null)}>
-                {inBox.slice(0, limit).map((s) => {
+              <ul ref={list} className="min-h-0 flex-1 divide-y divide-line lg:overflow-y-auto" onMouseLeave={() => setHover(null)}>
+                {rows.slice(0, limit).map((s) => {
                   const e = entries.get(s.id)!;
+                  const on = picked.ids.has(s.id);
                   return (
-                    <li key={s.id}>
-                      <Link
-                        to={e.to}
-                        className="flex items-start gap-3 px-4 py-2.5 hover:bg-card-2 focus-visible:bg-card-2"
-                        onMouseEnter={() => setHover(s.id)}
-                        onFocus={() => setHover(s.id)}
-                        onBlur={() => setHover(null)}
+                    <li
+                      key={s.id}
+                      className={`flex items-stretch hover:bg-card-2 ${on ? "bg-card-2" : ""}`}
+                      style={on ? { boxShadow: `inset 4px 0 ${SELECTION.line}` } : undefined}
+                      onMouseEnter={() => setHover(s.id)}
+                      onFocus={() => setHover(s.id)}
+                      onBlur={() => setHover(null)}
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={on}
+                        className="flex min-w-0 flex-1 items-start gap-3 py-2.5 pl-4 text-left"
+                        // Der zweite Klick eines Doppelklicks soll die Auswahl nicht gleich wieder aufheben.
+                        onClick={(ev) => ev.detail < 2 && pickInList(s.id, ev.ctrlKey || ev.metaKey)}
+                        onDoubleClick={() => {
+                          setPicked({ ids: new Set([s.id]), first: false });
+                          setZoomTo([s]);
+                        }}
                       >
                         <span className="mt-0.5 shrink-0">{e.icon}</span>
                         <span className="grid min-w-0">
                           <span className="truncate text-sm font-medium">{e.title}</span>
                           <span className="num text-xs text-muted">{e.details}</span>
                         </span>
+                      </button>
+                      <Link to={e.to} aria-label={t("map.open", { title: e.title })} title={t("map.openShort")} className="grid w-11 shrink-0 place-items-center text-muted hover:text-accent">
+                        <ChevronRight size={18} aria-hidden="true" />
                       </Link>
                     </li>
                   );

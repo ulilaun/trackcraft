@@ -3,9 +3,10 @@ import type { MapView } from "./mapModel";
 import { OverviewMap } from "./OverviewMap";
 
 const SHAPES: never[] = [];
+const NONE = new Set<string>();
 const onView = () => {};
 const page = (view: MapView) => (
-  <OverviewMap shapes={SHAPES} view={view} grouped viewKey="" fitKey={0} highlight={null} tileUrl="/{z}/{x}/{y}.png" attribution="OSM" onView={onView} />
+  <OverviewMap shapes={SHAPES} view={view} grouped viewKey="" fitKey={0} highlight={null} selected={NONE} zoomTo={null} onPick={onView} tileUrl="/{z}/{x}/{y}.png" attribution="OSM" onView={onView} />
 );
 
 // jsdom hat kein Canvas; gezeichnet wird hier nichts.

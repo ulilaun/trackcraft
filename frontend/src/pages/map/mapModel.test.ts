@@ -1,4 +1,4 @@
-import { countPixels, decodeLine, heat, inView, mapPath, project, RAMPS, rampColor, readMap, thinForZoom, toShape, unproject, withContent, writeMap } from "./mapModel";
+import { countPixels, decodeLine, heat, inView, mapPath, project, RAMPS, rampColor, readMap, shapesAt, thinForZoom, toShape, unproject, withContent, writeMap } from "./mapModel";
 
 const read = (q: string) => readMap(new URLSearchParams(q), 2026);
 /** Beispiel aus der Beschreibung des Formats: (38,5 −120,2), (40,7 −120,95), (43,252 −126,453) */
@@ -61,6 +61,16 @@ describe("Linien", () => {
   });
 });
 
+it("findet alle Linien unter einem Klick, mit Spielraum in Pixeln", () => {
+  const at = (id: string, y: number) => ({ id, sport: "cycling" as const, lines: [Float64Array.from([0, y, 10, y])], box: { x0: 0, y0: y, x1: 10, y1: y } });
+  const shapes = [at("a", 1), at("b", 1.5), at("c", 3)];
+  const ids = (zoom: number) => shapesAt(shapes, 5, 1, zoom, 4).map((s) => s.id);
+  expect(ids(0)).toEqual(["a", "b", "c"]);
+  expect(ids(2)).toEqual(["a", "b"]);
+  expect(ids(5)).toEqual(["a"]);
+  expect(shapesAt(shapes, 50, 1, 5, 4)).toEqual([]);
+});
+
 describe("Farbverlauf", () => {
   it("steigt logarithmisch bis zum meistgefahrenen Weg", () => {
     expect(heat(1, 100)).toBe(0);
@@ -76,7 +86,7 @@ describe("Farbverlauf", () => {
     const dark = steps.map((s) => sum(rampColor(RAMPS.dark, s)));
     expect(light).toEqual([...light].sort((a, b) => b - a));
     expect(dark).toEqual([...dark].sort((a, b) => a - b));
-    expect(rampColor(RAMPS.dark, 1)).toEqual([255, 250, 215, 1]);
+    expect(rampColor(RAMPS.dark, 1)).toEqual([232, 249, 255, 1]);
   });
 });
 

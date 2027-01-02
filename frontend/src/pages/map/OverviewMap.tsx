@@ -7,10 +7,15 @@ import { num } from "../../utils/format";
 import { addFullscreenControl } from "../activities/mapFullscreen";
 import { LinesLayer } from "./linesLayer";
 import { RingsLayer } from "./ringsLayer";
-import { RAMPS, rampCss, union, unproject, type Box, type MapView, type Shape } from "./mapModel";
+import { project, RAMPS, rampCss, SELECTION, shapesAt, union, unproject, type Box, type MapView, type Shape } from "./mapModel";
 
-/** Violett mit weißem Rand: hebt sich von allen Sportklassen und beiden Farbverläufen ab. */
-const HIGHLIGHT = "#c026d3";
+/** Spielraum um den Klick in Pixeln; ein Finger trifft ungenauer als die Maus. */
+const REACH = { mouse: 6, touch: 14 };
+
+function fit(map: L.Map, shapes: Shape[]) {
+  const b = union(shapes);
+  if (b) map.fitBounds([unproject(b.x0, b.y1), unproject(b.x1, b.y0)], { padding: [24, 24], maxZoom: 16, animate: false });
+}
 
 /** Letzter Ausschnitt je Auswahl, nur im Speicher (die Adresse soll keine Orte verraten): nach „Zurück“ aus einer Aktivität steht die Karte wie vorher. */
 let last: { key: string; center: L.LatLng; zoom: number } | null = null;
@@ -24,19 +29,26 @@ interface Props {
   viewKey: string;
   /** Ändert sich der Wert, passt die Karte alles ein. */
   fitKey: number;
+  /** Überfahrener Eintrag der Liste */
   highlight: Shape | null;
+  selected: ReadonlySet<string>;
+  /** Jede neue Liste passt die Karte auf ihre Linien ein. */
+  zoomTo: Shape[] | null;
   tileUrl: string;
   attribution: string;
   /** Sichtbarer Ausschnitt in Weltkoordinaten, nach jedem Verschieben oder Zoomen. */
   onView: (box: Box) => void;
+  /** Linien unter einem Klick auf die Karte, leer neben allen Linien. */
+  onPick: (ids: string[]) => void;
 }
 
 /** Große Karte der Seite Karte (#113) mit allen Linien, Heatmap-Legende und Vollbild. */
-export function OverviewMap({ shapes, view, grouped, viewKey, fitKey, highlight, tileUrl, attribution, onView }: Props) {
+export function OverviewMap({ shapes, view, grouped, viewKey, fitKey, highlight, selected, zoomTo, tileUrl, attribution, onView, onPick }: Props) {
   const frame = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<L.Map | null>(null);
   const layer = useRef<LinesLayer | null>(null);
+  const rings = useRef<RingsLayer | null>(null);
   const key = useRef(viewKey);
   const fitted = useRef<{ fitKey: number; content: Shape[] | null }>({ fitKey, content: null });
   const [max, setMax] = useState(0);
@@ -48,7 +60,7 @@ export function OverviewMap({ shapes, view, grouped, viewKey, fitKey, highlight,
 
   useEffect(() => {
     if (!el.current || !frame.current) return;
-    const m = L.map(el.current, { zoomControl: true, attributionControl: true });
+    const m = L.map(el.current, { zoomControl: true, attributionControl: true, doubleClickZoom: false });
     if (last?.key === key.current) m.setView(last.center, last.zoom);
     else m.setView([47, 11], 5);
     addFullscreenControl(m, frame.current);
@@ -80,14 +92,53 @@ export function OverviewMap({ shapes, view, grouped, viewKey, fitKey, highlight,
 
   useEffect(() => {
     if (!map || !grouped || view !== "overview") {
-      layer.current?.setData({ shapes, view, dark });
+      layer.current?.setData({ shapes, all: shapes, view, dark });
       return;
     }
-    const rings = new RingsLayer(shapes, (lines) => layer.current?.setData({ shapes: lines, view, dark })).addTo(map);
+    const added = new RingsLayer(shapes, (lines, faint) => layer.current?.setData({ shapes: lines, faint, all: shapes, view, dark })).addTo(map);
+    rings.current = added;
     return () => {
-      rings.remove();
+      rings.current = null;
+      added.remove();
     };
   }, [map, shapes, view, grouped, dark]);
+
+  useEffect(() => {
+    layer.current?.setSelected(selected);
+  }, [map, selected]);
+
+  useEffect(() => {
+    rings.current?.setMarked(highlight ? new Set([...selected, highlight.id]) : selected);
+  }, [map, shapes, view, grouped, dark, selected, highlight]);
+
+  useEffect(() => {
+    if (!map) return;
+    const hits = (e: L.LeafletMouseEvent) => {
+      const px = (e.originalEvent as PointerEvent).pointerType === "mouse" ? REACH.mouse : REACH.touch;
+      const at = [...project(e.latlng.lat, e.latlng.lng), map.getZoom(), px] as const;
+      // Mit Kreisen zählt nur, was als Linie zu sehen ist, dafür jede Aktivität auf dieser Strecke.
+      return rings.current ? rings.current.activitiesAt(...at) : shapesAt(shapes, ...at);
+    };
+    const click = (e: L.LeafletMouseEvent) => onPick(hits(e).map((s) => s.id));
+    // Doppelklick auf Linien zeigt sie ganz; daneben, oder wenn sie schon eingepasst sind, zoomt er wie gewohnt hinein.
+    const double = (e: L.LeafletMouseEvent) => {
+      const found = hits(e);
+      const before = { zoom: map.getZoom(), center: map.getCenter() };
+      fit(map, found);
+      const moved = map.getZoom() !== before.zoom || map.latLngToContainerPoint(before.center).distanceTo(map.getSize().divideBy(2)) > 2;
+      if (!moved) map.setZoomAround(e.latlng, before.zoom + 1);
+    };
+    map.on("click", click);
+    map.on("dblclick", double);
+    return () => {
+      map.off("click", click);
+      map.off("dblclick", double);
+    };
+  }, [map, shapes, onPick]);
+
+  useEffect(() => {
+    if (map && zoomTo) fit(map, zoomTo);
+  }, [map, zoomTo]);
 
   // Einpassen beim ersten Laden (außer der Ausschnitt ist gemerkt) und auf Wunsch. Ein geänderter Filter behält den Ausschnitt.
   useEffect(() => {
@@ -100,15 +151,14 @@ export function OverviewMap({ shapes, view, grouped, viewKey, fitKey, highlight,
     }
     if (!first && !asked) return;
     fitted.current = { fitKey, content: shapes };
-    const b = union(shapes)!;
-    map.fitBounds([unproject(b.x0, b.y1), unproject(b.x1, b.y0)], { padding: [24, 24], maxZoom: 16, animate: false });
+    fit(map, shapes);
   }, [map, shapes, fitKey, viewKey]);
 
   useEffect(() => {
     if (!map || !highlight) return;
     const lines = highlight.lines.map((l) => Array.from({ length: l.length / 2 }, (_, i) => unproject(l[i * 2]!, l[i * 2 + 1]!)));
     const style = { interactive: false, opacity: 1 };
-    const line = L.layerGroup([L.polyline(lines, { ...style, color: "#fff", weight: 9 }), L.polyline(lines, { ...style, color: HIGHLIGHT, weight: 5 })]).addTo(map);
+    const line = L.layerGroup([L.polyline(lines, { ...style, color: SELECTION.edge, weight: 9 }), L.polyline(lines, { ...style, color: SELECTION.line, weight: 5 })]).addTo(map);
     return () => {
       line.remove();
     };
