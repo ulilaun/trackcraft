@@ -13,7 +13,6 @@ import {
   smoothByTime,
   smoothedSeries,
   trackStartMs,
-  zoomed,
 } from "./trackModel";
 import { loadSmoothing, parseSmoothing, saveSmoothing } from "./smoothing";
 
@@ -166,14 +165,12 @@ describe("Trackdaten für Karte und Diagramm", () => {
     expect(d[3]!.b).toBe(130);
   });
 
-  it("nächster Punkt und Zoom", () => {
+  it("nächster Punkt", () => {
     const d = chartData(mergeSections([section(11, 0)]), "distance", "ele", null, false);
     expect(nearest(d, 0.034)?.i).toBe(3);
     expect(nearest(d, 0.036)?.i).toBe(4);
     expect(nearest(d, 5)?.i).toBe(10);
     expect(nearest([], 1)).toBeUndefined();
-    expect(zoomed(d, [0.02, 0.05]).map((x) => x.i)).toEqual([2, 3, 4, 5]);
-    expect(zoomed(d, null)).toBe(d);
   });
 });
 

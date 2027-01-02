@@ -1,10 +1,9 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { HrZoneSet, PowerZoneSet } from "../../api/client";
 import { t, type TextKey } from "../../i18n";
 import { distanceUnit, duration, num, toDistance } from "../../utils/format";
-import { available, channelUnit, chartData, nearest, zoomed, type Channel, type TrackPoint, type XAxisKind } from "./trackModel";
-import { RangeRail } from "./RangeRail";
+import { available, channelUnit, chartData, nearest, type Channel, type TrackPoint, type XAxisKind } from "./trackModel";
 import { ZoneBar, zoneAreas, ZonesToggle } from "./ZoneBar";
 import { powerZoneBands, powerZoneSeconds, zoneBands, zoneSeconds } from "./zoneModel";
 import { useZonesShown } from "./useZonesShown";
@@ -19,21 +18,15 @@ interface Props {
   highlight?: [number, number] | null;
   /** HF-Zonen der Aktivität (#122); ohne Zonen kein Zonenknopf. */
   zones?: HrZoneSet | null;
-  /** Zeit je Zone vom Server für die ganze Aktivität; im Zoom rechnet das Diagramm selbst. */
+  /** Zeit je Zone vom Server; fehlt sie, rechnet das Diagramm selbst. */
   zoneTotals?: number[] | null;
   /** Leistungszonen (#141): gelten statt der HF-Zonen, sobald eine Kurve Leistung zeigt. */
   powerZones?: PowerZoneSet | null;
-  /** Zeit je Leistungszone vom Server für die ganze Aktivität */
+  /** Zeit je Leistungszone vom Server */
   powerZoneTotals?: number[] | null;
-  /** Gezoomter Ausschnitt als Punktindizes (für die Karte), `null` ohne Zoom. */
-  onZoom?: (range: [number, number] | null) => void;
 }
 
 const SECOND = "#f43f5e";
-/** Schiene bündig unter der Zeichenfläche: Rand 4 px + Achsenbreite 48 px. */
-const RAIL_LEFT = 52;
-const RAIL_RIGHT = 4;
-const RAIL_RIGHT_AXIS = 52;
 const CHANNELS: Channel[] = ["ele", "speed", "hr", "power", "cadence"];
 
 function channelLabel(c: Channel, running: boolean): string {
@@ -73,8 +66,7 @@ function Select<T extends string>(props: { label: string; value: T; options: { v
 
 /**
  * Verlauf mit zwei Kurven (RFC-0006): Kurve 1 als Fläche mit Achse links, Kurve 2 als Linie mit Achse rechts,
- * x über Distanz oder Zeit, Glättung je Werteklasse (#136), Zoom durch Ziehen, „Gesamt“ setzt zurück. Hover meldet
- * den Punkt an die Karte.
+ * x über Distanz oder Zeit, Glättung je Werteklasse (#136). Hover meldet den Punkt an die Karte.
  */
 export const ActivityChart = memo(function ActivityChart({
   points,
@@ -85,44 +77,28 @@ export const ActivityChart = memo(function ActivityChart({
   zoneTotals = null,
   powerZones = null,
   powerZoneTotals = null,
-  onZoom,
 }: Props) {
   const has = useMemo(() => Object.fromEntries(CHANNELS.map((c) => [c, available(points, c)])) as Record<Channel, boolean>, [points]);
   const firstAvailable = CHANNELS.find((c) => has[c]) ?? "ele";
   const [c1, setC1] = useState<Channel>(has.ele ? "ele" : firstAvailable);
   const [c2, setC2] = useState<Channel | "none">(has.hr ? "hr" : "none");
   const [xAxis, setXAxis] = useState<XAxisKind>(points.some((p) => p.distM != null) ? "distance" : "time");
-  const [zoom, setZoom] = useState<[number, number] | null>(null);
-  const [drag, setDrag] = useState<{ a: number; b: number | null } | null>(null);
   const [zonesOn, setZonesOn] = useZonesShown();
   const [smoothing, setSmoothing] = useSmoothing();
 
   const second = c2 === "none" || c2 === c1 ? null : c2;
-  const all = useMemo(() => chartData(points, xAxis, c1, second, running, smoothing), [points, xAxis, c1, second, running, smoothing]);
-  const data = useMemo(() => zoomed(all, zoom), [all, zoom]);
+  const data = useMemo(() => chartData(points, xAxis, c1, second, running, smoothing), [points, xAxis, c1, second, running, smoothing]);
   const hrAxis = c1 === "hr" ? "a" : second === "hr" ? "b" : null;
   const powerAxis = c1 === "power" ? "a" : second === "power" ? "b" : null;
   // Leistungszonen, sobald Leistung zu sehen ist (#141); sonst HF-Zonen
   const zoneKind = powerZones != null && powerAxis != null ? "power" : "hr";
   const canZones = zoneKind === "power" || (zones != null && has.hr);
   const showZones = canZones && zonesOn;
-  const firstI = data[0]?.i;
-  const lastI = data[data.length - 1]?.i;
   const zoneSecs = useMemo(() => {
     if (!showZones) return null;
-    const from = firstI ?? 0;
-    const to = lastI ?? points.length - 1;
-    if (zoneKind === "power" && powerZones) return !zoom && powerZoneTotals ? powerZoneTotals : powerZoneSeconds(points, powerZones, from, to);
-    if (!zones) return null;
-    if (!zoom && zoneTotals) return zoneTotals;
-    return zoneSeconds(points, zones, from, to);
-  }, [showZones, zoneKind, powerZones, powerZoneTotals, zones, zoom, zoneTotals, points, firstI, lastI]);
-  const zoomFrom = zoom ? firstI : undefined;
-  const zoomTo = zoom ? lastI : undefined;
-  useEffect(() => {
-    onZoom?.(zoomFrom != null && zoomTo != null ? [zoomFrom, zoomTo] : null);
-  }, [onZoom, zoomFrom, zoomTo]);
-  useEffect(() => () => onZoom?.(null), [onZoom]);
+    if (zoneKind === "power" && powerZones) return powerZoneTotals ?? powerZoneSeconds(points, powerZones);
+    return zones && (zoneTotals ?? zoneSeconds(points, zones));
+  }, [showZones, zoneKind, powerZones, powerZoneTotals, zones, zoneTotals, points]);
 
   const channelOptions = CHANNELS.filter((c) => has[c]).map((c) => ({ value: c, label: channelLabel(c, running) }));
   const reversed = (c: Channel) => c === "speed" && running;
@@ -134,31 +110,14 @@ export const ActivityChart = memo(function ActivityChart({
   const marked = highlight ? [xAt(highlight[0]), xAt(highlight[1])] : null;
   const xOf = (s: { activeLabel?: string | number | undefined }) => (s.activeLabel == null ? null : Number(s.activeLabel));
 
-  const xMin = all[0]?.x ?? 0;
-  const xMax = all[all.length - 1]?.x ?? 1;
-
-  if (all.length < 2) return <p className="text-sm text-muted">{t("detail.chart.empty")}</p>;
+  if (data.length < 2) return <p className="text-sm text-muted">{t("detail.chart.empty")}</p>;
 
   type ChartState = Parameters<typeof xOf>[0];
-  const dragStart = (st: ChartState) => {
-    const x = xOf(st);
-    if (x != null) setDrag({ a: x, b: null });
-  };
-  const dragMove = (st: ChartState) => {
+  const move = (st: ChartState) => {
     const x = xOf(st);
     if (x == null) return;
     onHover(nearest(data, x)?.i ?? null);
-    if (drag) setDrag({ ...drag, b: x });
   };
-  const dragEnd = () => {
-    if (drag && drag.b != null && drag.a !== drag.b) setZoom([Math.min(drag.a, drag.b), Math.max(drag.a, drag.b)]);
-    setDrag(null);
-  };
-  const leave = () => {
-    onHover(null);
-    setDrag(null);
-  };
-
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-3">
@@ -196,10 +155,7 @@ export const ActivityChart = memo(function ActivityChart({
             { value: "distance" as const, label: t("detail.chart.overDistance") },
             { value: "time" as const, label: t("detail.chart.overTime") },
           ]}
-          onChange={(v) => {
-            setXAxis(v);
-            setZoom(null);
-          }}
+          onChange={setXAxis}
         />
         {canZones && (
           <ZonesToggle
@@ -208,18 +164,16 @@ export const ActivityChart = memo(function ActivityChart({
           />
         )}
       </div>
-      {/* Finger: waagrecht aufziehen zoomt, senkrecht scrollt die Seite (touch-pan-y) */}
+      {/* Finger: waagrecht zeigt die Position, senkrecht scrollt die Seite (touch-pan-y) */}
       <div className="h-[260px] touch-pan-y select-none" data-testid="activity-chart">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart
             data={data}
             margin={{ top: 4, right: 4, bottom: 0, left: 4 }}
-            onMouseDown={dragStart}
-            onMouseMove={dragMove}
-            onMouseUp={dragEnd}
-            onMouseLeave={leave}
-            onTouchMove={dragMove}
-            onTouchEnd={leave}
+            onMouseMove={move}
+            onMouseLeave={() => onHover(null)}
+            onTouchMove={move}
+            onTouchEnd={() => onHover(null)}
           >
             <defs>
               <linearGradient id="tc-curve1" x1="0" y1="0" x2="0" y2="1">
@@ -302,40 +256,13 @@ export const ActivityChart = memo(function ActivityChart({
             {marked && marked[0] != null && marked[1] != null && (
               <ReferenceArea yAxisId="a" x1={marked[0]} x2={marked[1]} className="tc-selected-area" stroke="none" />
             )}
-            {drag && drag.b != null && (
-              <ReferenceArea yAxisId="a" x1={drag.a} x2={drag.b} fill="var(--tc-accent)" fillOpacity={0.15} stroke="none" />
-            )}
           </ComposedChart>
         </ResponsiveContainer>
       </div>
-      <div style={{ marginLeft: RAIL_LEFT, marginRight: second ? RAIL_RIGHT_AXIS : RAIL_RIGHT }}>
-        <RangeRail
-          min={xMin}
-          max={xMax}
-          value={zoom ?? [xMin, xMax]}
-          onChange={([a, b]) => setZoom(a <= xMin + (xMax - xMin) * 1e-6 && b >= xMax - (xMax - xMin) * 1e-6 ? null : [a, b])}
-          format={(v) => xFmt(xAxis, v, true)}
-        />
-      </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <p className="min-w-0 flex-1 text-xs text-muted">{t(xAxis === "distance" ? "detail.chart.hintDistance" : "detail.chart.hint")}</p>
-        {zoom && (
-          <span className="num text-xs text-muted" data-testid="chart-window">
-            {xFmt(xAxis, zoom[0], true)} – {xFmt(xAxis, zoom[1], true)}
-          </span>
-        )}
-        <button
-          type="button"
-          className="rounded-lg border border-line bg-card-2 px-3 py-1 text-sm hover:border-accent disabled:opacity-40"
-          disabled={!zoom}
-          onClick={() => setZoom(null)}
-        >
-          {t("detail.chart.reset")}
-        </button>
-      </div>
+      <p className="mt-1.5 text-xs text-muted">{t(xAxis === "distance" ? "detail.chart.hintDistance" : "detail.chart.hint")}</p>
       {zoneSecs && (
         <div className="mt-3 grid gap-1">
-          <span className="text-xs text-muted">{t(zoom ? "chart.zones.range" : "chart.zones.all")}</span>
+          <span className="text-xs text-muted">{t("chart.zones.all")}</span>
           <ZoneBar seconds={zoneSecs} testId="chart-zone-bar" kind={zoneKind} />
         </div>
       )}
