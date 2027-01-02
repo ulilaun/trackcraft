@@ -7,7 +7,7 @@ import { MapPage } from "./MapPage";
 import { project, type Box, type Shape } from "./mapModel";
 
 // Leaflet und Canvas brauchen Layout, das jsdom nicht hat; das Zeichnen ist im Browser geprüft.
-let map: { shapes: Shape[]; view: string; highlight: Shape | null; fitKey: number; onView: (b: Box) => void };
+let map: { shapes: Shape[]; view: string; highlight: Shape | null; fitKey: number; selected: Set<string>; zoomTo: Shape[] | null; onView: (b: Box) => void; onPick: (ids: string[]) => void };
 vi.mock("./OverviewMap", () => ({
   OverviewMap: (p: typeof map) => {
     map = p;
@@ -95,6 +95,39 @@ it("führt in der Liste nur, was im Ausschnitt liegt, und hebt die Linie hervor"
   const before = map.fitKey;
   fireEvent.click(screen.getByRole("button", { name: "Alles zeigen" }));
   expect(map.fitKey).toBe(before + 1);
+});
+
+it("wählt in der Liste aus und zeigt es auf der Karte", async () => {
+  open("/karte?ansicht=heatmap");
+  const row = await screen.findByRole("button", { name: /Tour bei Null/ });
+  fireEvent.click(row);
+  expect(row).toHaveAttribute("aria-pressed", "true");
+  expect([...map.selected]).toEqual(["z"]);
+  expect(screen.getByText("1 ausgewählt")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Tour im Westen/ }), { ctrlKey: true });
+  expect([...map.selected]).toEqual(["z", "w"]);
+  // Ein Doppelklick wählt nur diesen Eintrag und hebt ihn nicht mit dem zweiten Klick wieder auf
+  fireEvent.click(row, { detail: 1 });
+  fireEvent.click(row, { detail: 2 });
+  fireEvent.doubleClick(row);
+  expect([...map.selected]).toEqual(["z"]);
+  expect(map.zoomTo?.map((s) => s.id)).toEqual(["z"]);
+  fireEvent.click(row);
+  expect(map.selected.size).toBe(0);
+  expect(screen.queryByTestId("selection")).not.toBeInTheDocument();
+});
+
+it("markiert, was auf der Karte gewählt ist, und stellt es in der Liste nach oben", async () => {
+  open("/karte?ansicht=heatmap");
+  await screen.findByText("Tour bei Null");
+  const titles = () => screen.getAllByRole("button", { name: /Tour/ }).map((b) => [/Westen/.test(b.textContent!) ? "w" : "z", b.getAttribute("aria-pressed")]);
+  expect(titles()).toEqual([["w", "false"], ["z", "false"]]);
+  act(() => map.onPick(["z"]));
+  expect(titles()).toEqual([["z", "true"], ["w", "false"]]);
+  fireEvent.click(screen.getByRole("button", { name: "Zoomen" }));
+  expect(map.zoomTo?.map((s) => s.id)).toEqual(["z"]);
+  fireEvent.click(screen.getByRole("button", { name: "Aufheben" }));
+  expect(titles()).toEqual([["w", "false"], ["z", "false"]]);
 });
 
 it("schaltet auf Heatmap und filtert über die Adresse", async () => {
