@@ -394,7 +394,7 @@ function Editor({
               {similar.map((x, k) => (
                 <span key={x.id}>
                   {k > 0 && ", "}
-                  <Link to={segmentPath(kind, x.id)} className="font-medium underline hover:text-accent">
+                  <Link to={segmentPath(kind, x.id)} state={{ from: "activity" }} className="font-medium underline hover:text-accent">
                     {x.name}
                   </Link>
                 </span>

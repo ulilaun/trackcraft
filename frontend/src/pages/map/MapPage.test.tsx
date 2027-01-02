@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { config, json } from "../activities/testData";
 import { MapPage } from "./MapPage";
 import { project, type Box, type Shape } from "./mapModel";
@@ -40,6 +40,7 @@ function open(url = "/karte") {
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[url]}>
         <Address />
+        <Back />
         <Routes>
           <Route path="/karte" element={<MapPage />} />
           <Route path="*" element={null} />
@@ -47,6 +48,11 @@ function open(url = "/karte") {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+function Back() {
+  const navigate = useNavigate();
+  return <button onClick={() => navigate(-1)}>Browser zurück</button>;
 }
 
 const year = new Date().getFullYear();
@@ -155,4 +161,28 @@ it("lässt eine gelöschte Saison fallen", async () => {
   open("/karte?saison=weg");
   await screen.findByTestId("map");
   expect(screen.getByTestId("address")).toHaveTextContent(/^\/karte$/);
+});
+
+it("behält die Auswahl nach „Zurück“ aus einer Aktivität", async () => {
+  open("/karte?ansicht=heatmap");
+  fireEvent.click(await screen.findByRole("button", { name: /Tour bei Null/ }));
+  fireEvent.click(screen.getByRole("link", { name: /Tour bei Null/ }));
+  expect(screen.getByTestId("address")).toHaveTextContent("/aktivitaeten/z");
+  fireEvent.click(screen.getByText("Browser zurück"));
+  expect(await screen.findByText("1 ausgewählt")).toBeInTheDocument();
+  expect([...map.selected]).toEqual(["z"]);
+});
+
+it("macht mit Zurück Ansicht und Filter einzeln rückgängig, gleiche Wahl zählt nicht", async () => {
+  open();
+  await screen.findByTestId("map");
+  fireEvent.click(screen.getByRole("button", { name: "Heatmap" }));
+  fireEvent.click(screen.getByRole("button", { name: "Gesamt" }));
+  fireEvent.click(screen.getByRole("button", { name: "Gesamt" }));
+  const address = screen.getByTestId("address");
+  expect(address).toHaveTextContent("/karte?ansicht=heatmap&zeitraum=alle");
+  fireEvent.click(screen.getByText("Browser zurück"));
+  expect(address).toHaveTextContent(/^\/karte\?ansicht=heatmap$/);
+  fireEvent.click(screen.getByText("Browser zurück"));
+  expect(address).toHaveTextContent(/^\/karte$/);
 });

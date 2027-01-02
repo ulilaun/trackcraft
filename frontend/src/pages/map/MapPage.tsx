@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigationType } from "react-router-dom";
 import { ChevronRight, Maximize } from "lucide-react";
 import { apiGet, type MapActivitiesResponse, type MapSegmentsResponse, type SportClass } from "../../api/client";
 import { Card } from "../../components/Card";
@@ -9,6 +9,7 @@ import { Problem } from "../../components/Problem";
 import { SportFilterPill } from "../../components/SportFilterPill";
 import { ActivitySportIcon, SportIcon } from "../../components/SportIcon";
 import { useConfig } from "../../hooks/useConfig";
+import { useStepParams } from "../../hooks/useStepParams";
 import { t, tn, type TextKey } from "../../i18n";
 import { dateOnly, distWithUnit, duration, localDate, num } from "../../utils/format";
 import { PeriodFilter, usePickedSeason } from "../activities/PeriodFilter";
@@ -21,6 +22,14 @@ const LIST_STEP = 100;
 const VIEWS: MapView[] = ["overview", "heatmap"];
 const CONTENT_KEY = { activities: "nav.activities", segments: "nav.segments", routes: "nav.routes" } as const;
 
+interface Picked {
+  ids: ReadonlySet<string>;
+  first: boolean;
+}
+
+/** Letzte Auswahl samt Eintrag im Verlauf, nur im Speicher: nach „Zurück“ aus einer Aktivität ist sie noch da (RFC-0020). */
+let lastPicked: { entry: string; picked: Picked } | null = null;
+
 interface Entry {
   id: string;
   to: string;
@@ -31,7 +40,7 @@ interface Entry {
 
 /** Seite Karte (#113, RFC-0020): alle Aktivitäten, Segmente oder Strecken auf einer Karte, daneben die Einträge im Ausschnitt. */
 export function MapPage() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useStepParams();
   const config = useConfig();
   const cfg = config.data?.data;
   const tz = cfg?.timezone;
@@ -39,7 +48,7 @@ export function MapPage() {
   const today = localDate(new Date(), tz);
   const thisYear = Number(today.slice(0, 4));
   const sel = readMap(params, thisYear);
-  const apply = (s: MapSelection) => setParams(writeMap(s, thisYear), { replace: true });
+  const apply = (s: MapSelection, replace = false) => setParams(writeMap(s, thisYear), { replace });
   const activities = sel.content === "activities";
 
   const { season, stale } = usePickedSeason(sel.period);
@@ -62,7 +71,12 @@ export function MapPage() {
   const [fitKey, setFitKey] = useState(0);
   const [hover, setHover] = useState<string | null>(null);
   // Auf der Karte Gewähltes steht in der Liste oben; ein Klick in der Liste lässt die Reihenfolge, sonst spränge der Eintrag weg.
-  const [picked, setPicked] = useState<{ ids: ReadonlySet<string>; first: boolean }>({ ids: new Set(), first: false });
+  const entry = useLocation().key;
+  const back = useNavigationType() === "POP";
+  const [picked, setPicked] = useState<Picked>(() => (back && lastPicked?.entry === entry ? lastPicked.picked : { ids: new Set(), first: false }));
+  useEffect(() => {
+    lastPicked = { entry, picked };
+  }, [entry, picked]);
   const [zoomTo, setZoomTo] = useState<Shape[] | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const pickOnMap = useCallback((ids: string[]) => {
@@ -136,7 +150,7 @@ export function MapPage() {
               </div>
             )}
           </div>
-          {activities && <PeriodFilter period={sel.period} today={today} onChange={(period) => apply({ ...sel, period })} />}
+          {activities && <PeriodFilter period={sel.period} today={today} onChange={(period) => apply({ ...sel, period }, period.kind === "range" && sel.period.kind === "range")} />}
           <div className="flex flex-wrap items-center gap-1.5">
             <PeriodButton on={sel.sport === null} onClick={() => apply({ ...sel, sport: null, sub: null })}>
               {t("list.allData")}
@@ -244,7 +258,7 @@ export function MapPage() {
                           <span className="num text-xs text-muted">{e.details}</span>
                         </span>
                       </button>
-                      <Link to={e.to} aria-label={t("map.open", { title: e.title })} title={t("map.openShort")} className="grid w-11 shrink-0 place-items-center text-muted hover:text-accent">
+                      <Link to={e.to} state={{ from: "map" }} aria-label={t("map.open", { title: e.title })} title={t("map.openShort")} className="grid w-11 shrink-0 place-items-center text-muted hover:text-accent">
                         <ChevronRight size={18} aria-hidden="true" />
                       </Link>
                     </li>

@@ -44,8 +44,18 @@ import { EffortTable, isRoute, TopResults } from "./SegmentEfforts";
 import { cadenceUnit, cadenceValue, hasPosition, mergeSections, pointRange, trackStartMs } from "./trackModel";
 
 /** Woher die Detailseite geöffnet wurde (RFC-0006 „Navigation“). */
+const BACK = {
+  list: "detail.backToList",
+  dashboard: "detail.backToDashboard",
+  segment: "detail.backToSegment",
+  map: "back.map",
+  statistics: "back.statistics",
+  plan: "back.plan",
+  compare: "back.compare",
+} as const;
+
 export interface DetailOrigin {
-  from?: "list" | "dashboard" | "segment";
+  from?: keyof typeof BACK;
 }
 
 /** Nachbarn in zeitlicher Reihenfolge über alle Aktivitäten: ältere (‹) und neuere (›). */
@@ -139,7 +149,7 @@ export function ActivityDetailPage() {
     origin.from ? (
       <button type="button" className="flex items-center gap-1.5 text-sm text-muted hover:text-text" onClick={() => navigate(-1)}>
         <ArrowLeft size={14} />
-        {t(origin.from === "list" ? "detail.backToList" : origin.from === "segment" ? "detail.backToSegment" : "detail.backToDashboard")}
+        {t(BACK[origin.from])}
       </button>
     ) : (
       <Link to="/aktivitaeten" className="flex items-center gap-1.5 text-sm text-muted hover:text-text">

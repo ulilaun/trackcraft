@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { apiDelete, apiGet, apiPost, type Activity, type ActivityResponse, type MergeCandidate, type MergeCandidatesResponse } from "../../api/client";
 import { Dialog, primaryButton, secondaryButton } from "../../components/Dialog";
 import { useFlash } from "../../components/Flash";
@@ -32,6 +32,7 @@ export function MergeDialog({
   const queryClient = useQueryClient();
   const flash = useFlash();
   const navigate = useNavigate();
+  const location = useLocation();
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["activities"] });
     void queryClient.invalidateQueries({ queryKey: ["stats"] });
@@ -47,7 +48,7 @@ export function MergeDialog({
       flash(t("merge.saved"));
       onClose();
       // Vom späteren Teil aus: der bleibt nicht, weiter zur zusammengefügten Aktivität
-      if (res.data.id !== a.id) navigate(`/aktivitaeten/${res.data.id}`, { replace: true });
+      if (res.data.id !== a.id) navigate(`/aktivitaeten/${res.data.id}`, { replace: true, state: location.state });
     },
   });
   const split = useMutation({

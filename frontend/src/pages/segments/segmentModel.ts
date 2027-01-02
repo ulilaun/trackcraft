@@ -229,6 +229,13 @@ export function localYear(iso: string | null | undefined, timeZone?: string): nu
   return Number(y);
 }
 
+/** Gewählter Zeitraum der Bestenliste aus der Adresse: `jahr` oder `saison`, sonst gesamt. */
+export function readBoard(p: URLSearchParams): { year: number | null; season: string | null } {
+  const year = Number(p.get("jahr"));
+  if (Number.isInteger(year) && year >= 1900 && year <= 9999) return { year, season: null };
+  return { year: null, season: p.get("saison") || null };
+}
+
 /** Zeitraum der Bestenliste (RFC-0006): gesamt, ein Kalenderjahr oder eine Saison (lokale Tage, Ende einschließlich). */
 export type BoardPeriod =
   | { kind: "all" }

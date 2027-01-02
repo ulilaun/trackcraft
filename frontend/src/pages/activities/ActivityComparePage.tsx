@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowLeftRight, Mountain, Shuffle } from "lucide-react";
 import { ApiError, apiGet, type ActivityDetail, type ActivityResponse, type EffortListResponse, type TrackResponse } from "../../api/client";
 import { Card } from "../../components/Card";
@@ -11,7 +11,7 @@ import { t, type TextKey } from "../../i18n";
 import { dateTime, duration } from "../../utils/format";
 import { commonSegments, metricTiles, type CommonSegment, type Tile, type Tone } from "./activityCompareModel";
 import { CompareChart } from "./CompareChart";
-import { CompareDialog } from "./CompareDialog";
+import { CompareDialog, type CompareOrigin } from "./CompareDialog";
 import { hasPosition, mergeSections, pointRange, trackStartMs } from "./trackModel";
 import { COLOR_A, COLOR_B, TwoTrackMap } from "./TwoTrackMap";
 
@@ -28,7 +28,7 @@ function Side({ x, color, label, timeZone }: { x: ActivityDetail; color: string;
       <div className="flex min-w-0 items-center gap-2">
         <Dot color={color} />
         <span className="text-xs font-semibold text-muted">{label}</span>
-        <Link to={`/aktivitaeten/${x.id}`} className="truncate font-semibold hover:underline">
+        <Link to={`/aktivitaeten/${x.id}`} state={{ from: "compare" }} className="truncate font-semibold hover:underline">
           {x.title}
         </Link>
         <EditedMark show={!!x.track_edit} merged={!!x.merge} />
@@ -122,6 +122,7 @@ function SegmentList({ segments, selected, onSelect }: { segments: CommonSegment
 export function ActivityComparePage() {
   const { id = "", other = "" } = useParams();
   const navigate = useNavigate();
+  const origin = (useLocation().state ?? {}) as CompareOrigin;
   const [picking, setPicking] = useState(false);
   const [hover, setHover] = useState<{ a: number | null; b: number | null } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -157,7 +158,12 @@ export function ActivityComparePage() {
     [chosen, pa, pb, t0a, t0b],
   );
 
-  const back = (
+  const back = origin.from ? (
+    <button type="button" className="flex items-center gap-1.5 text-sm text-muted hover:text-text" onClick={() => navigate(-1)}>
+      <ArrowLeft size={14} />
+      {t("compare.back")}
+    </button>
+  ) : (
     <Link to={`/aktivitaeten/${id}`} className="flex items-center gap-1.5 text-sm text-muted hover:text-text">
       <ArrowLeft size={14} />
       {t("compare.back")}
@@ -188,7 +194,7 @@ export function ActivityComparePage() {
             <Side x={b} color={COLOR_B} label="B" timeZone={cfg?.timezone} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={textButton} onClick={() => navigate(`/aktivitaeten/${other}/vergleich/${id}`, { replace: true })}>
+            <button type="button" className={textButton} onClick={() => navigate(`/aktivitaeten/${other}/vergleich/${id}`, { replace: true, state: origin })}>
               <ArrowLeftRight size={14} />
               {t("compare.swap")}
             </button>
@@ -251,7 +257,17 @@ export function ActivityComparePage() {
         </Card>
       )}
 
-      {picking && <CompareDialog activity={a} timeZone={cfg?.timezone} onClose={() => setPicking(false)} />}
+      {picking && (
+        <CompareDialog
+          activity={a}
+          timeZone={cfg?.timezone}
+          onClose={() => setPicking(false)}
+          onPick={(x) => {
+            setPicking(false);
+            navigate(`/aktivitaeten/${id}/vergleich/${x.id}`, { replace: true, state: origin });
+          }}
+        />
+      )}
     </div>
   );
 }

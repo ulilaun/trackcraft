@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Info, X } from "lucide-react";
 import { t } from "../i18n";
+import { useDialogHistory } from "./dialogHistory";
 
 /**
  * Kleines ⓘ, das ein Erklärfenster über allem öffnet (auch über einem {@link Dialog}). Escape, Klick auf den
@@ -34,6 +35,7 @@ export function InfoButton({ title, children }: { title: string; children: React
 function InfoPanel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const titleId = useId();
   const closeButton = useRef<HTMLButtonElement>(null);
+  useDialogHistory(onClose);
 
   useEffect(() => {
     closeButton.current?.focus();

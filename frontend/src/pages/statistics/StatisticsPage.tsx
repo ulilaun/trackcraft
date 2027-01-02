@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Pencil, Plus } from "lucide-react";
 import {
   apiGet,
@@ -18,6 +18,7 @@ import { SeasonDot } from "../../components/SeasonDot";
 import { SportFilterPill } from "../../components/SportFilterPill";
 import { SportIcon } from "../../components/SportIcon";
 import { useConfig } from "../../hooks/useConfig";
+import { useStepParams } from "../../hooks/useStepParams";
 import { t, type TextKey } from "../../i18n";
 import { dateOnly, distanceUnit, elev, elevationUnit, hoursMinutes, localDate, num, toDistance } from "../../utils/format";
 import { SeasonDialog } from "../seasons/SeasonDialog";
@@ -136,9 +137,10 @@ function SeasonTile({
 
 /** Statistikseite nach RFC-0006 „Statistik“: Saison- und Zeitraum-Reihe, Kennzahlen, Balken, Rekorde. */
 export function StatisticsPage() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useStepParams();
   const sel = readSelection(params);
-  const apply = (s: Selection) => setParams(writeSelection(s), { replace: true });
+  // Datumsfelder und Blättern durch die Jahre ändern nur den aktuellen Schritt
+  const apply = (s: Selection) => setParams(writeSelection(s), { replace: sel.period.kind !== "season" && s.period.kind === sel.period.kind && s.period !== sel.period });
   const config = useConfig();
   const cfg = config.data?.data;
   const tz = cfg?.timezone;
@@ -383,7 +385,7 @@ export function StatisticsPage() {
                             <span className="num text-right font-semibold">
                               {v.value} <span className="text-xs font-normal text-muted">{v.unit}</span>
                             </span>
-                            <Link to={`/aktivitaeten/${r.activity.id}`} className="col-span-2 truncate text-xs text-muted hover:text-text hover:underline">
+                            <Link to={`/aktivitaeten/${r.activity.id}`} state={{ from: "statistics" }} className="col-span-2 truncate text-xs text-muted hover:text-text hover:underline">
                               {dateOnly(r.activity.start_time, tz)} · {r.activity.title}
                               {r.equaled_count > 0 && ` · ${t("stats.equaled", { n: r.equaled_count })}`}
                             </Link>

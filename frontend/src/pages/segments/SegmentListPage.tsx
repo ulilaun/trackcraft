@@ -1,13 +1,14 @@
 import { SortTh } from "../../components/SortTh";
 import { useEffect, useState, type ReactNode } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { apiGet, type SegmentKind, type SegmentListResponse } from "../../api/client";
 import { Card, KpiCard } from "../../components/Card";
 import { CategoryIcon, categoriesFor, SegmentKindIcon } from "../../components/CategoryIcon";
 import { Problem } from "../../components/Problem";
 import { SportIcon } from "../../components/SportIcon";
 import { useConfig } from "../../hooks/useConfig";
+import { useStepParams } from "../../hooks/useStepParams";
 import { t, type TextKey } from "../../i18n";
 import { dateOnly, distanceUnit, distWithUnit, num, segmentTime, shortLength, toDistance } from "../../utils/format";
 import {
@@ -39,7 +40,7 @@ function Pill({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 
 /** Liste der Segmente bzw. der Strecken nach RFC-0006 „Segmentliste“: Kennzahlen, Suche, Sportklassen, Tabelle. */
 export function SegmentListPage({ kind }: { kind: SegmentKind }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useStepParams();
   const filter = readFilter(params, kind);
   const navigate = useNavigate();
   const tz = useConfig().data?.data.timezone;
@@ -50,13 +51,13 @@ export function SegmentListPage({ kind }: { kind: SegmentKind }) {
     setSearch(filter.q);
   }
 
-  const apply = (f: SegmentFilter) => setParams(writeFilter(f), { replace: true });
+  const apply = (f: SegmentFilter, replace = false) => setParams(writeFilter(f), { replace });
 
-  // Suche erst nach einer kurzen Tipp-Pause an die API geben.
+  // Suche erst nach einer kurzen Tipp-Pause an die API geben. Die ganze Suche ist ein Schritt im Verlauf, nicht jedes Wort.
   useEffect(() => {
     const current = readFilter(params, kind);
     if (search.trim() === current.q.trim()) return;
-    const id = setTimeout(() => setParams(writeFilter({ ...current, q: search }), { replace: true }), 300);
+    const id = setTimeout(() => setParams(writeFilter({ ...current, q: search }), { replace: current.q.trim() !== "" }), 300);
     return () => clearTimeout(id);
   }, [search, params, setParams, kind]);
 
@@ -75,7 +76,7 @@ export function SegmentListPage({ kind }: { kind: SegmentKind }) {
   const remaining = meta ? meta.total - rows.length : 0;
 
   const sortTh = (field: SegmentSort, key: TextKey, align: "left" | "right") => (
-    <SortTh active={filter.sort === field} desc={filter.desc} align={align} onClick={() => apply(toggleSort(filter, field))}>
+    <SortTh active={filter.sort === field} desc={filter.desc} align={align} onClick={() => apply(toggleSort(filter, field), true)}>
       {t(key)}
     </SortTh>
   );

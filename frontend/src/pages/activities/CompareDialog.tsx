@@ -8,6 +8,11 @@ import { Problem } from "../../components/Problem";
 import { t } from "../../i18n";
 import { dateTime, distWithUnit, duration, num, shortLength } from "../../utils/format";
 
+/** Zustand der Vergleichsseite: aus einer Aktivität geöffnet, „Zurück zur Aktivität“ geht dann im Verlauf zurück. */
+export interface CompareOrigin {
+  from?: "activity";
+}
+
 /** Höchstens so weit dürfen die Linien auseinanderliegen (Backend `compare::OVERLAP_TOLERANCE_M`). */
 const COMPARE_MAX_GAP_M = 50;
 
@@ -15,7 +20,7 @@ const COMPARE_MAX_GAP_M = 50;
  * Zweite Aktivität für den Vergleich wählen (#107, #118): nur ähnliche Aktivitäten derselben Sportart, größte
  * Überdeckung zuerst (Uli 06.12.2026). Der Suchtext filtert diese Liste nach Titel, Ort und Datum.
  */
-export function CompareDialog({ activity: a, timeZone, onClose }: { activity: Activity; timeZone?: string; onClose: () => void }) {
+export function CompareDialog({ activity: a, timeZone, onClose, onPick }: { activity: Activity; timeZone?: string; onClose: () => void; onPick?: (other: Activity) => void }) {
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
 
@@ -36,7 +41,10 @@ export function CompareDialog({ activity: a, timeZone, onClose }: { activity: Ac
     [list, q, timeZone],
   );
 
-  const pick = (other: Activity) => navigate(`/aktivitaeten/${a.id}/vergleich/${other.id}`);
+  const pick = (other: Activity) => {
+    if (onPick) onPick(other);
+    else navigate(`/aktivitaeten/${a.id}/vergleich/${other.id}`, { state: { from: "activity" } satisfies CompareOrigin });
+  };
 
   return (
     <Dialog

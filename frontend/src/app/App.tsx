@@ -3,8 +3,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { DemoBanner } from "../components/DemoBanner";
 import { FlashProvider } from "../components/Flash";
+import { DialogNavigation } from "../components/DialogNavigation";
 import { Header } from "../components/Header";
 import { ModuleRoute } from "../components/ModuleRoute";
+import { PageTitle } from "../components/PageTitle";
+import { ScrollToTop } from "../components/ScrollToTop";
 import { useApplyLocale, useLocale } from "../hooks/useLocale";
 import { useApplyTheme } from "../hooks/useTheme";
 import { DataPage } from "../pages/dataflow/DataPage";
@@ -51,38 +54,42 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <FlashProvider>
-          <Fragment key={`${language}-${format}-${units}`}>
-            <DemoBanner />
-            <Header />
-            <main className="mx-auto max-w-[1400px] p-4">
-              <Routes>
-                <Route path="/" element={<DashboardPage />} />
-                <Route path="/aktivitaeten" element={<ActivityListPage />} />
-                <Route path="/aktivitaeten/:id" element={<ActivityDetailPage />} />
-                <Route path="/aktivitaeten/:id/vergleich/:other" element={<ActivityComparePage />} />
-                <Route path="/segmente" element={<SegmentListPage key="segment" kind="segment" />} />
-                <Route path="/segmente/:id" element={<SegmentDetailPage />} />
-                <Route path="/strecken" element={<SegmentListPage key="route" kind="route" />} />
-                <Route path="/strecken/:id" element={<SegmentDetailPage />} />
-                <Route path="/karte" element={<MapPage />} />
-                <Route path="/statistik" element={<StatisticsPage />} />
-                <Route path="/form" element={<ModuleRoute module="form"><FormPage /></ModuleRoute>} />
-                <Route path="/plan" element={<ModuleRoute module="plan"><PlanPage /></ModuleRoute>} />
-                <Route path="/gesundheit" element={<ModuleRoute module="health"><HealthPage /></ModuleRoute>} />
-                {dataRoutes}
-                {/* Alte Adresse (bis 27.11.2026): Systemseite in der Kopfzeile */}
-                <Route path="/system" element={<Navigate to="/einstellungen/system" replace />} />
-                {/* Alte Adresse (bis #166): Einstellungen → Synchronisierung */}
-                <Route path="/einstellungen/synchronisierung" element={<Moved to="/einstellungen/quellen" />} />
-                <Route path="/einstellungen" element={<SettingsPage />} />
-                <Route path="/einstellungen/:section" element={<SettingsPage />} />
-                <Route path="/konto" element={<AccountPage />} />
-                <Route path="*" element={<DashboardPage />} />
-              </Routes>
-            </main>
-          </Fragment>
-        </FlashProvider>
+        <ScrollToTop />
+        <DialogNavigation>
+          <FlashProvider>
+            <Fragment key={`${language}-${format}-${units}`}>
+              <PageTitle />
+              <DemoBanner />
+              <Header />
+              <main className="mx-auto max-w-[1400px] p-4">
+                <Routes>
+                  <Route path="/" element={<DashboardPage />} />
+                  <Route path="/aktivitaeten" element={<ActivityListPage />} />
+                  <Route path="/aktivitaeten/:id" element={<ActivityDetailPage />} />
+                  <Route path="/aktivitaeten/:id/vergleich/:other" element={<ActivityComparePage />} />
+                  <Route path="/segmente" element={<SegmentListPage key="segment" kind="segment" />} />
+                  <Route path="/segmente/:id" element={<SegmentDetailPage />} />
+                  <Route path="/strecken" element={<SegmentListPage key="route" kind="route" />} />
+                  <Route path="/strecken/:id" element={<SegmentDetailPage />} />
+                  <Route path="/karte" element={<MapPage />} />
+                  <Route path="/statistik" element={<StatisticsPage />} />
+                  <Route path="/form" element={<ModuleRoute module="form"><FormPage /></ModuleRoute>} />
+                  <Route path="/plan" element={<ModuleRoute module="plan"><PlanPage /></ModuleRoute>} />
+                  <Route path="/gesundheit" element={<ModuleRoute module="health"><HealthPage /></ModuleRoute>} />
+                  {dataRoutes}
+                  {/* Alte Adresse (bis 27.11.2026): Systemseite in der Kopfzeile */}
+                  <Route path="/system" element={<Navigate to="/einstellungen/system" replace />} />
+                  {/* Alte Adresse (bis #166): Einstellungen → Synchronisierung */}
+                  <Route path="/einstellungen/synchronisierung" element={<Moved to="/einstellungen/quellen" />} />
+                  <Route path="/einstellungen" element={<SettingsPage />} />
+                  <Route path="/einstellungen/:section" element={<SettingsPage />} />
+                  <Route path="/konto" element={<AccountPage />} />
+                  <Route path="*" element={<DashboardPage />} />
+                </Routes>
+              </main>
+            </Fragment>
+          </FlashProvider>
+        </DialogNavigation>
       </BrowserRouter>
     </QueryClientProvider>
   );
