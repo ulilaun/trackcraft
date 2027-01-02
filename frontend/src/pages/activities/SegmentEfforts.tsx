@@ -43,6 +43,8 @@ export function topEfforts(efforts: Effort[]): Effort[] {
 }
 
 const tile = "flex h-full items-center gap-3 rounded-xl border border-line bg-card-2 px-3 py-2 hover:border-accent";
+/** Wie `Card`, aber mit Namen für Screenreader und dem Stand in der Überschrift. */
+const card = "flex flex-col gap-2 rounded-card border border-line bg-card p-4 shadow-sm";
 const createButton =
   "flex items-center gap-1.5 self-start rounded-lg border border-line bg-card-2 hover:border-accent disabled:opacity-40 disabled:hover:border-line";
 
@@ -83,7 +85,7 @@ function segmentStatus(segments: Effort[], top: Effort[]): string {
 function Heading({ title, status, children }: { title: string; status: string | null; children?: ReactNode }) {
   return (
     <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1">
-      <h3 className="text-xs font-medium uppercase tracking-wide text-muted">{title}</h3>
+      <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">{title}</h2>
       {status && <p className="text-sm text-muted">{status}</p>}
       {children}
     </div>
@@ -91,9 +93,9 @@ function Heading({ title, status, children }: { title: string; status: string | 
 }
 
 /**
- * Kachel oben auf der Aktivitätsseite, zweigeteilt (Uli 23.11.2026, 02.01.2027): links die erkannte Strecke mit Rang und
- * Bestzeit oder „Strecke erstellen“, rechts bis zu drei Top-Ergebnisse der Segmente oder „Segment erstellen“. Der Stand
- * steht hinter der Überschrift, darunter bleibt je Seite eine Zeile.
+ * Zwei Kacheln oben auf der Aktivitätsseite (Uli 02.01.2027): „Strecke“ über den Kennzahlen mit Rang und Bestzeit oder
+ * „Strecke erstellen“, „Segmente“ über der Karte mit bis zu drei Top-Ergebnissen oder „Segment erstellen“. Der Stand
+ * steht hinter der Überschrift, darunter bleibt je Kachel eine Zeile. Spalten 5 zu 7 wie Kennzahlen und Karte darunter.
  */
 export function TopResults({
   efforts,
@@ -122,47 +124,45 @@ export function TopResults({
     </button>
   );
   return (
-    <Card title={t("efforts.top")}>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <section className="flex flex-col gap-2" aria-label={t("efforts.routeHeading")}>
-          <Heading title={t("efforts.routeHeading")} status={routes.length > 0 ? null : loaded ? t("efforts.noRoute") : waiting} />
-          {routes.length > 0 ? (
-            routes.map((e) => <RouteTile key={e.id} e={e} />)
-          ) : (
-            <button type="button" className={`${createButton} px-3 py-1.5 text-sm`} disabled={!canCreate || !loaded} onClick={() => onCreate("route")}>
-              <RouteIcon size={14} />
-              {t("detail.createRoute")}
-            </button>
-          )}
-        </section>
-        <section className="flex flex-col gap-2" aria-label={t("efforts.title")}>
-          <Heading title={t("efforts.title")} status={calculating ? t("efforts.status.calculating") : loaded ? segmentStatus(segments, top) : waiting}>
-            {top.length > 0 && create}
-          </Heading>
-          {top.length > 0 ? (
-            <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              {top.map((e) => (
-                <li key={e.id}>
-                  <Link to={segmentPath(e.segment?.kind, e.segment_id)} state={{ from: "activity", activityId: e.activity_id }} className={tile}>
-                    <Medal rank={e.rank} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{e.segment_name}</span>
-                      <span className="block text-xs text-muted">{resultText(e)}</span>
-                    </span>
-                    <span className="num">
-                      <EditedMark show={e.activity_edited} className="mr-1" />
-                      {segmentTime(e.duration_ms)}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            create
-          )}
-        </section>
-      </div>
-    </Card>
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <section className={`${card} lg:col-span-5`} aria-label={t("efforts.routeHeading")}>
+        <Heading title={t("efforts.routeHeading")} status={routes.length > 0 ? null : loaded ? t("efforts.noRoute") : waiting} />
+        {routes.length > 0 ? (
+          routes.map((e) => <RouteTile key={e.id} e={e} />)
+        ) : (
+          <button type="button" className={`${createButton} px-3 py-1.5 text-sm`} disabled={!canCreate || !loaded} onClick={() => onCreate("route")}>
+            <RouteIcon size={14} />
+            {t("detail.createRoute")}
+          </button>
+        )}
+      </section>
+      <section className={`${card} lg:col-span-7`} aria-label={t("efforts.title")}>
+        <Heading title={t("efforts.title")} status={calculating ? t("efforts.status.calculating") : loaded ? segmentStatus(segments, top) : waiting}>
+          {top.length > 0 && create}
+        </Heading>
+        {top.length > 0 ? (
+          <ul className={`grid gap-2 sm:grid-cols-2 ${top.length > 2 ? "xl:grid-cols-3" : ""}`}>
+            {top.map((e) => (
+              <li key={e.id}>
+                <Link to={segmentPath(e.segment?.kind, e.segment_id)} state={{ from: "activity", activityId: e.activity_id }} className={tile}>
+                  <Medal rank={e.rank} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{e.segment_name}</span>
+                    <span className="block text-xs text-muted">{resultText(e)}</span>
+                  </span>
+                  <span className="num">
+                    <EditedMark show={e.activity_edited} className="mr-1" />
+                    {segmentTime(e.duration_ms)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          create
+        )}
+      </section>
+    </div>
   );
 }
 

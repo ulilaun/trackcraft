@@ -474,8 +474,7 @@ describe("Aktivitätsdetail", () => {
       effort({ id: "e3", segment_id: "s3", segment_name: "Kehre", status: "not_ranked", not_ranked_reason: "time_invalid", rank: null, record_kind: null, improvement_ms: null, duration_ms: null }),
     ];
     setup("a1");
-    expect(await screen.findByText("Top-Ergebnisse")).toBeInTheDocument();
-    expect(screen.getByText("Neue Bestzeit, 0:12,3 schneller")).toBeInTheDocument();
+    expect(await screen.findByText("Neue Bestzeit, 0:12,3 schneller")).toBeInTheDocument();
     expect(screen.getAllByText("4:31,2")).toHaveLength(3); // Top-Ergebnis und zwei Zeilen
     expect(screen.getByText("1 von 7")).toBeInTheDocument();
     expect(screen.getByText("4 von 7")).toBeInTheDocument();

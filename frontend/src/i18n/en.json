@@ -691,7 +691,6 @@
   "create.best": "Best time {time}.",
   "create.evalFailed": "The analysis failed. See System for details.",
   "efforts.title": "Segments",
-  "efforts.top": "Top results",
   "efforts.none": "No segment efforts in this activity.",
   "efforts.calculating": "Analysis running, the list may still change.",
   "efforts.firstBest": "First best time",
