@@ -1,5 +1,5 @@
 import { project, type Shape } from "./mapModel";
-import { badgeSpot, groupRoutes, layoutOverview, lineShape, sportShares, splitZoom, type Route } from "./overviewGroups";
+import { badgeSpot, groupRoutes, layoutOverview, lineShape, ringTarget, sportShares, type Route } from "./overviewGroups";
 import type { SportClass } from "../../api/client";
 
 const line = (points: [number, number][]) => Float64Array.from(points.flatMap(([lat, lon]) => project(lat, lon)));
@@ -83,11 +83,24 @@ describe("Kreise und Linien", () => {
     expect(layoutOverview(town, 16, 4000, 4000).rings).toHaveLength(0);
   });
 
-  it("zoomt beim Klick so weit, dass sich der Kreis aufteilt", () => {
-    const ring = layoutOverview(town, 8, 800, 600).rings[0]!;
-    const { zoom } = splitZoom(ring, 9, 800, 600);
+  it("zeigt nach dem Klick alles, was der Kreis zählt, auch wenige weit entfernte Aktivitäten", () => {
+    const italy = route("italien", 45.6, 10.6, 0.3, 3);
+    const home = Array.from({ length: 8 }, (_, i) => route(`h${i}`, 48.3 + i * 0.01, 8.5, 0.1 + i * 0.01, 100));
+    const ring = layoutOverview([...home, italy], 4, 1000, 670).rings[0]!;
+    expect(ring.count).toBe(803);
+    const { zoom, x, y } = ringTarget(ring, 4, 7, 1000, 670);
+    expect(zoom).toBe(7);
+    for (const r of ring.routes) {
+      expect(Math.abs((r.shape.box.x0 + r.shape.box.x1) / 2 - x) * 2 ** zoom).toBeLessThan(500);
+      expect(Math.abs((r.shape.box.y0 + r.shape.box.y1) / 2 - y) * 2 ** zoom).toBeLessThan(335);
+    }
+  });
+
+  it("überspringt beim Klick nur Stufen, in denen derselbe Kreis mit allem stehen bliebe", () => {
+    const ring = layoutOverview(town, 6, 800, 600).rings[0]!;
+    const { zoom } = ringTarget(ring, 6, 6, 800, 600);
     expect(layoutOverview(town, zoom - 1, 800, 600).rings[0]!.count).toBe(25);
-    expect(layoutOverview(town, zoom, 800, 600).rings.every((r) => r.count <= 20)).toBe(true);
+    expect(layoutOverview(town, zoom, 800, 600).rings.every((r) => r.count < 25)).toBe(true);
   });
 
   it("lässt keine zwei Kreise überlappen", () => {
