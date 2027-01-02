@@ -6,13 +6,14 @@ import { countPixels, heat, overlaps, RAMPS, rampColor, thinForZoom, type Frame,
 
 /** Rand um den Ausschnitt, damit beim Schieben nicht sofort eine leere Kante erscheint. */
 const MARGIN = 0.15;
+/** Dunkler Rand der Linien: Das Blau der Radfahrten gleicht sonst Flüssen und Bächen der Hintergrundkarte. */
+const EDGE = "#0c2d4d";
+const WIDTH = 2.5;
 
 export interface LayerData {
   shapes: Shape[];
   /** Alles Auswählbare: Auch was in einem Kreis der Übersicht steckt, erscheint als ausgewählte Linie. */
   all: Shape[];
-  /** Kennungen blasser Linien der Übersicht */
-  faint?: ReadonlySet<string>;
   view: MapView;
   dark: boolean;
 }
@@ -136,7 +137,7 @@ export class LinesLayer extends L.Layer {
     if (!placed) return;
     const { ctx, pad, w, h, zoom, scale, origin, world, trace } = placed;
     const lines = this.lines(zoom);
-    const visible = this.data.shapes.flatMap((s, i) => (overlaps(s.box, world) ? [{ id: s.id, sport: s.sport, lines: lines[i]! }] : []));
+    const visible = this.data.shapes.flatMap((s, i) => (overlaps(s.box, world) ? [{ sport: s.sport, lines: lines[i]! }] : []));
     if (this.data.view === "heatmap") {
       const frame = { w, h, scale, ox: origin.x, oy: origin.y };
       this.onHeat(this.drawHeat(ctx, frame, pad, visible.map((s) => s.lines)));
@@ -149,14 +150,16 @@ export class LinesLayer extends L.Layer {
     };
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
+    // Erst alle Ränder, damit auf gemeinsamen Straßen keiner über der Linie daneben liegt.
+    ctx.strokeStyle = EDGE;
+    ctx.lineWidth = WIDTH + 2.5;
+    for (const s of visible) stroke(s.lines);
     const style = getComputedStyle(document.documentElement);
     const colors = new Map<SportClass, string>();
+    ctx.lineWidth = WIDTH;
     // Die Liste beginnt mit den neuesten, sie sollen oben liegen.
     for (const s of visible.reverse()) {
       if (!colors.has(s.sport)) colors.set(s.sport, style.getPropertyValue(`--color-${s.sport}`).trim() || "#64748b");
-      const faint = this.data.faint?.has(s.id);
-      ctx.lineWidth = faint ? 1.5 : 2.5;
-      ctx.globalAlpha = faint ? 0.35 : 0.7;
       ctx.strokeStyle = colors.get(s.sport)!;
       stroke(s.lines);
     }

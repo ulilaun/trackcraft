@@ -96,13 +96,13 @@ export function OverviewMap({ shapes, view, grouped, viewKey, fitKey, highlight,
       layer.current?.setData({ shapes, all: shapes, view, dark });
       return;
     }
-    const added = new RingsLayer(shapes, (lines, faint) => layer.current?.setData({ shapes: lines, faint, all: shapes, view, dark })).addTo(map);
+    const added = new RingsLayer(shapes, (lines) => layer.current?.setData({ shapes: lines, all: shapes, view, dark }), onPick).addTo(map);
     rings.current = added;
     return () => {
       rings.current = null;
       added.remove();
     };
-  }, [map, shapes, view, grouped, dark]);
+  }, [map, shapes, view, grouped, dark, onPick]);
 
   useEffect(() => {
     layer.current?.setSelected(selected);

@@ -9,14 +9,17 @@ const SAME_M = 60;
 /** So viele gleichmäßig verteilte Punkte vergleicht die Erkennung je Strecke. */
 const SAMPLES = 48;
 
-/** Bis zu so vielen verschiedenen Strecken erscheinen statt des Kreises die Linien. */
-export const MAX_LINES = 5;
-/** Kürzer als so viele Pixel ist eine Linie nicht zu erkennen und bleibt ein Kreis. */
-const MIN_LINE_PX = 60;
-/** Füllt eine Strecke diesen Anteil des Ausschnitts, zeigt weiteres Hineinzoomen nur noch Stücke davon: immer als Linie. */
-const FILL = 0.75;
-/** Ab hier gibt es keine Kreise mehr; zugleich die größte Stufe, auf die ein Kreis zoomt. */
-export const LINES_ZOOM = 16;
+/** Bis zu so vielen verschiedenen Strecken im Ausschnitt zeigt die Karte Linien, darüber Kreise. */
+export const MAX_LINES = 20;
+/** Die meisten Strecken müssen dabei mindestens so viele Pixel groß sein, sonst wären nur Punkte zu sehen. */
+const MIN_LINE_PX = 40;
+const CLEAR_SHARE = 0.75;
+/** Liegt die Mitte von weniger als diesem Anteil der Strecken im Ausschnitt, sagen Kreise nichts mehr darüber aus. */
+const CENTER_SHARE = 0.25;
+/** Ab hier gibt es nur noch Linien; zugleich die größte Stufe, auf die ein Kreis zoomt. */
+export const LINES_ZOOM = 14;
+/** Kreise mit höchstens so vielen Strecken, die sich nicht weiter aufteilen, wählt ein Klick aus. */
+const MAX_PICK = 5;
 /** Abstand in Pixeln, bis zu dem Strecken in einen Kreis fallen; größer als der größte Kreis. */
 const JOIN_PX = 84;
 
@@ -148,27 +151,11 @@ function makeRing(routes: Route[]): Ring {
   return ring;
 }
 
-export interface Layout {
-  rings: Ring[];
-  /** Kleine Gruppen, die statt ihres Kreises erscheinen */
-  lines: Route[];
-  /** Strecken, die den Ausschnitt füllen */
-  large: Route[];
-}
-
-/** Kreise und Linien einer Zoomstufe; `w` und `h` sind die Größe der Karte in Pixeln. Verschieben ändert nichts. */
-export function layoutOverview(routes: Route[], zoom: number, w: number, h: number): Layout {
-  const scale = 2 ** zoom;
-  const lines: Route[] = [];
-  const large: Route[] = [];
-  let rings: Ring[] = [];
-  for (const r of routes) {
-    const b = r.shape.box;
-    if (zoom >= LINES_ZOOM || width(b) * scale >= FILL * w || height(b) * scale >= FILL * h) large.push(r);
-    else rings.push(makeRing([r]));
-  }
+/** Kreise einer Zoomstufe. Verschieben ändert nichts. */
+export function layoutRings(routes: Route[], zoom: number): Ring[] {
+  let rings = routes.map((r) => makeRing([r]));
   // Große Kreise ziehen nahe kleine an sich, bis sich keine zwei mehr überdecken.
-  const join = JOIN_PX / scale;
+  const join = JOIN_PX / 2 ** zoom;
   for (let before = Infinity; rings.length < before; ) {
     before = rings.length;
     const free = new Set(rings.sort((a, b) => b.count - a.count));
@@ -181,36 +168,43 @@ export function layoutOverview(routes: Route[], zoom: number, w: number, h: numb
     }
     rings = next;
   }
-  return {
-    rings: rings.filter((ring) => {
-      const clear = ring.routes.length <= MAX_LINES && ring.routes.every(({ shape: { box } }) => Math.max(width(box), height(box)) * scale >= MIN_LINE_PX);
-      if (clear) lines.push(...ring.routes);
-      return !clear;
-    }),
-    lines,
-    large,
-  };
+  return rings;
+}
+
+/** Zeigt der ganze Ausschnitt Linien statt Kreise? Nie beides zugleich (Uli, 02.01.2027). */
+export function showsLines(routes: Route[], zoom: number, view: Box): boolean {
+  if (zoom >= LINES_ZOOM) return true;
+  const visible = routes.filter((r) => inView(r.shape, view)).map((r) => r.shape.box);
+  if (visible.length === 0) return true;
+  const centered = visible.filter((b) => {
+    const [x, y] = center(b);
+    return x >= view.x0 && x <= view.x1 && y >= view.y0 && y <= view.y1;
+  });
+  if (centered.length < CENTER_SHARE * visible.length) return true;
+  if (visible.length > MAX_LINES) return false;
+  const clear = visible.filter((b) => Math.max(width(b), height(b)) * 2 ** zoom >= MIN_LINE_PX);
+  return clear.length >= CLEAR_SHARE * visible.length;
 }
 
 /**
  * Ziel für den Klick auf einen Kreis: alles, was er zählt. `fit` ist die Stufe, in der seine Strecken ganz in den Ausschnitt
  * passen. Weiter hinein geht es nur, solange alle in einem einzigen Kreis bleiben, sonst fehlten entfernte Aktivitäten.
+ * `pick`: Wenige Strecken, die sich auch dann nicht trennen, werden eingepasst und ausgewählt, damit ihre Linien zu sehen sind.
  */
-export function ringTarget(ring: Ring, current: number, fit: number, w: number, h: number): { zoom: number; x: number; y: number } {
-  let zoom = Math.max(current + 1, Math.min(LINES_ZOOM, fit));
-  const together = () => {
-    const { rings, lines, large } = layoutOverview(ring.routes, zoom, w, h);
-    return rings.length === 1 && lines.length === 0 && large.length === 0;
-  };
-  while (zoom < LINES_ZOOM && together()) zoom++;
+export function ringTarget(ring: Ring, current: number, fit: number): { zoom: number; x: number; y: number; pick: boolean } {
+  const together = (zoom: number) => layoutRings(ring.routes, zoom).length === 1;
+  const fitted = Math.min(LINES_ZOOM, fit);
+  const pick = ring.routes.length <= MAX_PICK && together(fitted);
+  let zoom = pick ? fitted : Math.max(current + 1, fitted);
+  while (!pick && zoom < LINES_ZOOM && together(zoom)) zoom++;
   if (zoom <= fit) {
     const [x, y] = center(ring.box);
-    return { zoom, x, y };
+    return { zoom, x, y, pick };
   }
   // Nicht alle Strecken passen ganz hinein: auf ihre Mitten ausrichten, dort stehen die nächsten Kreise.
   const spots = ring.routes.map((r) => center(r.shape.box));
   const middle = (values: number[]) => (values.reduce((a, b) => Math.min(a, b)) + values.reduce((a, b) => Math.max(a, b))) / 2;
-  return { zoom, x: middle(spots.map((c) => c[0])), y: middle(spots.map((c) => c[1])) };
+  return { zoom, x: middle(spots.map((c) => c[0])), y: middle(spots.map((c) => c[1])), pick };
 }
 
 /** Sportart mit den meisten Aktivitäten zuerst, bei Gleichstand in der üblichen Reihenfolge. */
