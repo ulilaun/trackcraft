@@ -1430,6 +1430,7 @@
   "list.loadEstimated": "Estimated: calculated from the duration without heart rate or without HR zones",
   "detail.kpi.load": "Load",
   "detail.kpi.loadSub": "aerobic {aerobic} · anaerobic {anaerobic}",
+  "detail.kpi.loadAverage": "from average heart rate",
   "detail.kpi.loadPending": "being calculated",
   "form.fatigueAerobic": "Fatigue aerobic",
   "form.fatigueAnaerobic": "Fatigue anaerobic",

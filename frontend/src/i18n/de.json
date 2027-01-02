@@ -1430,6 +1430,7 @@
   "list.loadEstimated": "Geschätzt: ohne Herzfrequenz oder ohne HF-Zonen aus der Dauer gerechnet",
   "detail.kpi.load": "Belastung",
   "detail.kpi.loadSub": "aerob {aerobic} · anaerob {anaerobic}",
+  "detail.kpi.loadAverage": "aus Ø Herzfrequenz",
   "detail.kpi.loadPending": "wird berechnet",
   "form.fatigueAerobic": "Ermüdung aerob",
   "form.fatigueAnaerobic": "Ermüdung anaerob",

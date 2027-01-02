@@ -98,12 +98,14 @@ function timeText(a: Activity): string | undefined {
   return [total, originText(a.total_time_origin, "time")].filter(Boolean).join(" · ") || undefined;
 }
 
-/** Unterzeile der Belastung: aerob und anaerob, geschätzt oder noch in Arbeit; beim Fahrzeugvermerk steht der Grund oben. */
+/** Unterzeile der Belastung: aerob und anaerob, aus der Ø HF, geschätzt oder noch in Arbeit; beim Fahrzeugvermerk steht der Grund oben. */
 function loadText(a: ActivityResponse["data"]): string | undefined {
   const load = a.training_load;
   if (!load) return load === null && a.vehicle?.status !== "flagged" ? t("detail.kpi.loadPending") : undefined;
   if (load.method === "estimated") return t("form.estimated");
-  return t("detail.kpi.loadSub", { aerobic: num(load.aerobic), anaerobic: num(load.anaerobic) });
+  const split = t("detail.kpi.loadSub", { aerobic: num(load.aerobic), anaerobic: num(load.anaerobic) });
+  // Ohne HF je Messpunkt ist der Wert ungenauer
+  return load.method === "average" ? `${split} · ${t("detail.kpi.loadAverage")}` : split;
 }
 
 /** Herkunft des Aufstiegs; nach einer Höhenkorrektur (#105) mit Gerätewert. */
