@@ -46,7 +46,7 @@ const height = (b: Box) => b.y1 - b.y0;
 const center = (b: Box): [number, number] => [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
 
 /** Weltkoordinaten je Meter auf der Höhe `y`. */
-function perMeter(y: number): number {
+export function perMeter(y: number): number {
   return (256 / 40_075_017) * Math.cosh(Math.PI * (1 - (2 * y) / 256));
 }
 

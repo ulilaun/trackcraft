@@ -2,6 +2,7 @@
 import L from "leaflet";
 import type { SportClass } from "../../api/client";
 import { SELECTION } from "../../utils/selection";
+import { lifted, smallRegions } from "./heatmapModel";
 import { countPixels, heat, overlaps, RAMPS, rampColor, thinForZoom, type Frame, type MapView, type Shape } from "./mapModel";
 
 /** Rand um den Ausschnitt, damit beim Schieben nicht sofort eine leere Kante erscheint. */
@@ -175,21 +176,37 @@ export class LinesLayer extends L.Layer {
     if (max === 0) return 0;
 
     const ramp = RAMPS[this.data.dark ? "dark" : "light"];
-    const table = Array.from({ length: max + 1 }, (_, n) => (n === 0 ? null : rampColor(ramp, heat(n, max))));
+    const regions = smallRegions(counts, w, h);
+    const known = new Map<number, [number, number, number, number]>();
+    const colorAt = (n: number, lift: number) => {
+      // `n` ganzzahlig, `lift` unter 1: zusammen ein eindeutiger Schlüssel
+      const key = n + lift;
+      let color = known.get(key);
+      if (!color) known.set(key, (color = rampColor(ramp, lifted(heat(n, max), lift))));
+      return color;
+    };
     this.picture.width = w;
     this.picture.height = h;
     const c = this.picture.getContext("2d");
     if (!c) return 0;
     const image = c.createImageData(w, h);
-    for (let i = 0; i < counts.length; i++) {
-      const color = table[Math.min(max, counts[i]!)];
-      if (!color) continue;
-      image.data[i * 4] = color[0];
-      image.data[i * 4 + 1] = color[1];
-      image.data[i * 4 + 2] = color[2];
-      image.data[i * 4 + 3] = color[3] * 255;
-    }
+    const paint = (x: number, y: number, n: number) => {
+      const color = colorAt(Math.min(max, n), regions.lift(x, y));
+      const i = (y * w + x) * 4;
+      image.data[i] = color[0];
+      image.data[i + 1] = color[1];
+      image.data[i + 2] = color[2];
+      image.data[i + 3] = color[3] * 255;
+    };
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) if (counts[i]! > 0) paint(x, y, counts[i]!);
     c.putImageData(image, 0, 0);
+    for (const s of regions.spots) {
+      const [r, g, b, a] = colorAt(Math.min(max, s.count), regions.lift(Math.floor(s.x), Math.floor(s.y)));
+      c.fillStyle = `rgb(${r} ${g} ${b} / ${a})`;
+      c.beginPath();
+      c.arc(s.x, s.y, s.r, 0, 2 * Math.PI);
+      c.fill();
+    }
     // Weicher Rand; ohne `filter` (ältere Safari-Versionen) bleiben die Linien scharf.
     if ("filter" in ctx) {
       ctx.filter = "blur(5px)";
