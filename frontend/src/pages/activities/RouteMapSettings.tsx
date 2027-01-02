@@ -2,7 +2,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { t, type TextKey } from "../../i18n";
-import { useIsDark } from "../../hooks/useTheme";
 import { num } from "../../utils/format";
 import type { MapSettings, MapStyle, Terrain, TrackStyle } from "./routeMapModel";
 
@@ -39,16 +38,22 @@ const TERRAINS: Option<Terrain>[] = [
     ),
   },
 ];
-const sample = (land: string, water: string, road: string) => (
-  <>
-    <path fill={land} d="M0 0h72v50H0z" />
-    <path fill={water} d="M0 0h30Q26 12 14 17T0 30z" />
-    <path fill="none" stroke={road} strokeWidth={3} d="M8 50Q20 34 38 33T72 12M38 33 46 50" />
-  </>
-);
 const STYLES: Option<MapStyle>[] = [
-  { value: "light", label: "elevationProfile.map.style.light", picture: sample("#dfe9d9", "#9fcbe6", "#fff") },
-  { value: "dark", label: "elevationProfile.map.style.dark", picture: sample("#2f4a50", "#17385c", "#8fa0ba") },
+  { value: "calm", label: "elevationProfile.map.style.calm", picture: TERRAINS[1]!.picture },
+  {
+    value: "osm",
+    label: "elevationProfile.map.style.osm",
+    picture: (
+      <>
+        <path fill="#f2efe9" d="M0 0h72v50H0z" />
+        <path fill="#add19e" d="M46 0h26v22L56 28z" />
+        <path fill="#aad3df" d="M0 0h30Q26 12 14 17T0 30z" />
+        <path fill="none" stroke="#fcd6a4" strokeWidth={4} d="M8 50Q20 34 38 33T72 12" />
+        <path fill="none" stroke="#e892a2" strokeWidth={3} d="M38 33 46 50" />
+        <path fill="#555" d="M50 38h15v2H50zM20 24h12v2H20z" />
+      </>
+    ),
+  },
 ];
 const TRACKS: Option<TrackStyle>[] = [
   {
@@ -108,7 +113,6 @@ export function RouteMapSettings({
   onExaggeration: (v: number) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const dark = useIsDark();
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -150,7 +154,7 @@ export function RouteMapSettings({
         <div ref={panel} id={id} role="group" aria-label={t("elevationProfile.map.settings")} className="absolute bottom-full left-0 mb-2 grid max-h-[calc(var(--map-height)-5rem)] gap-2 overflow-y-auto rounded-xl border border-line bg-card p-2.5 text-[13px] shadow-lg sm:gap-3 sm:p-3">
           <Tiles title={t("elevationProfile.map.terrain")} options={TERRAINS} value={settings.terrain} onChange={(terrain) => onChange({ ...settings, terrain })} />
           {settings.terrain !== "relief" && <Tiles title={t("elevationProfile.map.track")} options={TRACKS} value={settings.track} onChange={(track) => onChange({ ...settings, track })} />}
-          {settings.terrain !== "none" && <Tiles title={t("elevationProfile.map.style")} options={STYLES} value={settings.style ?? (dark ? "dark" : "light")} onChange={(style) => onChange({ ...settings, style })} />}
+          {settings.terrain !== "none" && <Tiles title={t("elevationProfile.map.style")} options={STYLES} value={settings.style} onChange={(style) => onChange({ ...settings, style })} />}
           {(settings.terrain === "relief" || settings.track === "3d") && (
             <label>
               <span className="font-semibold">

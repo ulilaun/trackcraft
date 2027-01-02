@@ -4,13 +4,13 @@ import type { ProfilePoint } from "./elevationProfileModel";
 
 export type Terrain = "none" | "flat" | "relief";
 export type TrackStyle = "flat" | "3d";
-export type MapStyle = "light" | "dark";
+export type MapStyle = "calm" | "osm";
 export interface MapSettings {
   terrain: Terrain;
   /** Gilt ohne Gelände und auf flacher Karte; auf dem Relief liegt die Strecke immer auf dem Boden. */
   track: TrackStyle;
-  /** Kartenbild hell oder dunkel; `null` folgt dem Design der App. */
-  style: MapStyle | null;
+  /** `calm`: ruhige Karte in TrackCraft-Farben, hell oder dunkel wie die App; `osm`: volle OpenStreetMap-Karte. */
+  style: MapStyle;
 }
 
 export interface Views {
@@ -19,7 +19,7 @@ export interface Views {
 }
 
 const KEY = "trackcraft.elevationProfile.view";
-const START: { views: Views; map: MapSettings } = { views: { profile: true, map: false }, map: { terrain: "relief", track: "3d", style: null } };
+const START: { views: Views; map: MapSettings } = { views: { profile: true, map: false }, map: { terrain: "relief", track: "3d", style: "calm" } };
 
 /** Sichtbare Ansichten und Einstellungen der Karte, je Browser gemerkt; Vorgabe nur das Profil. */
 export function loadView(): { views: Views; map: MapSettings } {
@@ -31,7 +31,7 @@ export function loadView(): { views: Views; map: MapSettings } {
       map: {
         terrain: (["none", "flat", "relief"] as const).find((x) => x === v.terrain) ?? START.map.terrain,
         track: (["flat", "3d"] as const).find((x) => x === v.track) ?? START.map.track,
-        style: (["light", "dark"] as const).find((x) => x === v.style) ?? START.map.style,
+        style: (["calm", "osm"] as const).find((x) => x === v.style) ?? START.map.style,
       },
     };
   } catch {

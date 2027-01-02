@@ -61,7 +61,7 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
-      if (url.endsWith("/config")) return json(200, { data: { map: { track_max_points: 2000 } } });
+      if (url.endsWith("/config")) return json(200, { data: { map: { track_max_points: 2000, tile_url: "https://karte.test/{z}/{x}/{y}.png", attribution: "© OpenStreetMap-Mitwirkende" } } });
       if (url.endsWith("/activities/a1")) return json(200, { data: { id: "a1", title: "Runde" } });
       if (url.endsWith("/segments/s9")) return json(200, { data: { id: "s9", kind: "segment", name: "Musterdorf - Hausberg" } });
       if (url.includes("/track?")) {
@@ -171,8 +171,8 @@ it("stellt Gelände, Strecke und Überhöhung in der Karte ein; Escape schließt
   expect(screen.queryByRole("group", { name: "Strecke" })).toBeNull();
   expect(slider()).toHaveValue("3");
   choose("Gelände", "Flach");
-  choose("Kartenbild", "Hell");
-  expect(JSON.parse(localStorage.getItem("trackcraft.elevationProfile.view")!)).toMatchObject({ map: true, terrain: "flat", style: "light" });
+  choose("Kartenbild", "OpenStreetMap");
+  expect(JSON.parse(localStorage.getItem("trackcraft.elevationProfile.view")!)).toMatchObject({ map: true, terrain: "flat", style: "osm" });
   choose("Strecke", "Flach");
   expect(slider()).toBeNull();
   choose("Strecke", "3D");
@@ -200,6 +200,10 @@ it("lädt fehlende Höhen nur fürs Relief und ohne Gelände gar nichts", async 
   fireEvent.click(screen.getByRole("button", { name: "Flach" }));
   await waitFor(() => expect(maps().some((u) => u.includes("/map/relief?"))).toBe(true));
   expect(maps().some((u) => u.endsWith("download=true"))).toBe(false);
+  // Die volle Karte kommt direkt vom Kartendienst
+  asked = [];
+  click("OpenStreetMap");
+  expect(maps().some((u) => u.includes("/map/tiles/"))).toBe(false);
   asked = [];
   fireEvent.click(screen.getByRole("button", { name: "Ohne" }));
   expect(maps()).toEqual([]);
@@ -338,4 +342,12 @@ it("zeigt die Quellen beim Öffnen und klappt sie dann hinter das „i“", asyn
   expect(screen.getByText(/Airbus Defence and Space/)).toBeInTheDocument();
   click("Quellen und Lizenzen");
   expect(osm()).toBeNull();
+  // Volle Karte ohne Namen: nichts von OpenFreeMap, die Quellen stehen wieder offen
+  expect(screen.queryByRole("link", { name: "OpenFreeMap" })).toBeNull();
+  click("Einstellungen");
+  click("OpenStreetMap");
+  expect(osm()).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "OpenFreeMap" })).toBeNull();
+  click("Ruhig");
+  expect(screen.getByRole("link", { name: "OpenFreeMap" })).toBeInTheDocument();
 });

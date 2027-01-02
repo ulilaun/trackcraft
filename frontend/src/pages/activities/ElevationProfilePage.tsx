@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, useEffect, type ReactNode, type RefObject } 
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Check, Mountain } from "lucide-react";
-import { ApiError, apiGet, type ActivityResponse, type MapSegmentsResponse, type PlacesAlongResponse, type SegmentResponse, type SegmentTrackResponse, type TrackResponse } from "../../api/client";
+import { ApiError, apiGet, type ActivityResponse, type ConfigResponse, type MapSegmentsResponse, type PlacesAlongResponse, type SegmentResponse, type SegmentTrackResponse, type TrackResponse } from "../../api/client";
 import { Card } from "../../components/Card";
 import { Problem } from "../../components/Problem";
 import { useConfig } from "../../hooks/useConfig";
@@ -92,14 +92,16 @@ interface PageProps {
 function ElevationPage({ name, points, error, parent, block = false, ...rest }: PageProps) {
   const { nr } = useParams();
   const ends = useMemo(() => (block && name ? titleEnds(name) : null), [block, name]);
-  if (!error && name != null && points && points.length > 1) {
-    return <Profile {...rest} name={name} points={points} block={block} ends={ends} parent={parent} nr={nr} />;
+  const config = useConfig();
+  const failed = error ?? config.error;
+  if (!failed && name != null && points && points.length > 1 && config.data) {
+    return <Profile {...rest} config={config.data.data} name={name} points={points} block={block} ends={ends} parent={parent} nr={nr} />;
   }
-  const notFound = error instanceof ApiError && error.status === 404;
+  const notFound = failed instanceof ApiError && failed.status === 404;
   return (
     <div className="grid grid-cols-1 gap-4">
       <Back {...parent} />
-      {error && !notFound ? <Problem error={error} /> : <p className="text-muted">{t(notFound ? parent.missing : name == null || !points ? "state.loading" : "segment.profile.none")}</p>}
+      {failed && !notFound ? <Problem error={failed} /> : <p className="text-muted">{t(notFound ? parent.missing : name == null || !points || points.length > 1 ? "state.loading" : "segment.profile.none")}</p>}
     </div>
   );
 }
@@ -147,6 +149,7 @@ const NO_HITS: SegmentHit[] = [];
 const SEGMENTS_PATH = "/map/segments?kind=segment";
 
 interface ProfileProps extends Omit<PageProps, "name" | "points" | "error" | "block"> {
+  config: ConfigResponse["data"];
   name: string;
   points: TrackPoint[];
   block: boolean;
@@ -155,7 +158,7 @@ interface ProfileProps extends Omit<PageProps, "name" | "points" | "error" | "bl
   nr: string | undefined;
 }
 
-function Profile({ name, points, placesPath, segmentId, activityId, ends, block, parent, nr }: ProfileProps) {
+function Profile({ config, name, points, placesPath, segmentId, activityId, ends, block, parent, nr }: ProfileProps) {
   const [params, setParams] = useStepParams();
   const [named, setNamed] = useState(loadPlacesShown);
   const [stored] = useState(loadView);
@@ -245,7 +248,9 @@ function Profile({ name, points, placesPath, segmentId, activityId, ends, block,
     saveView(views, m);
   };
   // Öffnet sich neu, sobald eine Quelle dazukommt
-  const credits = (mapSource || found.length > 0) && <ProfileCredits key={`${mapSource}-${mapShown}`} heights={mapSource} onMap={mapShown} />;
+  const osm = mapSource && map.style === "osm";
+  const sources = { vector: (mapSource && !osm) || found.length > 0, raster: osm ? config.map.attribution : null, heights: mapSource };
+  const credits = (sources.vector || osm) && <ProfileCredits key={`${mapSource}-${mapShown}-${osm}`} {...sources} onMap={mapShown} />;
   const shown = climb ? climbBlock(climb) : block ? wholeBlock(pts, ele, start, finish) : null;
   return (
     <div className="grid grid-cols-1 gap-4">
@@ -315,6 +320,7 @@ function Profile({ name, points, placesPath, segmentId, activityId, ends, block,
                     start={start}
                     finish={finish}
                     settings={map}
+                    tileUrl={config.map.tile_url}
                     exaggeration={exaggeration}
                     segment={marked}
                     credits={credits}

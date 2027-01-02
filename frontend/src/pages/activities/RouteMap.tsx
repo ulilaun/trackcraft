@@ -9,7 +9,7 @@ import { SELECTION } from "../../utils/selection";
 import { pan, positions, project, repeated, turn, zoomBy, type Camera, type Measure } from "./elevationBandModel";
 import { gradeColor } from "./elevationProfileModel";
 import { createMapGl, type MapGl, type Rgb } from "./routeMapGl";
-import { loadTiles, mapImage, tilesFor } from "./routeMapImage";
+import { MAX_RASTER_ZOOM, loadRasterTiles, loadVectorTiles, mapImage, tilesFor, type MapTiles } from "./routeMapImage";
 import { around, degrees, fitScale, frameOf, ground, hidden, raster, startCamera, wider, type Box, type Ground, type MapSettings, type Place3 } from "./routeMapModel";
 import { shorten } from "./ElevationProfileViews";
 import { routeOf, sceneOf, type RouteData, type Scene } from "./routeMapScene";
@@ -29,10 +29,14 @@ const OUTER_CELLS = 40_000;
 /** Umgebung der flachen Karte, als Vielfaches der Größe des Ausschnitts je Seite. */
 const OUTER = 1.5;
 
+const NO_TILES: MapTiles = { vector: [] };
+
 interface Props extends RouteData {
   width: number;
   height: number;
   settings: MapSettings;
+  /** Adresse der OpenStreetMap-Bildkacheln. */
+  tileUrl: string;
   exaggeration: number;
   /** Ausgewählte Stelle der Strecke, in allen Ansichten dieselbe. */
   cursor: number | null;
@@ -47,10 +51,11 @@ interface Props extends RouteData {
 const reliefPath = (b: { west: number; south: number; east: number; north: number }, r: { columns: number; rows: number }, download: boolean) =>
   `/map/relief?${new URLSearchParams({ ...Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.toFixed(6)])), columns: String(r.columns), rows: String(r.rows), download: String(download) })}`;
 
-export function RouteMap({ pts, ele, places, climb, climbs, all, start, finish, width, height, settings, exaggeration, cursor, onCursor, segment, controls, credits }: Props) {
+export function RouteMap({ pts, ele, places, climb, climbs, all, start, finish, width, height, settings, tileUrl, exaggeration, cursor, onCursor, segment, controls, credits }: Props) {
   const themeDark = useIsDark();
-  // Das Kartenbild folgt dem Design, bis hell oder dunkel gewählt ist
-  const dark = settings.style ? settings.style === "dark" : themeDark;
+  // Die OpenStreetMap-Karte ist immer hell
+  const osm = settings.style === "osm";
+  const dark = themeDark && !osm;
   const pos = useMemo(() => positions(pts)!, [pts]);
   const frame = useMemo(() => frameOf(pts)!, [pts]);
   const repeats = useMemo(() => repeated(pts, pos), [pts, pos]);
@@ -83,10 +88,10 @@ export function RouteMap({ pts, ele, places, climb, climbs, all, start, finish, 
   const outer = useMemo(() => (surrounded ? { box: outerBox, ground: outerGrid ? ground(outerBox, raster(outerBox, OUTER_CELLS), outerGrid) : null } : null), [surrounded, outerBox, outerGrid]);
 
   const tiles = (b: Box, across: number, on: boolean) => {
-    const list = on ? tilesFor(frame, b, across) : [];
+    const list = on ? tilesFor(frame, b, osm ? across + 2 : across, osm ? MAX_RASTER_ZOOM : undefined) : [];
     return {
-      queryKey: ["map", "tiles", list.map((x) => `${x.z}/${x.x}/${x.y}`).join(" ")],
-      queryFn: ({ signal }: { signal: AbortSignal }) => loadTiles(list, signal),
+      queryKey: ["map", "tiles", osm ? tileUrl : "vector", list.map((x) => `${x.z}/${x.x}/${x.y}`).join(" ")],
+      queryFn: ({ signal }: { signal: AbortSignal }) => (osm ? loadRasterTiles(list, tileUrl, signal) : loadVectorTiles(list, signal)),
       enabled: on,
       retry: false,
       staleTime: Infinity,
@@ -150,10 +155,10 @@ export function RouteMap({ pts, ele, places, climb, climbs, all, start, finish, 
   // Bis die Kacheln da sind, steht dort die Farbe des Landes
   const side = width < 600 ? 2048 : 2560;
   useEffect(() => {
-    gl?.setImage("ground", mapped ? mapImage(frame, box, innerTiles.data ?? [], dark, innerTiles.data ? side : 4) : null);
+    gl?.setImage("ground", mapped ? mapImage(frame, box, innerTiles.data ?? NO_TILES, dark, innerTiles.data ? side : 4) : null);
   }, [gl, mapped, frame, box, innerTiles.data, dark, side]);
   useEffect(() => {
-    gl?.setImage("outer", surrounded ? mapImage(frame, outerBox, outerTiles.data ?? [], dark, outerTiles.data ? side : 4) : null);
+    gl?.setImage("outer", surrounded ? mapImage(frame, outerBox, outerTiles.data ?? NO_TILES, dark, outerTiles.data ? side : 4) : null);
   }, [gl, surrounded, frame, outerBox, outerTiles.data, dark, side]);
   const [turning, setTurning] = useState(false);
   const eye = useMemo(
