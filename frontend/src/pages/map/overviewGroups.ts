@@ -192,16 +192,25 @@ export function layoutOverview(routes: Route[], zoom: number, w: number, h: numb
   };
 }
 
-/** Zoomstufe für den Klick auf einen Kreis: ab `from` die erste, in der er sich wirklich aufteilt; dazu der Kreis, der bis dahin bleibt. */
-export function splitZoom(ring: Ring, from: number, w: number, h: number): { zoom: number; rest: Ring } {
-  let rest = ring;
-  let zoom = from;
-  for (; zoom < LINES_ZOOM; zoom++) {
-    const main = layoutOverview(ring.routes, zoom, w, h).rings.find((r) => r.count > 0.8 * ring.count);
-    if (!main) break;
-    rest = main;
+/**
+ * Ziel für den Klick auf einen Kreis: alles, was er zählt. `fit` ist die Stufe, in der seine Strecken ganz in den Ausschnitt
+ * passen. Weiter hinein geht es nur, solange alle in einem einzigen Kreis bleiben, sonst fehlten entfernte Aktivitäten.
+ */
+export function ringTarget(ring: Ring, current: number, fit: number, w: number, h: number): { zoom: number; x: number; y: number } {
+  let zoom = Math.max(current + 1, Math.min(LINES_ZOOM, fit));
+  const together = () => {
+    const { rings, lines, large } = layoutOverview(ring.routes, zoom, w, h);
+    return rings.length === 1 && lines.length === 0 && large.length === 0;
+  };
+  while (zoom < LINES_ZOOM && together()) zoom++;
+  if (zoom <= fit) {
+    const [x, y] = center(ring.box);
+    return { zoom, x, y };
   }
-  return { zoom, rest };
+  // Nicht alle Strecken passen ganz hinein: auf ihre Mitten ausrichten, dort stehen die nächsten Kreise.
+  const spots = ring.routes.map((r) => center(r.shape.box));
+  const middle = (values: number[]) => (values.reduce((a, b) => Math.min(a, b)) + values.reduce((a, b) => Math.max(a, b))) / 2;
+  return { zoom, x: middle(spots.map((c) => c[0])), y: middle(spots.map((c) => c[1])) };
 }
 
 /** Sportart mit den meisten Aktivitäten zuerst, bei Gleichstand in der üblichen Reihenfolge. */

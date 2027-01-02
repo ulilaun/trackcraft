@@ -4,7 +4,7 @@ import { t, tn, type TextKey } from "../../i18n";
 import { num } from "../../utils/format";
 import { SELECTION } from "../../utils/selection";
 import { shapesAt, unproject, type Box, type Shape } from "./mapModel";
-import { badgeSpot, groupRoutes, layoutOverview, lineShape, LINES_ZOOM, sportShares, splitZoom, type Layout, type Ring, type Route } from "./overviewGroups";
+import { badgeSpot, groupRoutes, layoutOverview, lineShape, ringTarget, sportShares, type Layout, type Ring, type Route } from "./overviewGroups";
 
 const STROKE = 7;
 const BADGE_GAP = 44;
@@ -182,13 +182,12 @@ export class RingsLayer extends L.Layer {
     }
   }
 
-  /** Zoomt auf den Bereich des Kreises, mindestens eine Stufe und so weit, dass er sich aufteilt. */
+  /** Zoomt auf alles, was der Kreis zählt, mindestens eine Stufe hinein. */
   private zoomInto(map: L.Map, ring: Ring) {
     const { box } = ring;
     const bounds = L.latLngBounds(unproject(box.x0, box.y1), unproject(box.x1, box.y0));
-    const fit = Math.min(LINES_ZOOM, map.getBoundsZoom(bounds, false, L.point(48, 48)));
     const size = map.getSize();
-    const { zoom, rest } = splitZoom(ring, Math.max(fit, map.getZoom() + 1), size.x, size.y);
-    map.setView(zoom === fit ? bounds.getCenter() : unproject(rest.x, rest.y), zoom);
+    const { zoom, x, y } = ringTarget(ring, map.getZoom(), map.getBoundsZoom(bounds, false, L.point(48, 48)), size.x, size.y);
+    map.setView(unproject(x, y), zoom);
   }
 }
