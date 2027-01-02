@@ -12,6 +12,7 @@ import { useApplyLocale, useLocale } from "../hooks/useLocale";
 import { useApplyTheme } from "../hooks/useTheme";
 import { DataPage } from "../pages/dataflow/DataPage";
 import { ActivityDetailPage } from "../pages/activities/ActivityDetailPage";
+import { ActivityElevationPage, SegmentElevationPage } from "../pages/activities/ElevationProfilePage";
 import { ActivityComparePage } from "../pages/activities/ActivityComparePage";
 import { ActivityListPage } from "../pages/activities/ActivityListPage";
 import { DashboardPage } from "../pages/dashboard/DashboardPage";
@@ -66,11 +67,17 @@ export function App() {
                   <Route path="/" element={<DashboardPage />} />
                   <Route path="/aktivitaeten" element={<ActivityListPage />} />
                   <Route path="/aktivitaeten/:id" element={<ActivityDetailPage />} />
+                  <Route path="/aktivitaeten/:id/3d" element={<ActivityElevationPage />} />
+                  <Route path="/aktivitaeten/:id/3d/anstieg/:nr" element={<ActivityElevationPage />} />
                   <Route path="/aktivitaeten/:id/vergleich/:other" element={<ActivityComparePage />} />
                   <Route path="/segmente" element={<SegmentListPage key="segment" kind="segment" />} />
                   <Route path="/segmente/:id" element={<SegmentDetailPage />} />
+                  <Route path="/segmente/:id/3d" element={<SegmentElevationPage />} />
+                  <Route path="/segmente/:id/3d/anstieg/:nr" element={<SegmentElevationPage />} />
                   <Route path="/strecken" element={<SegmentListPage key="route" kind="route" />} />
                   <Route path="/strecken/:id" element={<SegmentDetailPage />} />
+                  <Route path="/strecken/:id/3d" element={<SegmentElevationPage />} />
+                  <Route path="/strecken/:id/3d/anstieg/:nr" element={<SegmentElevationPage />} />
                   <Route path="/karte" element={<MapPage />} />
                   <Route path="/statistik" element={<StatisticsPage />} />
                   <Route path="/form" element={<ModuleRoute module="form"><FormPage /></ModuleRoute>} />

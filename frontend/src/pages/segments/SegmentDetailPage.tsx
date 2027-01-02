@@ -21,7 +21,6 @@ import { maxDeviation, positioned } from "./compareModel";
 import { Medal } from "../activities/SegmentEfforts";
 import { useSeasons } from "../seasons/useSeasons";
 import { ElevationProfileButton } from "../activities/ElevationProfileButton";
-import { ElevationProfileDialog } from "../activities/ElevationProfileDialog";
 import { hasProfile } from "../activities/elevationProfileModel";
 import { ElevationProfile, ProgressionChart } from "./SegmentCharts";
 import { NameTransferDialog, SegmentDeleteDialog, SegmentEditDialog } from "./SegmentDialogs";
@@ -46,7 +45,7 @@ import { EditedMark } from "../../components/EditedMark";
 
 /** Woher die Segmentseite geöffnet wurde (RFC-0006 „Navigation“); `activityId` hebt deren Versuch hervor. */
 export interface SegmentOrigin {
-  from?: "list" | "activity" | "activities" | "map";
+  from?: "list" | "activity" | "activities" | "map" | "profile";
   activityId?: string;
   /** Eigene Schritte seit dem Öffnen (`useStepParams`) */
   steps?: number;
@@ -59,6 +58,7 @@ const BACK = {
   activity: "segment.backToActivity",
   activities: "detail.backToList",
   map: "back.map",
+  profile: "elevationProfile.back",
 } as const;
 
 /** Segmentseite nach RFC-0006 „Segmentseite“ für ein Segment oder eine Strecke. */
@@ -74,7 +74,7 @@ export function SegmentDetailPage() {
   const tz = cfg?.timezone;
   const flash = useFlash();
   const [hover, setHover] = useState<number | null>(null);
-  const [dialog, setDialog] = useState<"edit" | "delete" | "names" | "profile" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "delete" | "names" | null>(null);
   // Zeitraum der Bestenliste in der Adresse (`jahr`, `saison`), damit er nach „Zurück“ aus einer Aktivität noch gilt
   const [params, setParams] = useStepParams();
   const { year: pickedYear, season: pickedSeason } = readBoard(params);
@@ -384,7 +384,7 @@ export function SegmentDetailPage() {
         <Card className="grid grid-rows-[auto_1fr]">
           <div className="mb-3 flex items-center gap-3">
             <h2 className="flex-1 text-xs font-semibold uppercase tracking-wide text-muted">{t("segment.profile")}</h2>
-            {hasProfile(points) && <ElevationProfileButton onClick={() => setDialog("profile")} />}
+            {hasProfile(points) && <ElevationProfileButton to={`${segmentPath(s.kind, s.id)}/3d`} from="segment" />}
           </div>
           {track.data ? <ElevationProfile points={points} onHover={setHover} /> : <p className="text-muted">{t("state.loading")}</p>}
         </Card>
@@ -679,7 +679,6 @@ export function SegmentDetailPage() {
       </>
       )}
 
-      {dialog === "profile" && <ElevationProfileDialog name={s.name} points={points} placesPath={`/segments/${s.id}/places`} segmentId={s.id} block={s.kind === "segment"} onClose={() => setDialog(null)} />}
       {dialog === "edit" && <SegmentEditDialog segment={s} onClose={() => setDialog(null)} />}
       {dialog === "names" && <NameTransferDialog segment={s} onClose={() => setDialog(null)} />}
       {dialog === "delete" && <SegmentDeleteDialog segment={s} onClose={() => setDialog(null)} onDeleted={afterDelete} />}

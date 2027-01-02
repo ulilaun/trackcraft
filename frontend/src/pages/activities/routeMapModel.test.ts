@@ -9,13 +9,13 @@ const land = (h: (x: number, y: number) => number) => ground(box, { columns: 11,
 describe("Wahl der Ansichten", () => {
   beforeEach(() => localStorage.clear());
   it("beginnt mit dem Profil und merkt sich die letzte Wahl", () => {
-    expect(loadView()).toEqual({ views: { profile: true, map: false }, map: { terrain: "relief", track: "3d" } });
-    saveView({ profile: false, map: true }, { terrain: "none", track: "flat" });
-    expect(loadView()).toEqual({ views: { profile: false, map: true }, map: { terrain: "none", track: "flat" } });
+    expect(loadView()).toEqual({ views: { profile: true, map: false }, map: { terrain: "relief", track: "3d", style: "calm" } });
+    saveView({ profile: false, map: true }, { terrain: "none", track: "flat", style: "osm" });
+    expect(loadView()).toEqual({ views: { profile: false, map: true }, map: { terrain: "none", track: "flat", style: "osm" } });
   });
   it("verkraftet unbekannte Werte und lässt immer eine Ansicht übrig", () => {
     localStorage.setItem("trackcraft.elevationProfile.view", '{"profile":false,"map":false,"terrain":"Mond"}');
-    expect(loadView()).toEqual({ views: { profile: true, map: false }, map: { terrain: "relief", track: "3d" } });
+    expect(loadView()).toEqual({ views: { profile: true, map: false }, map: { terrain: "relief", track: "3d", style: "calm" } });
     localStorage.setItem("trackcraft.elevationProfile.view", "{");
     expect(loadView().views.profile).toBe(true);
   });

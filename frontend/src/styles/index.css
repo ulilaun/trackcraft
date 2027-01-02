@@ -17,7 +17,7 @@
   --tc-zone-band: 0.13;
   /* Deckkraft der ausgewählten Fläche in Diagrammen. */
   --tc-selected-area: 0.32;
-  /* Höhenprofil-Fenster (#128): Block, Kilometerleiste, Kante und Klassen der Steigung. */
+  /* 3D-Ansicht (#128): Block, Kilometerleiste, Kante und Klassen der Steigung. */
   --tc-profile-top: #38a9e0;
   --tc-profile-bottom: #0369a1;
   --tc-profile-bar: #0b2a45;

@@ -1,10 +1,12 @@
-// Ruhiges Kartenbild in TrackCraft-Farben aus Vektorkacheln (#128, RFC-0020 „Karte und Relief“).
+// Kartenbild der 3D-Ansicht: ruhig in TrackCraft-Farben aus Vektorkacheln oder die volle OpenStreetMap-Karte aus Bildkacheln (#128, RFC-0020 „Karte und Relief“).
 import { API_BASE, ApiError, OfflineError } from "../../api/client";
 import { latOf, lonOf, xOf, yOf, type Box, type Frame } from "./routeMapModel";
 import { decodeTile, type TileFeature, type TileLayer } from "./vectorTile";
 
 const LAYERS = ["landcover", "landuse", "water", "waterway", "building", "transportation"] as const;
 const MAX_ZOOM = 14;
+/** Bis hierher gibt es die Bildkacheln von OpenStreetMap. */
+export const MAX_RASTER_ZOOM = 19;
 /** Zugleich angefragte Kacheln; mehr als vier lädt der Server ohnehin nicht nebeneinander. */
 const PARALLEL = 6;
 
@@ -17,13 +19,21 @@ export interface LoadedTile extends TileRef {
   layers: Map<string, TileLayer>;
 }
 
+/** Bildkachel der OpenStreetMap-Karte. */
+export interface RasterTile extends TileRef {
+  image: HTMLImageElement;
+}
+export type MapTiles = { vector: LoadedTile[] } | { raster: RasterTile[] };
+
 const mercator = (lat: number) => (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2;
 
+const latitude = (v: number) => (Math.atan(Math.sinh(Math.PI * (1 - 2 * v))) * 180) / Math.PI;
+
 /** Kacheln für den Ausschnitt, so genau, dass auf die lange Seite höchstens etwa `across` kommen. */
-export function tilesFor(f: Frame, b: Box, across: number): TileRef[] {
+export function tilesFor(f: Frame, b: Box, across: number, maxZoom = MAX_ZOOM): TileRef[] {
   const [west, east] = [(lonOf(f, b.x0) + 180) / 360, (lonOf(f, b.x1) + 180) / 360];
   const [north, south] = [mercator(latOf(f, b.y1)), mercator(latOf(f, b.y0))];
-  const z = Math.min(MAX_ZOOM, Math.max(0, Math.floor(Math.log2(across / Math.max(east - west, south - north)))));
+  const z = Math.min(maxZoom, Math.max(0, Math.floor(Math.log2(across / Math.max(east - west, south - north)))));
   const n = 2 ** z;
   const range = (a: number, c: number) => {
     const first = Math.max(0, Math.floor(a * n));
@@ -44,15 +54,34 @@ async function loadTile(t: TileRef, signal?: AbortSignal): Promise<LoadedTile> {
   return { ...t, layers: decodeTile(new Uint8Array(await res.arrayBuffer()), LAYERS) };
 }
 
+/** Bildkachel direkt vom Kartendienst wie in den übrigen Karten (`[maps] tile_url`); ohne CORS nähme WebGL sie nicht an. */
+function loadImage(t: TileRef, url: string): Promise<RasterTile> {
+  return new Promise((done, fail) => {
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.onload = () => done({ ...t, image });
+    image.onerror = () => fail(new OfflineError("tile"));
+    image.src = url.replace("{z}", String(t.z)).replace("{x}", String(t.x)).replace("{y}", String(t.y)).replace("{s}", "a").replace("{r}", "");
+  });
+}
+
+export const loadVectorTiles = async (tiles: readonly TileRef[], signal?: AbortSignal): Promise<MapTiles> => ({ vector: await loadAll(tiles, (t) => loadTile(t, signal)) });
+export const loadRasterTiles = async (tiles: readonly TileRef[], url: string, signal?: AbortSignal): Promise<MapTiles> => ({
+  raster: await loadAll(tiles, (t) => {
+    signal?.throwIfAborted();
+    return loadImage(t, url);
+  }),
+});
+
 /** Lädt alle Kacheln; der erste Fehler bricht ab. */
-export async function loadTiles(tiles: readonly TileRef[], signal?: AbortSignal): Promise<LoadedTile[]> {
-  const out: LoadedTile[] = [];
+async function loadAll<T>(tiles: readonly TileRef[], load: (t: TileRef) => Promise<T>): Promise<T[]> {
+  const out: T[] = [];
   let next = 0;
   const worker = async () => {
     while (next < tiles.length) {
       const i = next++;
       try {
-        out[i] = await loadTile(tiles[i]!, signal);
+        out[i] = await load(tiles[i]!);
       } catch (e) {
         next = tiles.length;
         throw e;
@@ -87,7 +116,7 @@ export function paintMap(c: CanvasRenderingContext2D, f: Frame, b: Box, tiles: r
   c.lineJoin = c.lineCap = "round";
 
   const X = (u: number) => ((xOf(f, u * 360 - 180) - b.x0) / (b.x1 - b.x0)) * w;
-  const Y = (v: number) => ((b.y1 - yOf(f, (Math.atan(Math.sinh(Math.PI * (1 - 2 * v))) * 180) / Math.PI)) / (b.y1 - b.y0)) * h;
+  const Y = (v: number) => ((b.y1 - yOf(f, latitude(v))) / (b.y1 - b.y0)) * h;
   let trace: (g: TileFeature) => void = () => {};
   const each = (names: readonly string[], draw: (g: TileFeature) => void) => {
     for (const t of tiles) {
@@ -152,14 +181,31 @@ export function paintMap(c: CanvasRenderingContext2D, f: Frame, b: Box, tiles: r
   c.setLineDash([]);
 }
 
+/** Setzt die Bildkacheln zusammen; innerhalb einer Kachel ist die Verzerrung der Mercator-Karte unsichtbar klein. */
+function paintRaster(c: CanvasRenderingContext2D, f: Frame, b: Box, tiles: readonly RasterTile[]): void {
+  const { width: w, height: h } = c.canvas;
+  c.fillStyle = COLORS.light.land;
+  c.fillRect(0, 0, w, h);
+  c.imageSmoothingQuality = "high";
+  const X = (u: number) => ((xOf(f, u * 360 - 180) - b.x0) / (b.x1 - b.x0)) * w;
+  const Y = (v: number) => ((b.y1 - yOf(f, latitude(v))) / (b.y1 - b.y0)) * h;
+  for (const t of tiles) {
+    const n = 2 ** t.z;
+    // Auf ganze Bildpunkte, damit zwischen den Kacheln keine Fugen bleiben
+    const [x0, x1, y0, y1] = [X(t.x / n), X((t.x + 1) / n), Y(t.y / n), Y((t.y + 1) / n)].map(Math.round) as [number, number, number, number];
+    c.drawImage(t.image, x0, y0, x1 - x0, y1 - y0);
+  }
+}
+
 /** Kartenbild als Canvas mit höchstens `side` Bildpunkten Kantenlänge; `null`, wo der Browser kein Canvas hat. */
-export function mapImage(f: Frame, b: Box, tiles: readonly LoadedTile[], dark: boolean, side: number): HTMLCanvasElement | null {
+export function mapImage(f: Frame, b: Box, tiles: MapTiles, dark: boolean, side: number): HTMLCanvasElement | null {
   const canvas = document.createElement("canvas");
   const [w, h] = [b.x1 - b.x0, b.y1 - b.y0];
   canvas.width = Math.round((side * w) / Math.max(w, h));
   canvas.height = Math.round((side * h) / Math.max(w, h));
   const c = canvas.getContext("2d");
   if (!c) return null;
-  paintMap(c, f, b, tiles, dark);
+  if ("raster" in tiles) paintRaster(c, f, b, tiles.raster);
+  else paintMap(c, f, b, tiles.vector, dark);
   return canvas;
 }

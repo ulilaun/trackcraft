@@ -1,4 +1,4 @@
-//! Namen von Orten, Pässen und Gipfeln entlang einer Strecke für das Höhenprofil-Fenster (#128, RFC-0020).
+//! Namen von Orten, Pässen und Gipfeln entlang einer Strecke für die 3D-Ansicht (#128, RFC-0020).
 //!
 //! Quelle sind Vektorkacheln von OpenFreeMap (OpenStreetMap-Daten, Schema OpenMapTiles) in Zoom 14. Geladen werden nur
 //! Kacheln, die die Strecke berührt, und die Nachbarn von Start und Ziel, nur auf Anforderung und nur, wenn die Einstellung es erlaubt; Punkte, Zeiten und

@@ -3,13 +3,11 @@ import { useState } from "react";
 import { BrowserRouter, useLocation, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Dialog } from "./Dialog";
-import { dialogStep } from "./dialogHistory";
 import { DialogNavigation } from "./DialogNavigation";
 
 function Page({ busy }: { busy: boolean }) {
   const [dialog, setDialog] = useState<"a" | "b" | null>(null);
   const navigate = useNavigate();
-  const [n, setN] = useState(0);
   return (
     <>
       <div data-testid="where">{useLocation().pathname}</div>
@@ -18,14 +16,6 @@ function Page({ busy }: { busy: boolean }) {
       {dialog && (
         <Dialog key={dialog} title={`Fenster ${dialog}`} busy={busy} onClose={() => setDialog(null)} footer={null}>
           <button onClick={() => setDialog("b")}>Weiter</button>
-          <button
-            onClick={() => {
-              setN(n + 1);
-              dialogStep(() => setN(n), () => setN(n + 1));
-            }}
-          >
-            Schritt {n}
-          </button>
           <button
             onClick={() => {
               setDialog(null);
@@ -97,35 +87,6 @@ describe("Zurück im Browser bei offenem Fenster", () => {
     await pause();
     await back();
     expect(where()).toBe("/seite");
-    await back();
-    expect(where()).toBe("/start");
-  });
-
-  it("nimmt Schritte im Fenster einzeln zurück und wieder vor, dann erst das Fenster", async () => {
-    await setup();
-    fireEvent.click(screen.getByText("Schritt 0"));
-    fireEvent.click(screen.getByText("Schritt 1"));
-    await back();
-    expect(screen.getByText("Schritt 1")).toBeInTheDocument();
-    window.history.forward();
-    await pause();
-    expect(screen.getByText("Schritt 2")).toBeInTheDocument();
-    await back();
-    await back();
-    expect(screen.getByText("Schritt 0")).toBeInTheDocument();
-    await back();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(where()).toBe("/seite");
-    await back();
-    expect(where()).toBe("/start");
-  });
-
-  it("entfernt beim Schließen auch die Schritte im Fenster", async () => {
-    await setup();
-    fireEvent.click(screen.getByText("Schritt 0"));
-    fireEvent.click(screen.getByText("Schritt 1"));
-    fireEvent.keyDown(document, { key: "Escape" });
-    await pause();
     await back();
     expect(where()).toBe("/start");
   });

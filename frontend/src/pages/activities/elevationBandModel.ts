@@ -1,4 +1,4 @@
-// 3D-Band im Höhenprofil-Fenster (#128, RFC-0020): Lage in Metern, wiederholte Straßen und Projektion; reine Logik ohne Canvas.
+// 3D-Band in der 3D-Ansicht (#128, RFC-0020): Lage in Metern, wiederholte Straßen und Projektion; reine Logik ohne Canvas.
 import type { ProfilePoint } from "./elevationProfileModel";
 
 const EARTH_M = 6_371_000;

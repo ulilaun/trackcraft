@@ -1,4 +1,4 @@
-// Vektorkacheln (Mapbox Vector Tile, Protobuf) lesen, nur was das Kartenbild im Höhenprofil-Fenster braucht (#128, RFC-0020).
+// Vektorkacheln (Mapbox Vector Tile, Protobuf) lesen, nur was das Kartenbild in der 3D-Ansicht braucht (#128, RFC-0020).
 
 export interface TileFeature {
   /** Merkmal `class` im Schema OpenMapTiles. */

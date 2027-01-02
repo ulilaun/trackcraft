@@ -1,13 +1,16 @@
-// Karte im Höhenprofil-Fenster (#128, RFC-0020 „Karte und Relief“): Ausschnitt, Gelände, Kamera und Verdeckung; reine Logik ohne Canvas.
+// Karte in der 3D-Ansicht (#128, RFC-0020 „Karte und Relief“): Ausschnitt, Gelände, Kamera und Verdeckung; reine Logik ohne Canvas.
 import { CAMERA_START, project, type Camera } from "./elevationBandModel";
 import type { ProfilePoint } from "./elevationProfileModel";
 
 export type Terrain = "none" | "flat" | "relief";
 export type TrackStyle = "flat" | "3d";
+export type MapStyle = "calm" | "osm";
 export interface MapSettings {
   terrain: Terrain;
   /** Gilt ohne Gelände und auf flacher Karte; auf dem Relief liegt die Strecke immer auf dem Boden. */
   track: TrackStyle;
+  /** `calm`: ruhige Karte in TrackCraft-Farben, hell oder dunkel wie die App; `osm`: volle OpenStreetMap-Karte. */
+  style: MapStyle;
 }
 
 export interface Views {
@@ -16,18 +19,19 @@ export interface Views {
 }
 
 const KEY = "trackcraft.elevationProfile.view";
-const START: { views: Views; map: MapSettings } = { views: { profile: true, map: false }, map: { terrain: "relief", track: "3d" } };
+const START: { views: Views; map: MapSettings } = { views: { profile: true, map: false }, map: { terrain: "relief", track: "3d", style: "calm" } };
 
 /** Sichtbare Ansichten und Einstellungen der Karte, je Browser gemerkt; Vorgabe nur das Profil. */
 export function loadView(): { views: Views; map: MapSettings } {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Record<"profile" | "map" | "terrain" | "track", unknown>>;
+    const v = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Record<"profile" | "map" | "terrain" | "track" | "style", unknown>>;
     const views = { profile: v.profile !== false, map: v.map === true };
     return {
       views: views.profile || views.map ? views : START.views,
       map: {
         terrain: (["none", "flat", "relief"] as const).find((x) => x === v.terrain) ?? START.map.terrain,
         track: (["flat", "3d"] as const).find((x) => x === v.track) ?? START.map.track,
+        style: (["calm", "osm"] as const).find((x) => x === v.style) ?? START.map.style,
       },
     };
   } catch {
@@ -39,7 +43,7 @@ export function saveView(views: Views, map: MapSettings): void {
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...views, ...map }));
   } catch {
-    // ohne Speicher gilt die Wahl nur, solange das Fenster offen ist
+    // ohne Speicher gilt die Wahl nur, solange die Seite offen ist
   }
 }
 

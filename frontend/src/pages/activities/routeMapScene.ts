@@ -1,4 +1,4 @@
-// Was die Karte im Höhenprofil-Fenster zeigt, unabhängig vom Blickwinkel (#128, RFC-0020 „Karte und Relief“).
+// Was die Karte in der 3D-Ansicht zeigt, unabhängig vom Blickwinkel (#128, RFC-0020 „Karte und Relief“).
 import { fromDistance } from "../../utils/format";
 import { ribbon, type Ribbon } from "./elevationBandModel";
 import { GRADE_CELL_M, extent, gradeAt, profileBase, type Climb, type ProfilePoint } from "./elevationProfileModel";

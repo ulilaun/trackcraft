@@ -1,9 +1,9 @@
-// „Einstellungen“ in der Karte des Höhenprofil-Fensters (#128, RFC-0020): Gelände, Strecke und Überhöhung, wie die Ebenen einer Landkarte.
+// „Einstellungen“ in der Karte der 3D-Ansicht (#128, RFC-0020): Gelände, Strecke und Überhöhung, wie die Ebenen einer Landkarte.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { t, type TextKey } from "../../i18n";
 import { num } from "../../utils/format";
-import type { MapSettings, Terrain, TrackStyle } from "./routeMapModel";
+import type { MapSettings, MapStyle, Terrain, TrackStyle } from "./routeMapModel";
 
 interface Option<T> {
   value: T;
@@ -34,6 +34,23 @@ const TERRAINS: Option<Terrain>[] = [
         <path className="fill-[#d5e6f3] dark:fill-[#182742]" d="M0 0h72v50H0z" />
         <path className="fill-[#a9b8a4] dark:fill-[#44586b]" d="M0 40 20 13 33 28 47 8 72 38V50H0z" />
         <path className="fill-[#7f9080] dark:fill-[#2c3d50]" d="M20 13 33 28 27 42 17 30zM47 8 72 38 50 42 43 26z" />
+      </>
+    ),
+  },
+];
+const STYLES: Option<MapStyle>[] = [
+  { value: "calm", label: "elevationProfile.map.style.calm", picture: TERRAINS[1]!.picture },
+  {
+    value: "osm",
+    label: "elevationProfile.map.style.osm",
+    picture: (
+      <>
+        <path fill="#f2efe9" d="M0 0h72v50H0z" />
+        <path fill="#add19e" d="M46 0h26v22L56 28z" />
+        <path fill="#aad3df" d="M0 0h30Q26 12 14 17T0 30z" />
+        <path fill="none" stroke="#fcd6a4" strokeWidth={4} d="M8 50Q20 34 38 33T72 12" />
+        <path fill="none" stroke="#e892a2" strokeWidth={3} d="M38 33 46 50" />
+        <path fill="#555" d="M50 38h15v2H50zM20 24h12v2H20z" />
       </>
     ),
   },
@@ -105,7 +122,7 @@ export function RouteMapSettings({
       const target = e.target as Node;
       if (!panel.current?.contains(target) && !button.current?.contains(target)) setOpen(false);
     };
-    // Escape schließt nur die Einstellungen, nicht zugleich das Fenster
+    // Escape schließt die Einstellungen
     const escape = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
@@ -137,6 +154,7 @@ export function RouteMapSettings({
         <div ref={panel} id={id} role="group" aria-label={t("elevationProfile.map.settings")} className="absolute bottom-full left-0 mb-2 grid max-h-[calc(var(--map-height)-5rem)] gap-2 overflow-y-auto rounded-xl border border-line bg-card p-2.5 text-[13px] shadow-lg sm:gap-3 sm:p-3">
           <Tiles title={t("elevationProfile.map.terrain")} options={TERRAINS} value={settings.terrain} onChange={(terrain) => onChange({ ...settings, terrain })} />
           {settings.terrain !== "relief" && <Tiles title={t("elevationProfile.map.track")} options={TRACKS} value={settings.track} onChange={(track) => onChange({ ...settings, track })} />}
+          {settings.terrain !== "none" && <Tiles title={t("elevationProfile.map.style")} options={STYLES} value={settings.style} onChange={(style) => onChange({ ...settings, style })} />}
           {(settings.terrain === "relief" || settings.track === "3d") && (
             <label>
               <span className="font-semibold">

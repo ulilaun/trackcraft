@@ -1,4 +1,4 @@
-//! Gelände und Kartenbild für die Karte im Höhenprofil-Fenster (#128, RFC-0020 „Karte und Relief“).
+//! Gelände und Kartenbild für die Karte in der 3D-Ansicht (#128, RFC-0020 „Karte und Relief“).
 //!
 //! Höhen kommen aus den Kacheln des Höhenmodells, die auch „Höhe korrigieren“ nutzt ([`crate::dem`]), das Kartenbild aus
 //! den Vektorkacheln von OpenFreeMap. Beides geht über diesen Server, damit die Oberfläche nur mit ihm spricht, jede

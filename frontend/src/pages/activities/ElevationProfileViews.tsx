@@ -1,4 +1,4 @@
-// Zeichnungen des Höhenprofil-Fensters (#128): ganze Strecke und einzelner Anstieg als SVG in Bildschirmpunkten.
+// Zeichnungen der 3D-Ansicht (#128): ganze Strecke und einzelner Anstieg als SVG in Bildschirmpunkten.
 import { useId, useMemo, type PointerEvent, type ReactNode } from "react";
 import { t } from "../../i18n";
 import { distWithUnit, distanceUnit, elevationUnit, fromDistance, num, toDistance, toElevation } from "../../utils/format";
@@ -21,7 +21,7 @@ export interface ViewProps {
 }
 
 /** Platz rechts für die Höhenlinien der flachen Fassung. */
-const SCALE_PX = 44;
+export const SCALE_PX = 44;
 
 export const COMPACT_BELOW = 600;
 const meters = (m: number) => `${num(toElevation(m))} ${elevationUnit()}`;
@@ -168,8 +168,22 @@ function Stage({ pts, ele, width, height, cursor: at, onCursor: setAt, frame: f,
   );
 }
 
+/** Name des ausgewählten Segments oben in seiner Fläche; ist sie schmaler als der Name, steht er über sie hinaus. */
+function AreaName({ name, x, y, x0, x1 }: { name: string; x: number; y: number; x0: number; x1: number }) {
+  const half = textWidth(name, 13) / 2 + 9;
+  const mid = Math.min(Math.max(x, x0 + half), x1 - half);
+  return (
+    <g pointerEvents="none" data-testid="profile-segment-name">
+      <rect x={mid - half} y={y} width={2 * half} height={20} rx={4} fill="var(--color-selected)" />
+      <text x={mid} y={y + 14.5} textAnchor="middle" fill="#fff" fontWeight={700} fontSize={13}>
+        {name}
+      </text>
+    </g>
+  );
+}
+
 /** Ganze Strecke: Silhouette mit Kilometerleiste, Anstiege farbig nach Steigung, Kategorien darüber. */
-export function RouteView(props: ViewProps & { climbs: Climb[]; start: string | null; finish: string | null; highlight?: { from: number; to: number } | null }) {
+export function RouteView(props: ViewProps & { climbs: Climb[]; start: string | null; finish: string | null; highlight?: { name: string; from: number; to: number } | null }) {
   const { pts, ele, width, height, climbs, places, start, finish, highlight, flat = false } = props;
   const id = useId();
   const compact = width < COMPACT_BELOW;
@@ -287,6 +301,7 @@ export function RouteView(props: ViewProps & { climbs: Climb[]; start: string | 
   const bar = height - frame.bottom;
   const x0 = frame.left;
   const x1 = width - frame.right;
+  const areaTop = flat ? 1 : 48;
   return (
     <Stage {...props} frame={frame} label={t("elevationProfile.route.aria", { length: distWithUnit(total, 1), count: climbs.length })}>
       <BodyGradient id={id} />
@@ -294,14 +309,7 @@ export function RouteView(props: ViewProps & { climbs: Climb[]; start: string | 
       <rect x={x0} y={bar} width={x1 - x0} height={30} fill="var(--tc-profile-bar)" />
       <HeightLines lines={scale} x0={x0} x1={x1} />
       {highlight && (
-        <rect
-          data-testid="profile-segment"
-          x={frame.x(pts[highlight.from]!.d)}
-          y={flat ? 8 : 48}
-          width={Math.max(2, frame.x(pts[highlight.to]!.d) - frame.x(pts[highlight.from]!.d))}
-          height={bar - (flat ? 8 : 48)}
-          className="tc-selected-area"
-        />
+        <rect data-testid="profile-segment" x={frame.x(pts[highlight.from]!.d)} y={areaTop} width={Math.max(2, frame.x(pts[highlight.to]!.d) - frame.x(pts[highlight.from]!.d))} height={bar - areaTop} className="tc-selected-area" />
       )}
       {peaks.map((p) => (
         <line key={p.x} data-testid="profile-peak" x1={p.x} x2={p.x} y1={p.y} y2={bar} stroke="#fff" strokeOpacity={0.75} strokeWidth={1.2} />
@@ -375,6 +383,7 @@ export function RouteView(props: ViewProps & { climbs: Climb[]; start: string | 
           {distWithUnit(total, 1)}
         </text>
       </g>
+      {highlight && <AreaName name={shorten(highlight.name, Math.floor((x1 - x0) / 9))} x={(frame.x(pts[highlight.from]!.d) + frame.x(pts[highlight.to]!.d)) / 2} y={areaTop} x0={x0} x1={x1} />}
     </Stage>
   );
 }
