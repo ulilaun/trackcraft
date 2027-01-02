@@ -691,7 +691,6 @@
   "create.best": "Bestzeit {time}.",
   "create.evalFailed": "Die Auswertung ist fehlgeschlagen. Details unter System.",
   "efforts.title": "Segmente",
-  "efforts.top": "Top-Ergebnisse",
   "efforts.none": "Keine Segmentversuche in dieser Aktivität.",
   "efforts.calculating": "Auswertung läuft, die Liste kann sich noch ändern.",
   "efforts.firstBest": "Erste Bestzeit",

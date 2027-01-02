@@ -151,7 +151,7 @@ export function ActivityDetailPage() {
     [hoverEffort, points, t0],
   );
   const effortList = efforts.data?.data ?? [];
-  // Segmenttabelle nur mit Segmenten, Strecken stehen oben in den Top-Ergebnissen
+  // Segmenttabelle nur mit Segmenten, Strecken stehen oben in ihrer eigenen Kachel
   const segmentEfforts = useMemo(() => (efforts.data?.data ?? []).filter((e) => !isRoute(e)), [efforts.data]);
 
   const back =
