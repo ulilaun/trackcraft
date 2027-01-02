@@ -259,8 +259,7 @@ export function RouteView(props: ViewProps & { climbs: Climb[]; highlight?: { fr
           y={48}
           width={Math.max(2, frame.x(pts[highlight.to]!.d) - frame.x(pts[highlight.from]!.d))}
           height={bar - 48}
-          fill="var(--tc-accent)"
-          opacity={0.22}
+          className="tc-selected-area"
         />
       )}
       {peaks.map((p) => (

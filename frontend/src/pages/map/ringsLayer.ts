@@ -2,7 +2,8 @@
 import L from "leaflet";
 import { t, tn, type TextKey } from "../../i18n";
 import { num } from "../../utils/format";
-import { SELECTION, shapesAt, unproject, type Box, type Shape } from "./mapModel";
+import { SELECTION } from "../../utils/selection";
+import { shapesAt, unproject, type Box, type Shape } from "./mapModel";
 import { badgeSpot, groupRoutes, layoutOverview, lineShape, LINES_ZOOM, sportShares, splitZoom, type Layout, type Ring, type Route } from "./overviewGroups";
 
 const STROKE = 7;

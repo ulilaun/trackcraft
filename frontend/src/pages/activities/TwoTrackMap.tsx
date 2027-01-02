@@ -1,12 +1,12 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { addSelectionLine, type SelectionLine } from "../../utils/selection";
 import { addFullscreenControl } from "./mapFullscreen";
 import type { TrackPoint } from "./trackModel";
 
 export const COLOR_A = "#38bdf8";
 export const COLOR_B = "#f59e0b";
-const HIGHLIGHT = "#f43f5e";
 
 interface Props {
   a: TrackPoint[];
@@ -30,7 +30,7 @@ function latLngs(pts: TrackPoint[]): L.LatLng[] {
 export function TwoTrackMap({ a, b, tileUrl, attribution, hover = null, highlight = null }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const cursors = useRef<{ a: L.CircleMarker; b: L.CircleMarker } | null>(null);
-  const marked = useRef<{ a: L.Polyline; b: L.Polyline } | null>(null);
+  const marked = useRef<{ a: SelectionLine; b: SelectionLine } | null>(null);
   const map = useRef<L.Map | null>(null);
 
   useEffect(() => {
@@ -55,8 +55,8 @@ export function TwoTrackMap({ a, b, tileUrl, attribution, hover = null, highligh
     }
     m.fitBounds(bounds, { padding: [16, 16] });
     marked.current = {
-      a: L.polyline([], { color: HIGHLIGHT, weight: 8, opacity: 0.9 }).addTo(m),
-      b: L.polyline([], { color: HIGHLIGHT, weight: 5, opacity: 0.9, dashArray: "6 6" }).addTo(m),
+      a: addSelectionLine(m),
+      b: addSelectionLine(m),
     };
     const first = la[0] ?? lb[0]!;
     const cursor = (color: string) => L.circleMarker(first, { ...dot, radius: 7, fillColor: color, opacity: 0, fillOpacity: 0 }).addTo(m);
@@ -96,7 +96,7 @@ export function TwoTrackMap({ a, b, tileUrl, attribution, hover = null, highligh
       [mk.b, b, highlight?.b ?? null],
     ] as const) {
       const ll = range ? latLngs(pts.slice(range[0], range[1] + 1)) : [];
-      line.setLatLngs(ll);
+      line.set(ll);
       if (ll.length > 0) {
         line.bringToFront();
         bounds.extend(L.latLngBounds(ll));

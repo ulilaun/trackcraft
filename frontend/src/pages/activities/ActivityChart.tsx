@@ -305,7 +305,7 @@ export const ActivityChart = memo(function ActivityChart({
               />
             )}
             {marked && marked[0] != null && marked[1] != null && (
-              <ReferenceArea yAxisId="a" x1={marked[0]} x2={marked[1]} fill="#f59e0b" fillOpacity={0.2} stroke="none" />
+              <ReferenceArea yAxisId="a" x1={marked[0]} x2={marked[1]} className="tc-selected-area" stroke="none" />
             )}
             {drag && drag.b != null && (
               <ReferenceArea yAxisId="a" x1={drag.a} x2={drag.b} fill="var(--tc-accent)" fillOpacity={0.15} stroke="none" />

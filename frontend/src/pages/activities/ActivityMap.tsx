@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { HrZoneSet } from "../../api/client";
+import { addSelectionLine, type SelectionLine } from "../../utils/selection";
 import { addFullscreenControl } from "./mapFullscreen";
 import type { TrackPoint } from "./trackModel";
 import { zoneRuns } from "./zoneModel";
@@ -23,7 +24,6 @@ interface Props {
 const START = "#16a34a";
 const END = "#dc2626";
 const CURSOR = "#f43f5e";
-const HIGHLIGHT = "#f59e0b";
 /** Deckkraft der Linie außerhalb des gezoomten Ausschnitts. */
 const FADED = 0.3;
 
@@ -61,7 +61,7 @@ function drawRoute(group: L.LayerGroup, pts: TrackPoint[], zones: HrZoneSet | nu
 export function ActivityMap({ points, tileUrl, attribution, hoverIndex, highlight = null, zones = null, focus = null }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const cursor = useRef<L.CircleMarker | null>(null);
-  const marked = useRef<L.Polyline | null>(null);
+  const marked = useRef<SelectionLine | null>(null);
   const route = useRef<L.LayerGroup | null>(null);
   const ends = useRef<L.CircleMarker[]>([]);
 
@@ -76,7 +76,7 @@ export function ActivityMap({ points, tileUrl, attribution, hoverIndex, highligh
     L.tileLayer(tileUrl, { maxZoom: 19, attribution }).addTo(map);
     map.fitBounds(L.latLngBounds(ll), { padding: [16, 16] });
     route.current = L.layerGroup().addTo(map);
-    marked.current = L.polyline([], { color: HIGHLIGHT, weight: 6 }).addTo(map);
+    marked.current = addSelectionLine(map);
     const dot = { radius: 6, color: "#fff", weight: 2, fillOpacity: 1 };
     ends.current = [L.circleMarker(first, { ...dot, fillColor: START }).addTo(map), L.circleMarker(last, { ...dot, fillColor: END }).addTo(map)];
     cursor.current = L.circleMarker(first, { ...dot, radius: 7, fillColor: CURSOR, opacity: 0, fillOpacity: 0 }).addTo(map);
@@ -119,7 +119,7 @@ export function ActivityMap({ points, tileUrl, attribution, hoverIndex, highligh
   useEffect(() => {
     const m = marked.current;
     if (!m) return;
-    m.setLatLngs(highlight ? latLngs(points, highlight[0], highlight[1]) : []);
+    m.set(highlight ? latLngs(points, highlight[0], highlight[1]) : []);
     if (highlight) m.bringToFront();
   }, [highlight, points]);
 

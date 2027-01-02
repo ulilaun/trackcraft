@@ -477,7 +477,7 @@ export function SegmentDetailPage() {
                           data-testid="review-row"
                           data-selected={on ? "true" : undefined}
                           aria-selected={on}
-                          className={`cursor-pointer border-b border-line last:border-0 hover:bg-card-2 ${on ? "bg-card-2 outline-2 -outline-offset-2 outline-accent" : ""}`}
+                          className={`cursor-pointer border-b border-line last:border-0 hover:bg-card-2 ${on ? "tc-selected" : ""}`}
                           onClick={() => setPicked(e.id)}
                         >
                           {/* Grund, Abweichung und Knopf stehen umbrochen unter dem Namen, damit die Zeile ohne Scrollen passt */}

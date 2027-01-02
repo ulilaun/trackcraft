@@ -262,7 +262,7 @@ function Profile({ points, placesPath, segmentId }: { points: TrackPoint[]; plac
                   key={c.from}
                   type="button"
                   aria-pressed={i === selected}
-                  className={`rounded-lg border bg-card-2 px-3 py-2 text-left text-sm hover:border-accent ${i === selected ? "border-accent" : "border-line"}`}
+                  className={`rounded-lg border bg-card-2 px-3 py-2 text-left text-sm hover:border-selected ${i === selected ? "tc-selected border-selected" : "border-line"}`}
                   onClick={() => {
                     setSelected(i === selected ? null : i);
                     setHeight3d(null);

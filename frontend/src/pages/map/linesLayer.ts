@@ -1,7 +1,8 @@
 // Canvas-Ebene der Seite Karte (#113): zeichnet nach jedem Verschieben oder Zoomen alle Linien als Übersicht oder Heatmap.
 import L from "leaflet";
 import type { SportClass } from "../../api/client";
-import { countPixels, heat, overlaps, RAMPS, rampColor, SELECTION, thinForZoom, type Frame, type MapView, type Shape } from "./mapModel";
+import { SELECTION } from "../../utils/selection";
+import { countPixels, heat, overlaps, RAMPS, rampColor, thinForZoom, type Frame, type MapView, type Shape } from "./mapModel";
 
 /** Rand um den Ausschnitt, damit beim Schieben nicht sofort eine leere Kante erscheint. */
 const MARGIN = 0.15;

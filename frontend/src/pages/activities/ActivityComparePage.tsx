@@ -71,7 +71,7 @@ function SegmentList({ segments, selected, onSelect }: { segments: CommonSegment
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-xs text-muted">
-            <th className="py-1.5 pr-2 font-medium">{t("compare.segment")}</th>
+            <th className="py-1.5 pr-2 pl-3 font-medium">{t("compare.segment")}</th>
             <th className="py-1.5 pr-2 text-right font-medium">
               <span className="inline-flex items-center gap-1.5">
                 <Dot color={COLOR_A} />
@@ -93,12 +93,12 @@ function SegmentList({ segments, selected, onSelect }: { segments: CommonSegment
             return (
               <tr
                 key={s.segmentId}
-                className={`cursor-pointer border-t border-line ${on ? "bg-card-2" : "hover:bg-card-2"}`}
+                className={`cursor-pointer border-t border-line ${on ? "tc-selected" : "hover:bg-card-2"}`}
                 onClick={() => onSelect(on ? null : s.segmentId)}
                 aria-selected={on}
                 data-testid={`compare-row-${s.segmentId}`}
               >
-                <td className="py-1.5 pr-2">
+                <td className="py-1.5 pr-2 pl-3">
                   <button type="button" className={`text-left ${on ? "font-semibold" : ""}`} aria-pressed={on}>
                     {`${s.name}${s.kind === "route" ? ` (${t("compare.isRoute")})` : ""}${s.edited ? " ✂" : ""}`}
                   </button>

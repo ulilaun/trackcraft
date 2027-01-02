@@ -15,6 +15,8 @@
   --tc-accent-strong: #0369a1;
   /* Deckkraft der HF-Zonenbänder im Diagramm (#122); dunkel kräftiger, sonst kaum sichtbar. */
   --tc-zone-band: 0.13;
+  /* Deckkraft der ausgewählten Fläche in Diagrammen. */
+  --tc-selected-area: 0.32;
   /* Höhenprofil-Fenster (#128): Block, Kilometerleiste, Kante und Klassen der Steigung. */
   --tc-profile-top: #38a9e0;
   --tc-profile-bottom: #0369a1;
@@ -40,6 +42,7 @@
   --tc-accent: #38bdf8;
   --tc-accent-strong: #0284c7;
   --tc-zone-band: 0.3;
+  --tc-selected-area: 0.4;
   --tc-profile-top: #2795cf;
   --tc-profile-bottom: #0c4a74;
   --tc-profile-bar: #061425;
@@ -74,6 +77,8 @@
 
 /* Formkurve, Belastung und HF-Zonen (E7). `static`, weil Diagramme und Balken sie als var() nutzen, nicht nur als Klasse. */
 @theme static {
+  /* Ausgewählte und überfahrene Inhalte in Karten, Diagrammen und Listen; wie SELECTION in utils/selection.ts */
+  --color-selected: #c026d3;
   --color-fitness: var(--tc-accent);
   --color-fatigue: #f43f5e;
   --color-aerobic: #2dd4bf;
@@ -102,6 +107,27 @@ body {
 .num {
   font-family: ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
   font-variant-numeric: tabular-nums;
+}
+
+/* Ausgewählter Eintrag in Listen, Tabellen und Kacheln (RFC-0006). Den Streifen trägt in Tabellen die erste Zelle, weil
+   nicht jeder Browser Schatten an Zeilen zeichnet. */
+.tc-selected {
+  background: var(--tc-card-2);
+  box-shadow: inset 4px 0 var(--color-selected);
+}
+tr.tc-selected {
+  box-shadow: none;
+}
+tr.tc-selected > td:first-child {
+  box-shadow: inset 4px 0 var(--color-selected);
+}
+
+/* Ausgewählte Fläche in Diagrammen; CSS schlägt auch hier die Attribute von Recharts. */
+rect.tc-selected-area,
+.tc-selected-area path,
+path.tc-selected-area {
+  fill: var(--color-selected);
+  fill-opacity: var(--tc-selected-area);
 }
 
 /* HF-Zonenbänder (#122): CSS schlägt das fill-opacity-Attribut von Recharts. */
