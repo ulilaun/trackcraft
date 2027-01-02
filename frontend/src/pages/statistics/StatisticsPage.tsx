@@ -383,7 +383,7 @@ export function StatisticsPage() {
                             <span className="num text-right font-semibold">
                               {v.value} <span className="text-xs font-normal text-muted">{v.unit}</span>
                             </span>
-                            <Link to={`/aktivitaeten/${r.activity.id}`} className="col-span-2 truncate text-xs text-muted hover:text-text hover:underline">
+                            <Link to={`/aktivitaeten/${r.activity.id}`} state={{ from: "statistics" }} className="col-span-2 truncate text-xs text-muted hover:text-text hover:underline">
                               {dateOnly(r.activity.start_time, tz)} · {r.activity.title}
                               {r.equaled_count > 0 && ` · ${t("stats.equaled", { n: r.equaled_count })}`}
                             </Link>

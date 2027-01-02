@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { Link, Navigate, useParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, ChevronRight, type LucideIcon } from "lucide-react";
 import { t, type TextKey } from "../i18n";
 
@@ -12,6 +12,8 @@ export type PageSection = { slug: string; title: TextKey; hint: TextKey; icon: L
  */
 export function SectionLayout({ base, titleKey, navLabel, back, sections }: { base: string; titleKey: TextKey; navLabel: TextKey; back: TextKey; sections: PageSection[] }) {
   const { section } = useParams();
+  const fromList = (useLocation().state as { from?: string } | null)?.from === "sections";
+  const navigate = useNavigate();
   const headingId = useId();
   const current = section ? sections.find((s) => s.slug === section) : undefined;
   if (section && !current) return <Navigate to={base} replace />;
@@ -33,6 +35,7 @@ export function SectionLayout({ base, titleKey, navLabel, back, sections }: { ba
                 <li key={s.slug}>
                   <Link
                     to={`${base}/${s.slug}`}
+                    state={section ? undefined : { from: "sections" }}
                     aria-current={active ? "page" : undefined}
                     className={`flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-card-2 ${active ? "lg:bg-card-2 lg:text-accent" : ""}`}
                   >
@@ -50,7 +53,16 @@ export function SectionLayout({ base, titleKey, navLabel, back, sections }: { ba
         </nav>
         <section aria-labelledby={headingId} className={`${current ? "grid" : "hidden lg:grid"} min-w-0 gap-3`}>
           {current && (
-            <Link to={base} className="flex items-center gap-1.5 text-sm text-muted hover:text-text lg:hidden">
+            <Link
+              to={base}
+              className="flex items-center gap-1.5 text-sm text-muted hover:text-text lg:hidden"
+              onClick={(e) => {
+                // Aus der Liste geöffnet: wirklich zurück, statt die Liste ein zweites Mal in den Verlauf zu legen
+                if (!fromList || e.ctrlKey || e.metaKey || e.shiftKey) return;
+                e.preventDefault();
+                navigate(-1);
+              }}
+            >
               <ArrowLeft size={16} />
               {t(back)}
             </Link>

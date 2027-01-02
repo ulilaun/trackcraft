@@ -11,6 +11,13 @@ export function defaultStart(today: string): string {
   return monday(addDays(today, -7));
 }
 
+/** Erster Montag aus der Adresse (`woche`); ein anderer Wochentag meint seine Woche, Ungültiges gilt als keine Angabe. */
+export function readStart(p: URLSearchParams): string | null {
+  const day = p.get("woche") ?? "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) return null;
+  return monday(day);
+}
+
 /** Tage je Woche (Montag bis Sonntag). */
 export function weekDays(start: string, weeks = WEEKS): string[][] {
   return Array.from({ length: weeks }, (_, w) => Array.from({ length: 7 }, (_, d) => addDays(start, w * 7 + d)));

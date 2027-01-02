@@ -217,7 +217,7 @@ export function ActivityListPage() {
             />
             {filter.route && (
               <span className="flex items-center gap-1.5 rounded-full bg-accent-strong py-1.5 pr-1.5 pl-3 text-sm text-white">
-                <Link to={segmentPath("route", filter.route)} className="max-w-[260px] truncate hover:underline">
+                <Link to={segmentPath("route", filter.route)} state={{ from: "activities" }} className="max-w-[260px] truncate hover:underline">
                   {t("list.routeChip", { name: route.data?.data.name ?? "…" })}
                 </Link>
                 <button

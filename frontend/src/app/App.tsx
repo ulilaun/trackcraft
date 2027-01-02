@@ -5,6 +5,7 @@ import { DemoBanner } from "../components/DemoBanner";
 import { FlashProvider } from "../components/Flash";
 import { Header } from "../components/Header";
 import { ModuleRoute } from "../components/ModuleRoute";
+import { ScrollToTop } from "../components/ScrollToTop";
 import { useApplyLocale, useLocale } from "../hooks/useLocale";
 import { useApplyTheme } from "../hooks/useTheme";
 import { DataPage } from "../pages/dataflow/DataPage";
@@ -51,6 +52,7 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        <ScrollToTop />
         <FlashProvider>
           <Fragment key={`${language}-${format}-${units}`}>
             <DemoBanner />

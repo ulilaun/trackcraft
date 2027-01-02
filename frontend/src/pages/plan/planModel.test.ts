@@ -4,6 +4,7 @@ import {
   applicableSet,
   changedInput,
   defaultStart,
+  readStart,
   formOf,
   isoWeek,
   parseDuration,
@@ -124,5 +125,16 @@ describe("Serien und Vorlagen", () => {
     expect(changedInput(before, unitInput({ ...formOf(null, "2026-11-24"), title: "Neu" }, false))).toEqual({ title: "Neu" });
     const zones = { ...formOf(null, "2026-11-24"), zones: ["10", "60", "0", "0", "0"] };
     expect(changedInput(before, unitInput(zones, false))).toEqual({ mode: "zones", zone_minutes: [10, 60, 0, 0, 0] });
+  });
+});
+
+describe("readStart", () => {
+  it("liest die Woche aus der Adresse und rückt auf den Montag", () => {
+    const read = (q: string) => readStart(new URLSearchParams(q));
+    expect(read("woche=2026-12-07")).toBe("2026-12-07");
+    expect(read("woche=2026-12-10")).toBe("2026-12-07");
+    expect(read("woche=2026-13-40")).toBeNull();
+    expect(read("woche=x")).toBeNull();
+    expect(read("")).toBeNull();
   });
 });

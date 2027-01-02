@@ -312,6 +312,21 @@ describe("Segmentseite", () => {
     expect(await screen.findByText("Karte mit 3 Punkten")).toBeInTheDocument();
   });
 
+  it("Prüfmodus und Zeitraum behalten, woher die Seite geöffnet wurde", async () => {
+    attemptList = [...attempts(), effort({ id: "e9", activity_id: "a9", status: "not_ranked", rank: null, duration_ms: 1, end_time: null })];
+    setup({ pathname: "/segmente/s1", state: { from: "activity", activityId: "a1" } });
+    fireEvent.click(await screen.findByRole("button", { name: /prüfen$/ }));
+    expect(screen.getByTestId("where").textContent).toBe("/segmente/s1?pruefen=1");
+    expect(screen.getByText("Zurück zur Aktivität")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Fertig" }));
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/segmente/s1"));
+    fireEvent.click(screen.getByRole("button", { name: "Jahr" }));
+    expect(screen.getByTestId("where").textContent).toMatch(/^\/segmente\/s1\?jahr=\d{4}$/);
+    expect(screen.getByText("Zurück zur Aktivität")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Gesamt" }));
+    expect(screen.getByTestId("where").textContent).toBe("/segmente/s1");
+  });
+
   it("aus einer Aktivität: deren Versuch ist markiert, Klick auf einen Versuch öffnet die Aktivität", async () => {
     setup({ pathname: "/segmente/s1", state: { from: "activity", activityId: "a1" } });
     expect(await screen.findByText("Zurück zur Aktivität")).toBeInTheDocument();

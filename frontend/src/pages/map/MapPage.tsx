@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigationType, useSearchParams } from "react-router-dom";
 import { ChevronRight, Maximize } from "lucide-react";
 import { apiGet, type MapActivitiesResponse, type MapSegmentsResponse, type SportClass } from "../../api/client";
 import { Card } from "../../components/Card";
@@ -20,6 +20,14 @@ import { OverviewMap } from "./OverviewMap";
 const LIST_STEP = 100;
 const VIEWS: MapView[] = ["overview", "heatmap"];
 const CONTENT_KEY = { activities: "nav.activities", segments: "nav.segments", routes: "nav.routes" } as const;
+
+interface Picked {
+  ids: ReadonlySet<string>;
+  first: boolean;
+}
+
+/** Letzte Auswahl samt Eintrag im Verlauf, nur im Speicher: nach „Zurück“ aus einer Aktivität ist sie noch da (RFC-0020). */
+let lastPicked: { entry: string; picked: Picked } | null = null;
 
 interface Entry {
   id: string;
@@ -62,7 +70,12 @@ export function MapPage() {
   const [fitKey, setFitKey] = useState(0);
   const [hover, setHover] = useState<string | null>(null);
   // Auf der Karte Gewähltes steht in der Liste oben; ein Klick in der Liste lässt die Reihenfolge, sonst spränge der Eintrag weg.
-  const [picked, setPicked] = useState<{ ids: ReadonlySet<string>; first: boolean }>({ ids: new Set(), first: false });
+  const entry = useLocation().key;
+  const back = useNavigationType() === "POP";
+  const [picked, setPicked] = useState<Picked>(() => (back && lastPicked?.entry === entry ? lastPicked.picked : { ids: new Set(), first: false }));
+  useEffect(() => {
+    lastPicked = { entry, picked };
+  }, [entry, picked]);
   const [zoomTo, setZoomTo] = useState<Shape[] | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const pickOnMap = useCallback((ids: string[]) => {
@@ -244,7 +257,7 @@ export function MapPage() {
                           <span className="num text-xs text-muted">{e.details}</span>
                         </span>
                       </button>
-                      <Link to={e.to} aria-label={t("map.open", { title: e.title })} title={t("map.openShort")} className="grid w-11 shrink-0 place-items-center text-muted hover:text-accent">
+                      <Link to={e.to} state={{ from: "map" }} aria-label={t("map.open", { title: e.title })} title={t("map.openShort")} className="grid w-11 shrink-0 place-items-center text-muted hover:text-accent">
                         <ChevronRight size={18} aria-hidden="true" />
                       </Link>
                     </li>

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Flag, Plus, Repeat } from "lucide-react";
 import {
   apiGet,
@@ -25,7 +25,7 @@ import { goalFacts, nextGoal } from "./goalModel";
 import { SuggestDialog } from "./SuggestDialog";
 import { UnitDialog } from "./UnitDialog";
 import { canMove, useMoveUnit } from "./useMoveUnit";
-import { WEEKS, defaultStart, hm, isoWeek, weekDays, weekMonotony } from "./planModel";
+import { WEEKS, defaultStart, hm, isoWeek, readStart, weekDays, weekMonotony } from "./planModel";
 
 const BORDER: Record<PlannedUnit["status"], string> = {
   planned: "border-l-accent",
@@ -43,8 +43,10 @@ export function PlanPage() {
   const config = useConfig().data?.data;
   const tz = config?.timezone;
   const today = localDate(new Date(), tz);
-  const [start, setStart] = useState<string | null>(null);
-  const first = start ?? defaultStart(today);
+  // Erste gezeigte Woche in der Adresse (`?woche=<Montag>`), damit sie nach „Zurück“ aus einer Aktivität noch stimmt
+  const [params, setParams] = useSearchParams();
+  const first = readStart(params) ?? defaultStart(today);
+  const setStart = (day: string | null) => setParams(day && day !== defaultStart(today) ? { woche: day } : {}, { replace: true });
   const last = addDays(first, WEEKS * 7 - 1);
   const weeks = weekDays(first);
   const [dialog, setDialog] = useState<{ unit: PlannedUnit | null; date: string } | null>(null);
@@ -236,6 +238,7 @@ export function PlanPage() {
                         <Link
                           key={a.id}
                           to={`/aktivitaeten/${a.id}`}
+                          state={{ from: "plan" }}
                           data-act={a.id}
                           className="grid gap-0.5 rounded-md border border-dashed border-line px-1.5 py-1 text-xs hover:border-accent"
                           title={t("plan.actual")}

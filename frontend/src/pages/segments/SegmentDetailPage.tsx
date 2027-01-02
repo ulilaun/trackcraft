@@ -38,15 +38,25 @@ import {
   type BoardPeriod,
   sortAttempts,
   attemptSortFirstDesc,
+  readBoard,
   type AttemptSort,
 } from "./segmentModel";
 import { EditedMark } from "../../components/EditedMark";
 
 /** Woher die Segmentseite geöffnet wurde (RFC-0006 „Navigation“); `activityId` hebt deren Versuch hervor. */
 export interface SegmentOrigin {
-  from?: "list" | "activity";
+  from?: "list" | "activity" | "activities" | "map";
   activityId?: string;
+  /** Prüfmodus von der Seite aus geöffnet: „Fertig“ geht dann im Verlauf zurück. */
+  review?: boolean;
 }
+
+const BACK = {
+  list: "segment.backToList",
+  activity: "segment.backToActivity",
+  activities: "detail.backToList",
+  map: "back.map",
+} as const;
 
 /** Segmentseite nach RFC-0006 „Segmentseite“ für ein Segment oder eine Strecke. */
 export function SegmentDetailPage() {
@@ -62,10 +72,19 @@ export function SegmentDetailPage() {
   const flash = useFlash();
   const [hover, setHover] = useState<number | null>(null);
   const [dialog, setDialog] = useState<"edit" | "delete" | "names" | "profile" | null>(null);
-  // Zeitraum: Art, gewähltes Jahr und gewählte Saison (ohne Wahl laufendes Jahr bzw. Vorgabesaison)
-  const [mode, setMode] = useState<BoardPeriod["kind"]>("all");
-  const [pickedYear, setPickedYear] = useState<number | null>(null);
-  const [pickedSeason, setPickedSeason] = useState<string | null>(null);
+  // Zeitraum der Bestenliste in der Adresse (`jahr`, `saison`), damit er nach „Zurück“ aus einer Aktivität noch gilt
+  const [params, setParams] = useSearchParams();
+  const { year: pickedYear, season: pickedSeason } = readBoard(params);
+  const pickPeriod = (key: "jahr" | "saison" | null, value = "") =>
+    setParams(
+      (p) => {
+        p.delete("jahr");
+        p.delete("saison");
+        if (key) p.set(key, value);
+        return p;
+      },
+      { replace: true, state: location.state },
+    );
   const seasons = useSeasons();
   // Versuch unter der Maus, gemeinsam für Balken und Tabellenzeile
   const [hoverEffort, setHoverEffort] = useState<string | null>(null);
@@ -104,12 +123,12 @@ export function SegmentDetailPage() {
   const year = pickedYear ?? years[0]!;
   const period: BoardPeriod = useMemo(
     () =>
-      mode === "year"
-        ? { kind: "year", year }
-        : mode === "season" && season
+      pickedYear !== null
+        ? { kind: "year", year: pickedYear }
+        : season && season.id === pickedSeason
           ? { kind: "season", start_date: season.start_date, end_date: season.end_date }
           : { kind: "all" },
-    [mode, year, season],
+    [pickedYear, pickedSeason, season],
   );
   const view = useMemo(() => board(efforts, period, new Date(), tzName, seasonList), [efforts, period, tzName, seasonList]);
   const progress = useMemo(
@@ -118,14 +137,27 @@ export function SegmentDetailPage() {
   );
 
   // Prüfmodus (#90): nicht gewertete Versuche stehen nicht in der Liste, sondern lassen sich hier mit der Referenz vergleichen
-  const [params, setParams] = useSearchParams();
   const review = params.get("pruefen") === "1";
-  const setReview = (on: boolean) =>
-    setParams((p) => {
-      if (on) p.set("pruefen", "1");
-      else p.delete("pruefen");
-      return p;
-    });
+  const startReview = () =>
+    setParams(
+      (p) => {
+        p.set("pruefen", "1");
+        return p;
+      },
+      { state: { ...origin, review: true } satisfies SegmentOrigin },
+    );
+  const endReview = () => {
+    if (origin.review) return navigate(-1);
+    setParams(
+      (p) => {
+        p.delete("pruefen");
+        return p;
+      },
+      { replace: true, state: location.state },
+    );
+  };
+  // Dorthin, woher die Seite geöffnet wurde; der Prüfmodus liegt als eigener Schritt dazwischen.
+  const leave = () => navigate(origin.review ? -2 : -1);
   const [picked, setPicked] = useState<string | null>(null);
   // Prüfliste: nicht gewertete und von Hand gewertete (zum Zurücknehmen, #97)
   const openEfforts = useMemo(
@@ -166,9 +198,9 @@ export function SegmentDetailPage() {
   const deviation = useMemo(() => maxDeviation(attemptPart.points, reference), [attemptPart, reference]);
 
   const back = origin.from ? (
-    <button type="button" className="flex items-center gap-1.5 text-sm text-muted hover:text-text" onClick={() => navigate(-1)}>
+    <button type="button" className="flex items-center gap-1.5 text-sm text-muted hover:text-text" onClick={leave}>
       <ArrowLeft size={14} />
-      {t(origin.from === "list" ? (pathKind === "route" ? "segment.backToRouteList" : "segment.backToList") : "segment.backToActivity")}
+      {t(origin.from === "list" && pathKind === "route" ? "segment.backToRouteList" : BACK[origin.from])}
     </button>
   ) : (
     <Link to={listPath(pathKind)} className="flex items-center gap-1.5 text-sm text-muted hover:text-text">
@@ -207,7 +239,7 @@ export function SegmentDetailPage() {
         : t("segment.kpi.rankOnly", { rank: e.rank, of: valid });
   const afterDelete = () => {
     flash(t("segmentDelete.done", { name: s.name }));
-    if (origin.from) navigate(-1);
+    if (origin.from) leave();
     else navigate(listPath(s.kind), { replace: true });
   };
   const textButton = "flex items-center gap-1.5 rounded-lg border border-line bg-card-2 px-3 py-1.5 text-sm hover:border-accent";
@@ -370,7 +402,7 @@ export function SegmentDetailPage() {
       )}
 
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("segment.attempts.title")}>
-        <PeriodButton on={period.kind === "all"} onClick={() => setMode("all")}>
+        <PeriodButton on={period.kind === "all"} onClick={() => pickPeriod(null)}>
           {t("segment.board.all")}
         </PeriodButton>
         {/* Jahr und Saison als geteilte Knöpfe mit Menü */}
@@ -378,22 +410,16 @@ export function SegmentDetailPage() {
           on={period.kind === "year"}
           year={year}
           years={years}
-          onPick={() => setMode("year")}
-          onSelect={(y) => {
-            setPickedYear(y);
-            setMode("year");
-          }}
+          onPick={() => pickPeriod("jahr", String(year))}
+          onSelect={(y) => pickPeriod("jahr", String(y))}
         />
         {season && (
           <SeasonPill
             on={period.kind === "season"}
             season={season}
             seasons={seasonList}
-            onPick={() => setMode("season")}
-            onSelect={(sid) => {
-              setPickedSeason(sid);
-              setMode("season");
-            }}
+            onPick={() => pickPeriod("saison", season.id)}
+            onSelect={(sid) => pickPeriod("saison", sid)}
           />
         )}
       </div>
@@ -448,7 +474,7 @@ export function SegmentDetailPage() {
           <Card>
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <h2 className="flex-1 text-xs font-semibold uppercase tracking-wide text-muted">{t("segment.review.title")}</h2>
-              <button type="button" className={textButton} onClick={() => setReview(false)}>
+              <button type="button" className={textButton} onClick={() => endReview()}>
                 <Check size={14} />
                 {t("segment.review.done")}
               </button>
@@ -653,7 +679,7 @@ export function SegmentDetailPage() {
           <button
             type="button"
             className="mt-3 flex items-center gap-1.5 text-sm text-muted hover:text-accent"
-            onClick={() => setReview(true)}
+            onClick={() => startReview()}
           >
             <SearchCheck size={14} />
             {tn("segment.review.hint", notRankedCount)}
