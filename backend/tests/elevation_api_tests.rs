@@ -200,3 +200,41 @@ async fn sea_without_tile_is_not_covered() {
     let (s, _) = send(&f, Method::POST, "/api/v1/activities/00000000-0000-7000-8000-000000000000/elevation-correction/preview", None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 }
+
+/// Raster für das Relief der Karte (#128, RFC-0020 „Karte und Relief“).
+#[tokio::test]
+async fn relief_samples_the_model_and_follows_the_setting() {
+    let f = fixture().await;
+    let relief = async |area: &str| send(&f, Method::GET, &format!("/api/v1/map/relief?{area}"), None).await;
+    let near = "west=10.9995&south=47&east=11.0005&north=47.002&columns=2&rows=3";
+    let status = |v: &Value| v["data"]["status"].as_str().unwrap().to_string();
+
+    // Nicht erlaubt oder nicht gewünscht: kein Abruf
+    let (s, v) = relief(&format!("{near}&download=false")).await;
+    assert_eq!((s, &v["data"]), (StatusCode::OK, &json!({ "status": "disabled", "heights": null })));
+    send(&f, Method::PATCH, "/api/v1/elevation/settings", Some(json!({ "download_enabled": false }))).await;
+    assert_eq!(status(&relief(near).await.1), "disabled");
+    send(&f, Method::PATCH, "/api/v1/elevation/settings", Some(json!({ "download_enabled": true }))).await;
+    assert_eq!(status(&relief("west=5&south=45&east=8&north=47&columns=2&rows=2").await.1), "too_large");
+    assert!(f.requests.lock().unwrap().is_empty());
+
+    // Westlich von 11° gibt es keine Kachel (Meer), östlich steigt es nach Norden um 5 m je Zeile
+    let (_, v) = relief(near).await;
+    assert_eq!(v["data"], json!({ "status": "ok", "heights": [0, 410, 0, 405, 0, 400] }));
+    assert_eq!(f.requests.lock().unwrap().len(), 2);
+    send(&f, Method::PATCH, "/api/v1/elevation/settings", Some(json!({ "download_enabled": false }))).await;
+    assert_eq!(status(&relief(&format!("{near}&download=false")).await.1), "ok");
+
+    for bad in [
+        "south=47&east=11&north=48&columns=2&rows=2",
+        "west=12&south=47&east=11&north=48&columns=2&rows=2",
+        "west=10&south=48&east=11&north=47&columns=2&rows=2",
+        "west=10&south=47&east=11&north=NaN&columns=2&rows=2",
+        "west=10&south=47&east=11&north=48&columns=1&rows=2",
+        "west=10&south=47&east=11&north=48&columns=1000&rows=1000",
+        "west=10&south=47&east=11&north=48&columns=2&rows=2&download=ja",
+        "west=10&south=47&east=11&north=48&columns=2&rows=2&zoom=3",
+    ] {
+        assert_eq!(relief(bad).await.0, StatusCode::BAD_REQUEST, "{bad}");
+    }
+}

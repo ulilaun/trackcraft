@@ -1,17 +1,19 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Maximize2, Minimize2 } from "lucide-react";
+import { Check, Maximize2, Minimize2 } from "lucide-react";
 import { apiGet, type MapSegmentsResponse, type PlacesAlongResponse, type TrackResponse } from "../../api/client";
 import { Dialog, secondaryButton } from "../../components/Dialog";
 import { Problem } from "../../components/Problem";
 import { t } from "../../i18n";
 import { distWithUnit, elevationUnit, num, shortLength, toElevation } from "../../utils/format";
-import { DOWNHILL_COLOR, GRADE_CLASSES, SMOOTHING_M, climbCategory, climbs as findClimbs, profilePoints, smooth, type Climb, type ProfilePoint } from "./elevationProfileModel";
-import { ElevationBand } from "./ElevationBand";
+import { DOWNHILL_COLOR, GRADE_CLASSES, GRADE_CELL_M, SMOOTHING_M, climbCategory, climbs as findClimbs, gradeAt, profilePoints, smooth, type Climb, type ProfilePoint } from "./elevationProfileModel";
 import { BlockView, RouteView, type Block } from "./ElevationProfileViews";
 import { fullscreenAvailable } from "./mapFullscreen";
 import { climbName, endName, footName, loadPlacesShown, placeHits, savePlacesShown, titleEnds } from "./profilePlaces";
 import { ProfileSegments } from "./ProfileSegments";
+import { RouteMap } from "./RouteMap";
+import { RouteMapSettings } from "./RouteMapSettings";
+import { loadView, saveView, type MapSettings, type Views } from "./routeMapModel";
 import { loadSegmentsShown, saveSegmentsShown, segmentFor, segmentHits, type SegmentHit } from "./profileSegmentModel";
 import { mergeSections, type TrackPoint } from "./trackModel";
 
@@ -66,6 +68,20 @@ export function ElevationProfileDialog({
   );
 }
 
+/** Höhe einer Ansicht, die allein steht. */
+const TALL = "h-[min(56dvh,520px)] min-h-[320px]";
+
+/** Misst seinen Platz und gibt ihn an die Zeichnung weiter. */
+function Sized({ className = "", children }: { className?: string; children: (size: { width: number; height: number }) => ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const size = useSize(ref);
+  return (
+    <div ref={ref} className={`relative w-full overflow-hidden ${className}`}>
+      {size.width > 0 && children(size)}
+    </div>
+  );
+}
+
 /** Ein leerer Bestand, damit die Zeichnungen nicht bei jedem Mal neu rechnen. */
 const NO_PLACES: PlacesAlongResponse["data"]["places"] = [];
 const SEGMENTS_PATH = "/map/segments?kind=segment";
@@ -75,12 +91,14 @@ function Profile({ points, placesPath, segmentId, ends, block }: { points: Track
   const [named, setNamed] = useState(loadPlacesShown);
   const [barsShown, setBarsShown] = useState(() => !block && loadSegmentsShown());
   const [segment, setSegment] = useState<SegmentHit | null>(null);
-  const [band, setBand] = useState(false);
-  /** Überhöhung in 3D; `null`: Vorgabe je nach Ausschnitt. */
+  const [{ views, map }, setView] = useState(loadView);
+  const [lastHint, setLastHint] = useState(false);
+  /** Ausgewählte Stelle der Strecke, in allen Ansichten dieselbe. */
+  const [cursor, setCursor] = useState<number | null>(null);
+  /** Überhöhung der Karte; `null`: Vorgabe je nach Ausschnitt. */
   const [height3d, setHeight3d] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const size = useSize(stage);
   const full = useFullscreen(box);
   const pts = useMemo(() => profilePoints(points), [points]);
   const ele = useMemo(() => smooth(pts, SMOOTHING_M), [pts]);
@@ -121,28 +139,33 @@ function Profile({ points, placesPath, segmentId, ends, block }: { points: Track
 
   if (pts.length < 2 || pts[pts.length - 1]!.d <= 0) return <p className="text-muted">{t("segment.profile.none")}</p>;
 
-  const show3d = band && hasPosition;
-  const exaggeration = height3d ?? (climb ? 3 : 6);
-  const view = { pts, ele, places, width: size.width, height: size.height };
+  const change = (next: { views?: Views; map?: MapSettings }) => {
+    const v = { views: next.views ?? views, map: next.map ?? map };
+    setView(v);
+    saveView(v.views, v.map);
+  };
+  const toggle = (name: keyof Views) => {
+    const next = { ...views, [name]: !views[name] };
+    const last = !next.profile && !next.map;
+    setLastHint(last);
+    if (!last) change({ views: next });
+  };
+  /** Einziger Weg, den gezeigten Ausschnitt zu wechseln: ein Anstieg oder mit `null` die ganze Strecke. */
+  const select = (i: number | null) => {
+    setSelected(i);
+    setHeight3d(null);
+    setCursor(null);
+  };
+  // Ohne Position gibt es keine Karte; die gemerkte Wahl bleibt für die nächste Aktivität
+  const mapShown = views.map && hasPosition;
+  const mapSource = mapShown && map.terrain !== "none";
+  const profileShown = views.profile || !hasPosition;
+  const exaggeration = height3d ?? (climb || block ? 1.5 : 3);
+  const shared = { pts, ele, places, cursor, onCursor: setCursor };
   const shown = climb ? climbBlock(climb) : block ? wholeBlock(pts, ele, start, finish) : null;
   return (
     <div ref={box} className={`flex flex-col gap-3 bg-card text-text ${full.active ? "h-full overflow-y-auto p-4" : ""}`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        {show3d && (
-          <label className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:max-w-xs sm:flex-1">
-            <span>{t("elevationProfile.exaggeration")}</span>
-            <input
-              type="range"
-              className="min-w-0 flex-1 accent-(--tc-accent)"
-              min={1}
-              max={15}
-              value={exaggeration}
-              aria-valuetext={t("elevationProfile.exaggeration.value", { factor: exaggeration })}
-              onChange={(e) => setHeight3d(Number(e.target.value))}
-            />
-            <span className="num w-8 text-right">{t("elevationProfile.exaggeration.value", { factor: exaggeration })}</span>
-          </label>
-        )}
         {hasPosition && (
           <label className="flex items-center gap-2">
             <input
@@ -156,7 +179,7 @@ function Profile({ points, placesPath, segmentId, ends, block }: { points: Track
             {t("elevationProfile.places")}
           </label>
         )}
-        {hasPosition && !block && !show3d && !climb && (
+        {hasPosition && !block && profileShown && !climb && (
           <label className="flex items-center gap-2">
             <input
               type="checkbox"
@@ -171,19 +194,28 @@ function Profile({ points, placesPath, segmentId, ends, block }: { points: Track
         )}
         <span className="hidden flex-1 sm:block" />
         {hasPosition && (
-          <div className="flex overflow-hidden rounded-lg border border-line" role="group" aria-label={t("elevationProfile.view")}>
-            {[false, true].map((v) => (
-              <button key={String(v)} type="button" aria-pressed={band === v} className={`px-3 py-1.5 ${band === v ? "bg-accent text-white" : "bg-card-2 hover:text-accent"}`} onClick={() => setBand(v)}>
-                {t(v ? "elevationProfile.view.band" : "elevationProfile.view.profile")}
-              </button>
-            ))}
+          <div className="flex items-center gap-2" role="group" aria-label={t("elevationProfile.view")}>
+            <span aria-hidden>{t("elevationProfile.view")}</span>
+            <span className="flex overflow-hidden rounded-lg border border-line">
+              {(["profile", "map"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={views[v]}
+                  className={`inline-flex min-h-9 items-center gap-1.5 px-3 [&+&]:border-l [&+&]:border-line ${views[v] ? "bg-accent text-white" : "bg-card-2 hover:text-accent"}`}
+                  onClick={() => toggle(v)}
+                >
+                  <span className="grid size-3.5 place-items-center rounded-[3px] border border-current" aria-hidden>
+                    {views[v] && <Check size={11} strokeWidth={4} />}
+                  </span>
+                  {t(`elevationProfile.view.${v}`)}
+                </button>
+              ))}
+            </span>
           </div>
         )}
         {climb && (
-          <button type="button" className={secondaryButton} onClick={() => {
-              setSelected(null);
-              setHeight3d(null);
-            }}>
+          <button type="button" className={secondaryButton} onClick={() => select(null)}>
             {t("elevationProfile.whole")}
           </button>
         )}
@@ -195,17 +227,56 @@ function Profile({ points, placesPath, segmentId, ends, block }: { points: Track
         )}
       </div>
 
-      <div ref={stage} className={`w-full overflow-hidden ${full.active ? "min-h-[320px] flex-1" : "h-[min(56dvh,520px)] min-h-[320px]"}`} data-testid="elevation-profile">
-        {size.width > 0 && (show3d ? <ElevationBand key={selected ?? "all"} {...view} climb={climb ?? null} climbs={climbs} all={block} start={start} finish={finish} exaggeration={exaggeration} /> : shown ? <BlockView {...view} block={shown} /> : <RouteView {...view} climbs={climbs} start={start} finish={finish} highlight={marked} />)}
-      </div>
-
-      {barsShown && hasPosition && !show3d && !climb && size.width > 0 && (
-        own.error ? <Problem error={own.error} /> : own.data ? <ProfileSegments pts={pts} hits={hits} width={size.width} selected={marked} onSelect={setSegment} /> : <p className="text-xs text-muted">{t("state.loading")}</p>
+      {lastHint && (
+        <p className="text-sm text-muted" role="status">
+          {t("elevationProfile.view.last")}
+        </p>
       )}
 
-      {show3d && <p className="text-xs text-muted">{t("elevationProfile.band.hint")}</p>}
+      <div ref={stage} className={`flex w-full flex-col gap-2.5 ${full.active ? "flex-1" : ""}`} data-testid="elevation-profile">
+        {mapShown && (
+          <Sized className={full.active ? "min-h-[320px] flex-1" : profileShown ? "h-[min(50dvh,440px)] min-h-[320px]" : TALL}>
+            {(size) => (
+              <>
+                <RouteMap
+                  {...shared}
+                  {...size}
+                  climb={climb ?? null}
+                  climbs={climbs}
+                  all={block}
+                  start={start}
+                  finish={finish}
+                  settings={map}
+                  exaggeration={exaggeration}
+                  controls={<RouteMapSettings settings={map} onChange={(m) => change({ map: m })} exaggeration={exaggeration} onExaggeration={setHeight3d} />}
+                />
+                {!profileShown && cursor != null && (
+                  <p data-testid="map-tip" className="num pointer-events-none absolute right-2 top-2 rounded-lg border border-line bg-card px-2 py-1 text-xs shadow">
+                    {distWithUnit(pts[cursor]!.d)} · {num(toElevation(ele[cursor]!))} {elevationUnit()} · {num(gradeAt(pts, ele, cursor, GRADE_CELL_M / 2), 1)} %
+                  </p>
+                )}
+              </>
+            )}
+          </Sized>
+        )}
+        {profileShown && (
+          <Sized className={mapShown ? "h-[170px] shrink-0 sm:h-[190px]" : full.active ? "min-h-[320px] flex-1" : TALL}>
+            {(size) => (
+              <>
+                {shown ? <BlockView {...shared} {...size} flat={mapShown} block={shown} /> : <RouteView {...shared} {...size} flat={mapShown} climbs={climbs} start={start} finish={finish} highlight={marked} />}
+              </>
+            )}
+          </Sized>
+        )}
+      </div>
 
-      {named && hasPosition && (
+      {barsShown && hasPosition && profileShown && !climb && (
+        own.error ? <Problem error={own.error} /> : own.data ? <Sized>{({ width }) => <ProfileSegments pts={pts} hits={hits} width={width} selected={marked} onSelect={setSegment} />}</Sized> : <p className="text-xs text-muted">{t("state.loading")}</p>
+      )}
+
+      {mapShown && <p className="text-xs text-muted">{t("elevationProfile.map.hint")}</p>}
+
+      {named && hasPosition && !(mapSource && found.length > 0) && (
         <p className="text-xs text-muted" role="status">
           {along.isPending ? (
             t("elevationProfile.places.loading")
@@ -216,12 +287,17 @@ function Profile({ points, placesPath, segmentId, ends, block }: { points: Track
           ) : found.length === 0 ? (
             t("elevationProfile.places.none")
           ) : (
-            <Attribution />
+            <Attribution source={t("elevationProfile.places.source")} />
           )}
         </p>
       )}
+      {mapSource && (
+        <p className="text-xs text-muted">
+          <Attribution source={t("elevationProfile.map.source")} />. {t("elevationProfile.map.copernicus")}
+        </p>
+      )}
 
-      {(climbs.length > 0 || show3d || block) && (
+      {(climbs.length > 0 || mapShown || block) && (
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label={t("elevationProfile.legend")}>
             {GRADE_CLASSES.map((c, i) => {
               const from = i ? GRADE_CLASSES[i - 1]!.below : 0;
@@ -251,8 +327,7 @@ function Profile({ points, placesPath, segmentId, ends, block }: { points: Track
                   aria-pressed={i === selected}
                   className={`rounded-lg border bg-card-2 px-3 py-2 text-left text-sm hover:border-selected ${i === selected ? "tc-selected border-selected" : "border-line"}`}
                   onClick={() => {
-                    setSelected(i === selected ? null : i);
-                    setHeight3d(null);
+                    select(i === selected ? null : i);
                     // auf dem Handy liegt die Liste unter dem Bild
                     stage.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
                   }}
@@ -312,11 +387,11 @@ function wholeBlock(pts: readonly ProfilePoint[], ele: readonly number[], start:
 }
 
 /** Quellenangabe, wie sie OpenFreeMap, OpenMapTiles und OpenStreetMap verlangen. */
-function Attribution() {
+function Attribution({ source }: { source: string }) {
   const link = "underline hover:text-text";
   return (
     <>
-      {t("elevationProfile.places.source")}{" "}
+      {source}{" "}
       <a className={link} href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
         {t("elevationProfile.places.osm")}
       </a>

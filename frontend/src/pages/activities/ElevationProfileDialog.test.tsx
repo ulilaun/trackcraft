@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ElevationProfileDialog as Dialog } from "./ElevationProfileDialog";
 import { json } from "./testData";
@@ -69,17 +69,76 @@ it("zeigt die ganze Strecke, nach Auswahl den Anstieg mit Prozentwerten je Kilom
   expect(screen.queryAllByTestId("profile-bin")).toHaveLength(0);
 });
 
-it("wechselt zu 3D mit Überhöhung, ohne Position gibt es keinen Umschalter", () => {
+it("blendet Profil und Karte einzeln ein, eine Ansicht bleibt; die Wahl gilt beim nächsten Mal", () => {
+  const { unmount } = render(<ElevationProfileDialog name="Runde" points={points()} onClose={() => {}} />);
+  const button = (name: string) => screen.getByRole("button", { name });
+  const profile = () => screen.queryByRole("img", { name: /^Höhenprofil über/ });
+  expect(screen.queryByTestId("route-map")).toBeNull();
+  fireEvent.click(button("Profil"));
+  expect(screen.getByText(/Eine Ansicht bleibt immer sichtbar/)).toBeInTheDocument();
+  expect(profile()).toBeInTheDocument();
+  fireEvent.click(button("Karte"));
+  expect(screen.queryByText(/Eine Ansicht bleibt immer sichtbar/)).toBeNull();
+  expect(screen.getByTestId("route-map")).toBeInTheDocument();
+  // Unter der Karte flach, ohne Namen, mit Höhen am Rand
+  expect(profile()).toBeInTheDocument();
+  expect(screen.queryAllByTestId("profile-mark")).toHaveLength(0);
+  expect(screen.getAllByTestId("profile-height").length).toBeGreaterThan(1);
+  fireEvent.click(button("Profil"));
+  expect(profile()).toBeNull();
+  unmount();
   const { rerender } = render(<ElevationProfileDialog name="Runde" points={points()} onClose={() => {}} />);
-  fireEvent.click(screen.getByRole("button", { name: "3D" }));
-  expect(screen.getByTestId("elevation-band")).toBeInTheDocument();
-  expect(screen.getByText("bergab")).toBeInTheDocument();
-  expect(screen.getByRole("slider", { name: /Überhöhung/ })).toHaveValue("6");
-  fireEvent.click(screen.getByRole("button", { name: /Kategorie 3/ }));
-  expect(screen.getByRole("slider", { name: /Überhöhung/ })).toHaveValue("3");
+  expect(screen.getByTestId("route-map")).toBeInTheDocument();
+  expect(profile()).toBeNull();
+  // Ohne Position bleibt nur das Profil, ohne Umschalter
   rerender(<ElevationProfileDialog name="Runde" points={points().map((p) => ({ ...p, lat: null, lon: null }))} onClose={() => {}} />);
-  expect(screen.queryByRole("button", { name: "3D" })).toBeNull();
-  expect(screen.queryByTestId("elevation-band")).toBeNull();
+  expect(screen.queryByTestId("route-map")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Karte" })).toBeNull();
+  expect(profile()).toBeInTheDocument();
+});
+
+it("stellt Gelände, Strecke und Überhöhung in der Karte ein; Escape schließt nur die Einstellungen", () => {
+  const close = vi.fn();
+  render(<ElevationProfileDialog name="Runde" points={points()} onClose={close} />);
+  fireEvent.click(screen.getByRole("button", { name: "Karte" }));
+  const open = screen.getByRole("button", { name: "Einstellungen" });
+  fireEvent.click(open);
+  const slider = () => screen.queryByRole("slider", { name: /Überhöhung/ });
+  const choose = (group: string, name: string) => fireEvent.click(within(screen.getByRole("group", { name: group })).getByRole("button", { name }));
+  // Auf dem Relief liegt die Strecke immer auf dem Boden
+  expect(screen.queryByRole("group", { name: "Strecke" })).toBeNull();
+  expect(slider()).toHaveValue("3");
+  choose("Gelände", "Flach");
+  choose("Strecke", "Flach");
+  expect(slider()).toBeNull();
+  choose("Strecke", "3D");
+  expect(slider()).toHaveValue("3");
+  fireEvent.keyDown(open, { key: "Escape" });
+  expect(screen.queryByRole("group", { name: "Gelände" })).toBeNull();
+  expect(close).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: /Kategorie 3/ }));
+  fireEvent.click(open);
+  expect(slider()).toHaveValue("1.5");
+  fireEvent.pointerDown(screen.getByTestId("route-map"), { pointerId: 1 });
+  expect(screen.queryByRole("group", { name: "Gelände" })).toBeNull();
+});
+
+it("lädt fehlende Höhen nur fürs Relief und ohne Gelände gar nichts", async () => {
+  answer = { status: "disabled", places: [], heights: null };
+  render(<ElevationProfileDialog name="Runde" points={points()} onClose={() => {}} />);
+  const maps = () => asked.filter((u) => u.includes("/map/"));
+  fireEvent.click(screen.getByRole("button", { name: "Karte" }));
+  fireEvent.click(screen.getByRole("button", { name: "Einstellungen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Relief" }));
+  await waitFor(() => expect(maps().some((u) => u.includes("/map/relief?") && u.endsWith("download=true"))).toBe(true));
+  expect(maps().some((u) => /\/map\/tiles\/\d+\/\d+\/\d+$/.test(u))).toBe(true);
+  asked = [];
+  fireEvent.click(screen.getByRole("button", { name: "Flach" }));
+  await waitFor(() => expect(maps().some((u) => u.includes("/map/relief?"))).toBe(true));
+  expect(maps().some((u) => u.endsWith("download=true"))).toBe(false);
+  asked = [];
+  fireEvent.click(screen.getByRole("button", { name: "Ohne" }));
+  expect(maps()).toEqual([]);
 });
 
 it("zeigt ein Segment wie einen Anstieg als Block, mit seinen Enden und ohne Auswahl der Segmente", async () => {
@@ -93,10 +152,10 @@ it("zeigt ein Segment wie einen Anstieg als Block, mit seinen Enden und ohne Aus
   expect(screen.queryByRole("slider")).toBeNull();
 });
 
-it("setzt die 3D-Ansicht nach Drehen und Verschieben zurück", () => {
+it("setzt die Karte nach Drehen und Verschieben zurück", () => {
   render(<ElevationProfileDialog name="Runde" points={points()} onClose={() => {}} />);
-  fireEvent.click(screen.getByRole("button", { name: "3D" }));
-  const canvas = screen.getByTestId("elevation-band");
+  fireEvent.click(screen.getByRole("button", { name: "Karte" }));
+  const canvas = screen.getByTestId("route-map");
   expect(fireEvent.contextMenu(canvas)).toBe(false); // rechte Taste verschiebt, kein Menü
   for (const button of [0, 2]) {
     expect(screen.queryByRole("button", { name: "Ansicht zurücksetzen" })).toBeNull();
@@ -172,6 +231,7 @@ it("benennt Anstiege nach eigenen Segmenten und zeigt Segmente auf Wunsch als Ba
   expect(screen.getByText(/4,0 km, Ø 8,0 %, von 1,0 km bis 5,0 km/)).toBeInTheDocument();
   fireEvent.click(bar);
   expect(screen.queryByTestId("profile-segment")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "3D" }));
+  fireEvent.click(screen.getByRole("button", { name: "Karte" }));
+  fireEvent.click(screen.getByRole("button", { name: "Profil" }));
   expect(screen.queryByRole("checkbox", { name: "Segmente" })).toBeNull();
 });

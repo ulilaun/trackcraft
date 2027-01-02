@@ -1631,6 +1631,48 @@ paths:
       responses:
         '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/MapSegmentsResponse'}}}}
         '400': {$ref: '#/components/responses/BadRequest'}
+  /map/relief:
+    get:
+      tags: [Map]
+      operationId: getMapRelief
+      summary: Höhenraster eines Ausschnitts für die Karte im Höhenprofil-Fenster
+      description: |
+        RFC-0020 „Karte und Relief“ (#128). Lädt fehlende Kacheln des Höhenmodells, wenn `/elevation/settings` das erlaubt (gut 40 MB
+        je Kachel, kann dauern). Die äußeren Punkte des Rasters liegen auf dem Rand des Ausschnitts, `columns` × `rows` höchstens 250.000.
+        `status`: `ok`; `disabled` (Kacheln fehlen, Abruf ist abgeschaltet oder mit `download=false` nicht gewünscht); `unavailable`
+        (Abruf gescheitert); `too_large` (der Ausschnitt berührt mehr als sechs Kacheln zu 1° × 1°).
+      parameters:
+        - {name: west, in: query, required: true, schema: {type: number, minimum: -180, maximum: 180}}
+        - {name: south, in: query, required: true, schema: {type: number, minimum: -85, maximum: 85}}
+        - {name: east, in: query, required: true, schema: {type: number, minimum: -180, maximum: 180}}
+        - {name: north, in: query, required: true, schema: {type: number, minimum: -85, maximum: 85}}
+        - {name: columns, in: query, required: true, schema: {type: integer, minimum: 2, maximum: 125000}}
+        - {name: rows, in: query, required: true, schema: {type: integer, minimum: 2, maximum: 125000}}
+        - {name: download, in: query, description: '`false`: nur schon geladene Kacheln', schema: {type: boolean, default: true}}
+      responses:
+        '200': {description: 'OK', content: {application/json: {schema: {$ref: '#/components/schemas/MapReliefResponse'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /map/tiles/{z}/{x}/{y}:
+    parameters:
+      - {name: z, in: path, required: true, schema: {type: integer, minimum: 0, maximum: 14}}
+      - {name: x, in: path, required: true, schema: {type: integer, minimum: 0}}
+      - {name: y, in: path, required: true, schema: {type: integer, minimum: 0}}
+    get:
+      tags: [Map]
+      operationId: getMapTile
+      summary: Vektorkachel für das Kartenbild im Höhenprofil-Fenster
+      description: |
+        RFC-0020 „Karte und Relief“ (#128). Kachel von OpenFreeMap (Schema OpenMapTiles), einmal geladen und im Datenordner behalten.
+        Fehlt sie und ist das Laden unter `/places/settings` (`names_enabled`) abgeschaltet: `409 map_tiles_missing`.
+      responses:
+        '200':
+          description: Vector Tile, nicht gepackt
+          content:
+            application/vnd.mapbox-vector-tile: {schema: {type: string, format: binary}}
+        '204': {description: 'Hier gibt es keine Kachel.'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '502': {$ref: '#/components/responses/BadGateway'}
   /backups/status:
     get:
       tags: [Backup]
@@ -1805,12 +1847,12 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/ErrorResponse'}
     Conflict:
-      description: Zustandskonflikt (zum Beispiel `season_overlap` mit `details.season`, `season_name_taken`, `hr_zone_set_date_taken`, `power_zone_set_date_taken`, `sub_sport_name_taken`, `sub_sport_in_use` mit `details.activity_count` und `details.mapping_count`, `route_already_matched`, `import_state_changed`, `import_not_confirmable`, `operation_running`, `restore_preview_stale`, `acknowledgement_required` (400), `job_not_retryable`, `garmin_not_configured`, `garmin_sync_running`, `activity_without_position`, `elevation_tiles_missing` mit `details.tiles`, `elevation_model_not_covering` mit `details.coverage`).
+      description: Zustandskonflikt (zum Beispiel `season_overlap` mit `details.season`, `season_name_taken`, `hr_zone_set_date_taken`, `power_zone_set_date_taken`, `sub_sport_name_taken`, `sub_sport_in_use` mit `details.activity_count` und `details.mapping_count`, `route_already_matched`, `import_state_changed`, `import_not_confirmable`, `operation_running`, `restore_preview_stale`, `acknowledgement_required` (400), `job_not_retryable`, `garmin_not_configured`, `garmin_sync_running`, `activity_without_position`, `elevation_tiles_missing` mit `details.tiles`, `elevation_model_not_covering` mit `details.coverage`, `map_tiles_missing`).
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ErrorResponse'}
     BadGateway:
-      description: Ein externer Dienst war nicht erreichbar oder lieferte Unbrauchbares (`elevation_model_unavailable`).
+      description: Ein externer Dienst war nicht erreichbar oder lieferte Unbrauchbares (`elevation_model_unavailable`, `map_tiles_unavailable`).
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -2183,6 +2225,19 @@ components:
           properties:
             osm_enabled: {type: boolean, description: 'Ortsvorschlag darf OpenStreetMap (Nominatim) fragen'}
             names_enabled: {type: boolean, description: 'Kacheln mit Orts- und Passnamen für das Höhenprofil laden (#128)'}
+    MapReliefResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [status, heights]
+          properties:
+            status: {type: string, enum: [ok, disabled, unavailable, too_large]}
+            heights:
+              type: [array, 'null']
+              items: {type: integer, minimum: 0}
+              description: 'Meter, zeilenweise von Nordwest nach Südost; Meer 0. Nur bei `ok`.'
     PlacesAlongResponse:
       type: object
       required: [data]

@@ -450,6 +450,11 @@ export interface PlacesAlongResponse {
   data: { status: "ok" | "disabled" | "unavailable"; places: PlaceAlong[] };
 }
 
+export interface MapReliefResponse {
+  /** Raster zeilenweise von Nordwest in Metern, nur bei `ok`; `disabled`: Kacheln fehlen, Abruf abgeschaltet oder nicht gewünscht. */
+  data: { status: "ok" | "disabled" | "unavailable" | "too_large"; heights: number[] | null };
+}
+
 // Track bearbeiten (#106)
 
 /** Entfernte Punkte `start_index` bis `end_index` (einschließlich) eines gespeicherten Abschnitts. */

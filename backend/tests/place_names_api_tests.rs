@@ -1,4 +1,4 @@
-//! Namen entlang der Strecke (#128, RFC-0020 „Höhenprofil-Fenster“) gegen einen nachgebildeten Kachelserver.
+//! Namen entlang der Strecke und Kartenkacheln (#128, RFC-0020 „Höhenprofil-Fenster“) gegen einen nachgebildeten Kachelserver.
 
 mod common;
 
@@ -250,5 +250,38 @@ async fn unknown_ids_are_not_found() {
     let f = fixture().await;
     for path in ["/api/v1/activities/unbekannt/places", "/api/v1/segments/unbekannt/places"] {
         assert_eq!(send(&f, Method::GET, path, None).await.0, StatusCode::NOT_FOUND);
+    }
+}
+
+async fn map_tile(f: &Fixture, path: &str) -> (StatusCode, Vec<u8>) {
+    let req = Request::builder().uri(format!("/api/v1/map/tiles/{path}")).header("host", HOST).body(Body::empty()).unwrap();
+    let (s, _, b) = common::contract::call(&f.app, req).await;
+    (s, b.to_vec())
+}
+
+#[tokio::test]
+async fn map_tiles_pass_through_once_and_follow_the_setting() {
+    let f = fixture().await;
+    let requests = || f.server.tiles.lock().unwrap().len();
+    let allow = async |on: bool| send(&f, Method::PATCH, "/api/v1/places/settings", Some(json!({ "names_enabled": on }))).await;
+    allow(false).await;
+    assert_eq!(map_tile(&f, "14/8692/5763").await.0, StatusCode::CONFLICT);
+    assert_eq!(requests(), 0);
+    allow(true).await;
+    f.server.broken.store(true, SeqCst);
+    assert_eq!(map_tile(&f, "14/8692/5763").await.0, StatusCode::BAD_GATEWAY);
+    f.server.broken.store(false, SeqCst);
+    let (s, bytes) = map_tile(&f, "14/8692/5763").await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(bytes.windows(10).any(|w| w == b"Musterdorf"));
+    // Ohne Kachel beim Dienst ist die Antwort leer, auch das merkt sich der Server
+    assert_eq!(map_tile(&f, "3/4/2").await, (StatusCode::NO_CONTENT, vec![]));
+    allow(false).await;
+    let loaded = requests();
+    assert_eq!(map_tile(&f, "14/8692/5763").await, (StatusCode::OK, bytes));
+    assert_eq!(map_tile(&f, "3/4/2").await.0, StatusCode::NO_CONTENT);
+    assert_eq!(requests(), loaded);
+    for path in ["15/0/0", "3/8/0", "3/0/8", "a/0/0", "3/-1/0"] {
+        assert_eq!(map_tile(&f, path).await.0, StatusCode::BAD_REQUEST, "{path}");
     }
 }

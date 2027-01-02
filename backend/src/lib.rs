@@ -47,6 +47,7 @@ pub mod setup_code;
 pub mod sports;
 pub mod startup;
 pub mod stats;
+pub mod terrain;
 pub mod tls;
 pub mod track_edit;
 pub mod vehicle;
