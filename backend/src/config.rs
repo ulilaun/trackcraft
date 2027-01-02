@@ -718,7 +718,7 @@ impl Validated {
         self.raw.paths.database_dir.join("place-names")
     }
 
-    /// Vektorkacheln für das Kartenbild im Höhenprofil-Fenster.
+    /// Vektorkacheln für das Kartenbild in der 3D-Ansicht.
     pub fn map_tiles_dir(&self) -> PathBuf {
         self.raw.paths.database_dir.join("map-tiles")
     }

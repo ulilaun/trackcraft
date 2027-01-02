@@ -5,6 +5,7 @@ import { t, type TextKey } from "../i18n";
 
 const TITLES: [path: RegExp, key: TextKey][] = [
   [/^\/aktivitaeten\/[^/]+\/vergleich/, "title.compare"],
+  [/^\/(aktivitaeten|segmente|strecken)\/[^/]+\/3d/, "elevationProfile.open"],
   [/^\/aktivitaeten\/./, "title.activity"],
   [/^\/segmente\/./, "title.segment"],
   [/^\/strecken\/./, "title.route"],

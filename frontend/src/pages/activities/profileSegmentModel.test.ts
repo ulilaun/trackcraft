@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MapSegment } from "../../api/client";
-import { lanes, segmentFor, segmentHits } from "./profileSegmentModel";
+import { hitKey, overlaps, segmentFor, segmentHits } from "./profileSegmentModel";
 
 const DEG = 111_195;
 const encode = (pts: [number, number][]) => {
@@ -80,9 +80,9 @@ it("ein Anstieg heißt nach dem Segment, das weitgehend übereinstimmt", () => {
   expect(segmentFor(p, hits, { from: 300, to: 400 })).toBeNull();
 });
 
-
-it("lanes legt sich überdeckende Segmente untereinander", () => {
-  const p = track(20);
-  const hit = (name: string, from: number, to: number) => ({ id: name, name, from, to });
-  expect(lanes(p, [hit("a", 0, 100), hit("b", 50, 80), hit("c", 120, 200)], 100).map((l) => l.map((h) => h.name))).toEqual([["a", "c"], ["b"]]);
+it("overlaps findet Stücke unter mehreren Segmenten, hitKey zählt Durchfahrten", () => {
+  const hit = (id: string, from: number, to: number) => ({ id, name: id, from, to });
+  const hits = [hit("a", 0, 100), hit("b", 50, 80), hit("c", 120, 200), hit("c", 200, 260), hit("a", 190, 210)];
+  expect(overlaps(hits)).toEqual([{ from: 50, to: 80 }, { from: 190, to: 210 }]);
+  expect(hits.map((h) => hitKey(hits, h))).toEqual(["a", "b", "c", "c.2", "a.2"]);
 });

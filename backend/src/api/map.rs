@@ -48,7 +48,7 @@ const MAX_CELLS: usize = 250_000;
 /// Weiter reicht die Web-Mercator-Karte nicht.
 const MAX_LAT: f64 = 85.0;
 
-/// Höhenraster für das Relief im Höhenprofil-Fenster; lädt fehlende Kacheln, wenn erlaubt.
+/// Höhenraster für das Relief in der 3D-Ansicht; lädt fehlende Kacheln, wenn erlaubt.
 pub async fn relief(State(state): State<AppState>, Query(params): Query<HashMap<String, String>>) -> Result<Json<Value>, ApiError> {
     const KEYS: [&str; 7] = ["west", "south", "east", "north", "columns", "rows", "download"];
     if let Some(k) = params.keys().find(|k| !KEYS.contains(&k.as_str())) {

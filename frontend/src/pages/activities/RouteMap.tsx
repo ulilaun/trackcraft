@@ -1,4 +1,4 @@
-// Karte im Höhenprofil-Fenster (#128, RFC-0020 „Karte und Relief“): Strecke auf Relief, flacher Karte oder Raster, drehbar.
+// Karte in der 3D-Ansicht (#128, RFC-0020 „Karte und Relief“): Strecke auf Relief, flacher Karte oder Raster, drehbar.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ApiError, apiGet, type MapReliefResponse } from "../../api/client";
@@ -11,6 +11,7 @@ import { gradeColor } from "./elevationProfileModel";
 import { createMapGl, type MapGl, type Rgb } from "./routeMapGl";
 import { loadTiles, mapImage, tilesFor } from "./routeMapImage";
 import { around, degrees, fitScale, frameOf, ground, hidden, raster, startCamera, wider, type Box, type Ground, type MapSettings, type Place3 } from "./routeMapModel";
+import { shorten } from "./ElevationProfileViews";
 import { routeOf, sceneOf, type RouteData, type Scene } from "./routeMapScene";
 
 /** Platz für die Namen über der Strecke und der Rand ringsum, in Bildpunkten. */
@@ -36,15 +37,20 @@ interface Props extends RouteData {
   /** Ausgewählte Stelle der Strecke, in allen Ansichten dieselbe. */
   cursor: number | null;
   onCursor: (i: number | null) => void;
-  /** Knöpfe unten links. */
+  /** Ausgewähltes Segment, Indizes in den Profilpunkten. */
+  segment: { name: string; from: number; to: number } | null;
+  /** Knöpfe unten links und Quellen unten rechts. */
   controls: ReactNode;
+  credits: ReactNode;
 }
 
 const reliefPath = (b: { west: number; south: number; east: number; north: number }, r: { columns: number; rows: number }, download: boolean) =>
   `/map/relief?${new URLSearchParams({ ...Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.toFixed(6)])), columns: String(r.columns), rows: String(r.rows), download: String(download) })}`;
 
-export function RouteMap({ pts, ele, places, climb, climbs, all, start, finish, width, height, settings, exaggeration, cursor, onCursor, controls }: Props) {
-  const dark = useIsDark();
+export function RouteMap({ pts, ele, places, climb, climbs, all, start, finish, width, height, settings, exaggeration, cursor, onCursor, segment, controls, credits }: Props) {
+  const themeDark = useIsDark();
+  // Das Kartenbild folgt dem Design, bis hell oder dunkel gewählt ist
+  const dark = settings.style ? settings.style === "dark" : themeDark;
   const pos = useMemo(() => positions(pts)!, [pts]);
   const frame = useMemo(() => frameOf(pts)!, [pts]);
   const repeats = useMemo(() => repeated(pts, pos), [pts, pos]);
@@ -115,6 +121,13 @@ export function RouteMap({ pts, ele, places, climb, climbs, all, start, finish, 
     return scene.shape === "low" ? here : Math.max(0.9 * here, Math.min(here, ...[1, 2, 3].map((k) => at(first.azimuth + (k * Math.PI) / 4))));
   }, [scene, first, width, height, exaggeration]);
 
+  /** Ausgewähltes Segment in Stützstellen. */
+  const mark = useMemo(() => {
+    if (!segment || segment.to <= from || segment.from >= to) return null;
+    const at = (i: number) => Math.min(route.idx.length - 1, Math.max(0, Math.round((i - from) / route.step)));
+    return { name: segment.name, from: at(segment.from), to: at(segment.to) };
+  }, [segment, route, from, to]);
+
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   /** `undefined`, solange das Canvas fehlt; `null` ohne WebGL 2. */
@@ -129,8 +142,11 @@ export function RouteMap({ pts, ele, places, climb, climbs, all, start, finish, 
 
   useEffect(() => {
     if (!gl || !scene) return;
-    gl.setScene(scene, outer, { top: rgb("--tc-profile-top"), bottom: rgb("--tc-profile-bottom"), rim: rgb("--tc-profile-rim"), line: rgb("--tc-muted"), dark, road: roadColors(scene.route.grades) });
-  }, [gl, scene, outer, dark]);
+    gl.setScene(scene, outer, { top: rgb("--tc-profile-top"), bottom: rgb("--tc-profile-bottom"), rim: rgb("--tc-profile-rim"), line: rgb("--tc-muted"), selected: hexRgb(SELECTION.line), dark, road: roadColors(scene.route.grades) });
+  }, [gl, scene, outer, dark, themeDark]);
+  useEffect(() => {
+    gl?.setMark(mark);
+  }, [gl, scene, outer, dark, themeDark, mark]);
   // Bis die Kacheln da sind, steht dort die Farbe des Landes
   const side = width < 600 ? 2048 : 2560;
   useEffect(() => {
@@ -146,11 +162,11 @@ export function RouteMap({ pts, ele, places, climb, climbs, all, start, finish, 
   );
   useEffect(() => {
     if (gl && eye) gl.draw(eye);
-  }, [gl, eye, outer, dark, mapped, surrounded, innerTiles.data, outerTiles.data, frame, box, outerBox, side]);
+  }, [gl, eye, outer, dark, themeDark, mark, mapped, surrounded, innerTiles.data, outerTiles.data, frame, box, outerBox, side]);
   useEffect(() => {
     const c = overlay.current?.getContext("2d");
-    if (c && scene && eye) annotate(c, scene, eye, cursor, turning);
-  }, [scene, eye, cursor, turning, dark]);
+    if (c && scene && eye) annotate(c, scene, eye, cursor, turning, mark);
+  }, [scene, eye, cursor, turning, mark, themeDark]);
 
   const measure: Measure = { scale, exaggeration, reach: scene?.reach ?? { x: 0, y: 0, z: 0 } };
   const latest = useRef({ measure, setCamera });
@@ -303,6 +319,7 @@ export function RouteMap({ pts, ele, places, climb, climbs, all, start, finish, 
           </button>
         )}
       </div>
+      {credits}
     </div>
   );
 }
@@ -330,10 +347,8 @@ function status(
 const middle = (height: number) => height / 2 + (HEADROOM - MARGIN) / 2;
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const rgb = (name: string): Rgb => {
-  const hex = css(name);
-  return [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) || 0) / 255) as unknown as Rgb;
-};
+const hexRgb = (hex: string) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) || 0) / 255) as unknown as Rgb;
+const rgb = (name: string) => hexRgb(css(name));
 function roadColors(grades: readonly number[]): Rgb[] {
   const known = new Map<string, Rgb>();
   return grades.map((g) => {
@@ -372,8 +387,8 @@ function projector(v: View): (p: Place3) => [number, number, number] {
   };
 }
 
-/** Namen, ausgewählte Stelle, Drehpunkt und Norden über der Karte. */
-function annotate(c: CanvasRenderingContext2D, s: Scene, v: View, cursor: number | null, turning: boolean) {
+/** Namen, ausgewähltes Segment, ausgewählte Stelle, Drehpunkt und Norden über der Karte. */
+function annotate(c: CanvasRenderingContext2D, s: Scene, v: View, cursor: number | null, turning: boolean, mark: { name: string; from: number; to: number } | null) {
   const { width: w, height: h, mid } = v;
   const ratio = window.devicePixelRatio || 1;
   c.canvas.width = Math.round(w * ratio);
@@ -408,7 +423,8 @@ function annotate(c: CanvasRenderingContext2D, s: Scene, v: View, cursor: number
   const boxes: [x: number, half: number, y: number][] = [];
   // Erst alle Linien, dann die Namen, damit keine Linie durch einen Namen läuft
   const texts: (() => void)[] = [];
-  for (const n of s.route.names) {
+  const segment = mark && { name: shorten(mark.name, 30), j: Math.round((mark.from + mark.to) / 2), bold: true, selected: true };
+  for (const n of segment ? [segment, ...s.route.names] : s.route.names) {
     const p = { ...s.road[n.j]! };
     const [x, y] = place(p);
     if (x < 0 || x > w || y < 0 || y > h) continue;
@@ -438,6 +454,15 @@ function annotate(c: CanvasRenderingContext2D, s: Scene, v: View, cursor: number
     const { font } = c;
     texts.push(() => {
       c.font = font;
+      if ("selected" in n) {
+        c.fillStyle = SELECTION.line;
+        c.beginPath();
+        c.roundRect(at - half - 7, text - 15, 2 * half + 14, 21, 5);
+        c.fill();
+        c.fillStyle = "#fff";
+        c.fillText(n.name, at, text);
+        return;
+      }
       label(n.name, at, text);
     });
   }
@@ -470,7 +495,8 @@ function annotate(c: CanvasRenderingContext2D, s: Scene, v: View, cursor: number
 
   const [dx, dy] = project(v.camera, 0, 1, 0);
   const n = Math.hypot(dx, dy) || 1;
-  const [x, y] = [w - 40, h - 40];
+  // Über dem „i“ mit den Quellen
+  const [x, y] = [w - 40, h - 82];
   both(() => {
     c.moveTo(x, y);
     c.lineTo(x + (dx / n) * 18, y + (dy / n) * 18);

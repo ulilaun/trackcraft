@@ -1,4 +1,4 @@
-// Namen im Höhenprofil-Fenster (#128, RFC-0020 „Orte und Pässe“): wo die Strecke an Orten, Pässen und Gipfeln vorbeikommt.
+// Namen in der 3D-Ansicht (#128, RFC-0020 „Orte und Pässe“): wo die Strecke an Orten, Pässen und Gipfeln vorbeikommt.
 import type { PlaceAlong } from "../../api/client";
 import type { ProfilePoint } from "./elevationProfileModel";
 
@@ -184,7 +184,7 @@ export function stations(pts: readonly ProfilePoint[], ele: readonly number[], h
 
 const SHOWN_KEY = "trackcraft.elevationProfile.places";
 
-/** „Orte und Pässe“ im Fenster, je Browser gemerkt; Vorgabe an. */
+/** „Orte und Pässe“ in der 3D-Ansicht, je Browser gemerkt; Vorgabe an. */
 export function loadPlacesShown(): boolean {
   try {
     return localStorage.getItem(SHOWN_KEY) !== "0";

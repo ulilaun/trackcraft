@@ -1,4 +1,4 @@
-// Höhenprofil-Fenster (#128, RFC-0020 „Höhenprofil-Fenster“): Höhenlinie, Steigung, Anstiege und Achsen; reine Logik ohne React.
+// 3D-Ansicht (#128, RFC-0020 „3D-Ansicht“): Höhenlinie, Steigung, Anstiege und Achsen; reine Logik ohne React.
 import { fromDistance, toDistance } from "../../utils/format";
 import type { SelPoint } from "./createModel";
 import { smoothedElevation, suggestions } from "./suggestModel";

@@ -301,7 +301,7 @@ paths:
       operationId: getActivityPlaces
       summary: Orte, Pässe und Gipfel entlang der Aktivität
       description: |
-        RFC-0020 „Höhenprofil-Fenster“ (#128). Lädt fehlende Kacheln von OpenFreeMap, wenn `/places/settings` das erlaubt; das kann
+        RFC-0020 „3D-Ansicht“ (#128). Lädt fehlende Kacheln von OpenFreeMap, wenn `/places/settings` das erlaubt; das kann
         einige Sekunden dauern. `status`: `ok`; `disabled` (Kacheln fehlen, Abruf ist abgeschaltet); `unavailable` (Abruf gescheitert).
         `places` nennt immer, was aus schon geladenen Kacheln bekannt ist.
       responses:
@@ -1635,7 +1635,7 @@ paths:
     get:
       tags: [Map]
       operationId: getMapRelief
-      summary: Höhenraster eines Ausschnitts für die Karte im Höhenprofil-Fenster
+      summary: Höhenraster eines Ausschnitts für die Karte in der 3D-Ansicht
       description: |
         RFC-0020 „Karte und Relief“ (#128). Lädt fehlende Kacheln des Höhenmodells, wenn `/elevation/settings` das erlaubt (gut 40 MB
         je Kachel, kann dauern). Die äußeren Punkte des Rasters liegen auf dem Rand des Ausschnitts, `columns` × `rows` höchstens 250.000.
@@ -1660,7 +1660,7 @@ paths:
     get:
       tags: [Map]
       operationId: getMapTile
-      summary: Vektorkachel für das Kartenbild im Höhenprofil-Fenster
+      summary: Vektorkachel für das Kartenbild in der 3D-Ansicht
       description: |
         RFC-0020 „Karte und Relief“ (#128). Kachel von OpenFreeMap (Schema OpenMapTiles), einmal geladen und im Datenordner behalten.
         Fehlt sie und ist das Laden unter `/places/settings` (`names_enabled`) abgeschaltet: `409 map_tiles_missing`.

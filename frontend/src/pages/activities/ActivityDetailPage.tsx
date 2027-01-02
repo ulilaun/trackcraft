@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { subSportLabel } from "../../utils/sports";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -34,7 +34,6 @@ import { EditDialog } from "./EditDialog";
 import { MergeDialog } from "./MergeDialog";
 import { ElevationDialog } from "./ElevationDialog";
 import { ElevationProfileTile } from "./ElevationProfileButton";
-import { ActivityElevationProfile } from "./ElevationProfileDialog";
 import { hasProfile } from "./elevationProfileModel";
 import { TrimDialog } from "./TrimDialog";
 import { VehicleNote } from "./VehicleNote";
@@ -128,7 +127,7 @@ export function ActivityDetailPage() {
   const modules = useModules();
   const [hover, setHover] = useState<number | null>(null);
   const [zonesOn] = useZonesShown();
-  const [dialog, setDialog] = useState<"edit" | "elevation" | "trim" | "merge" | "delete" | "segment" | "route" | "compare" | "profile" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "elevation" | "trim" | "merge" | "delete" | "segment" | "route" | "compare" | null>(null);
   const [hoverEffort, setHoverEffort] = useState<Effort | null>(null);
   const flash = useFlash();
 
@@ -144,7 +143,6 @@ export function ActivityDetailPage() {
   const { older, newer } = useNeighbours(a, cfg?.timezone);
   const points = useMemo(() => (track.data ? mergeSections(track.data.data.sections) : []), [track.data]);
   const profile = useMemo(() => hasProfile(points), [points]);
-  const openProfile = useCallback(() => setDialog("profile"), []);
   const t0 = useMemo(() => (track.data ? trackStartMs(track.data.data.sections) : null), [track.data]);
   const highlight = useMemo(
     () => (hoverEffort ? pointRange(points, t0, hoverEffort.start_time, hoverEffort.end_time) : null),
@@ -338,7 +336,7 @@ export function ActivityDetailPage() {
             />
           )}
           {/* Solange der Track lädt gesperrt, ohne Höhen gibt es nichts zu öffnen */}
-          {(track.isPending || profile) && <ElevationProfileTile onClick={openProfile} disabled={!profile} hasMap={a.has_position} />}
+          {(track.isPending || profile) && <ElevationProfileTile to={`/aktivitaeten/${a.id}/3d`} disabled={!profile} hasMap={a.has_position} />}
         </div>
         <Card className="p-1.5 lg:col-span-7">
           {track.error ? (
@@ -437,7 +435,6 @@ export function ActivityDetailPage() {
         />
       )}
       {dialog === "compare" && <CompareDialog activity={a} timeZone={cfg?.timezone} onClose={() => setDialog(null)} />}
-      {dialog === "profile" && <ActivityElevationProfile id={a.id} name={a.title} onClose={() => setDialog(null)} />}
       {dialog === "delete" && (
         <DeleteDialog activity={a} timeZone={cfg?.timezone} onClose={() => setDialog(null)} onDeleted={afterDelete} />
       )}

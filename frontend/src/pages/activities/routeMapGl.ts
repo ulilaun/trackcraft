@@ -1,4 +1,4 @@
-// Zeichnet die Karte im Höhenprofil-Fenster mit WebGL 2, ohne Bibliothek (#128, RFC-0020 „Karte und Relief“).
+// Zeichnet die Karte in der 3D-Ansicht mit WebGL 2, ohne Bibliothek (#128, RFC-0020 „Karte und Relief“).
 // Die Grafikkarte verdeckt dabei, was hinter einem Berg liegt. Projektion wie `project` in elevationBandModel.ts.
 import type { Camera } from "./elevationBandModel";
 import { hillshade, type Box, type Ground, type Place3 } from "./routeMapModel";
@@ -11,6 +11,8 @@ export interface Theme {
   bottom: Rgb;
   rim: Rgb;
   line: Rgb;
+  selected: Rgb;
+  /** Dunkles Kartenbild: kräftigere Schummerung. */
   dark: boolean;
   /** Farbe der Straße je Stützstelle. */
   road: readonly Rgb[];
@@ -70,6 +72,9 @@ interface Meshes {
   road: Mesh | null;
   edges: Mesh | null;
   grid: Mesh | null;
+  /** Ausgewähltes Segment: Linie unter der Straße bzw. Körper samt Kanten. */
+  mark: Mesh | null;
+  markEdges: Mesh | null;
 }
 
 const times = (c: Rgb, l: number): Rgb => [c[0] * l, c[1] * l, c[2] * l];
@@ -77,6 +82,8 @@ const times = (c: Rgb, l: number): Rgb => [c[0] * l, c[1] * l, c[2] * l];
 export interface MapGl {
   /** Baut alles, was nicht vom Blickwinkel abhängt; ersetzt den vorigen Inhalt. */
   setScene(scene: Scene, outer: { box: Box; ground: Ground | null } | null, theme: Theme): void;
+  /** Hebt ein Stück der Strecke hervor, Stützstellen `from` bis `to`; nach `setScene` neu zu setzen. */
+  setMark(range: { from: number; to: number } | null): void;
   setImage(which: "ground" | "outer", image: HTMLCanvasElement | null): void;
   draw(eye: Eye): void;
 }
@@ -197,15 +204,15 @@ export function createMapGl(canvas: HTMLCanvasElement): MapGl | null {
     return done();
   };
 
-  const body = (s: Scene, theme: Theme): { walls: Mesh; edges: Mesh } => {
+  const body = (s: Scene, theme: Theme, parts: readonly number[]): { walls: Mesh; edges: Mesh } => {
     const { quad, done } = faces();
     const { left, right, light } = s.edges!;
     const side = (edge: readonly { x: number; y: number }[], j: number): Place3 => ({ ...edge[j]!, z: s.road[j]!.z });
     const wall = (p: Place3, q: Place3, l: number) =>
       quad([p, q, { ...p, z: s.base }, { ...q, z: s.base }], [times(theme.top, l), times(theme.top, l), times(theme.bottom, l), times(theme.bottom, l)]);
-    const present = new Set(s.route.parts);
+    const present = new Set(parts);
     const rims: Segment[] = [];
-    for (const j of s.route.parts) {
+    for (const j of parts) {
       const [l0, l1, r0, r1] = [side(left, j), side(left, j + 1), side(right, j), side(right, j + 1)];
       const color = theme.road[j]!;
       quad([l0, r0, l1, r1], [color, color, color, color]);
@@ -231,7 +238,7 @@ export function createMapGl(canvas: HTMLCanvasElement): MapGl | null {
   let scene: Scene | null = null;
   let theme: Theme | null = null;
   let outerBox: Box | null = null;
-  let m: Meshes = { outer: null, ground: null, walls: null, road: null, edges: null, grid: null };
+  let m: Meshes = { outer: null, ground: null, walls: null, road: null, edges: null, grid: null, mark: null, markEdges: null };
   const images: Record<"ground" | "outer", WebGLTexture | null> = { ground: null, outer: null };
   const anisotropic = gl.getExtension("EXT_texture_filter_anisotropic");
 
@@ -256,7 +263,7 @@ export function createMapGl(canvas: HTMLCanvasElement): MapGl | null {
       theme = colors;
       outerBox = outer?.box ?? null;
       const relief = next.shape === "relief" && next.ground;
-      const solid = next.shape === "body" ? body(next, colors) : null;
+      const solid = next.shape === "body" ? body(next, colors, next.route.parts) : null;
       m = {
         // ein wenig tiefer, damit der genauere Ausschnitt obenauf liegt
         outer: outer && surface(outer.box, outer.ground, next.base - 3),
@@ -265,7 +272,24 @@ export function createMapGl(canvas: HTMLCanvasElement): MapGl | null {
         edges: solid?.edges ?? null,
         road: solid ? null : lines(next.route.parts.map((j) => [next.road[j]!, next.road[j + 1]!, colors.road[j]!])),
         grid: next.map ? null : grid(next.box, next.base, colors.line),
+        mark: null,
+        markEdges: null,
       };
+    },
+    setMark(range) {
+      free(m.mark);
+      free(m.markEdges);
+      m.mark = m.markEdges = null;
+      if (!range || !scene || !theme) return;
+      const s = scene;
+      const { selected } = theme;
+      // Auch auf einer wiederholten Straße, die sonst nur einmal gezeichnet ist
+      const parts = Array.from({ length: range.to - range.from }, (_, k) => range.from + k);
+      if (s.shape === "body") {
+        const solid = body(s, { ...theme, top: selected, bottom: times(selected, 0.55), rim: selected }, parts);
+        m.mark = solid.walls;
+        m.markEdges = solid.edges;
+      } else m.mark = lines(parts.map((j) => [s.road[j]!, s.road[j + 1]!, selected]));
     },
     setImage(which, image) {
       if (images[which]) gl.deleteTexture(images[which]);
@@ -330,12 +354,19 @@ export function createMapGl(canvas: HTMLCanvasElement): MapGl | null {
         run(m.walls);
       }
       if (m.edges) stroke(m.edges, 0.7, 1.5 / e.scale, null);
+      if (m.mark && !m.road) {
+        prepare(faceProgram, e, far);
+        run(m.mark);
+      }
+      if (m.markEdges) stroke(m.markEdges, 1.4, 1.5 / e.scale, null);
       if (m.road) {
         const grow = Math.min(1.5, Math.max(1, e.camera.zoom ** 0.4));
         // So weit vor den Hang wie der Strich breit ist, sonst schneidet er sich ins Gelände. Ohne Tiefe schreiben:
         // der Rand eines Stücks überdeckte sonst die Farbe des nächsten
         const near = (2.5 * grow) / e.scale + 6;
         gl.depthMask(false);
+        // Der breite Rand braucht bei flachem Blick mehr Abstand, sonst verschwindet seine untere Hälfte im Hang
+        if (m.mark) stroke(m.mark, 11 * grow, (5.5 * grow) / (e.scale * Math.sin(e.camera.tilt)) + 6, null);
         stroke(m.road, 4.6 * grow, near, colors.rim);
         stroke(m.road, 3 * grow, near, null);
         gl.depthMask(true);

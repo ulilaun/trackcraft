@@ -1,4 +1,4 @@
-// Eigene Segmente im Höhenprofil-Fenster (#128, RFC-0020 „Segmente“): wo die Strecke ihnen folgt und welcher Anstieg nach einem heißt.
+// Eigene Segmente in der 3D-Ansicht (#128, RFC-0020 „Segmente“): wo die Strecke ihnen folgt und welcher Anstieg nach einem heißt.
 import type { MapSegment } from "../../api/client";
 import { decodeLine, unproject } from "../map/mapModel";
 import type { Climb, ProfilePoint } from "./elevationProfileModel";
@@ -122,32 +122,24 @@ export function segmentFor(pts: readonly ProfilePoint[], hits: readonly SegmentH
   return best?.name ?? null;
 }
 
-/** Verteilt Durchfahrten auf Zeilen, in denen sich nichts überdeckt; `gapM` hält auch kurze Balken auseinander. */
-export function lanes(pts: readonly ProfilePoint[], hits: readonly SegmentHit[], gapM: number): SegmentHit[][] {
-  const out: SegmentHit[][] = [];
-  for (const h of hits) {
-    const lane = out.find((l) => Math.max(pts[l[l.length - 1]!.to]!.d, pts[l[l.length - 1]!.from]!.d + gapM) + gapM / 4 <= pts[h.from]!.d);
-    if (lane) lane.push(h);
-    else out.push([h]);
+/** Stücke der Strecke, auf denen mehrere Durchfahrten liegen, als Indizes der Profilpunkte. */
+export function overlaps(hits: readonly SegmentHit[]): { from: number; to: number }[] {
+  const out: { from: number; to: number }[] = [];
+  let end = -1;
+  for (const h of [...hits].sort((a, b) => a.from - b.from)) {
+    const last = out[out.length - 1];
+    const to = Math.min(end, h.to);
+    if (to > h.from) {
+      if (last && h.from <= last.to) last.to = Math.max(last.to, to);
+      else out.push({ from: h.from, to });
+    }
+    end = Math.max(end, h.to);
   }
   return out;
 }
 
-const SHOWN_KEY = "trackcraft.elevationProfile.segments";
-
-/** „Segmente“ im Fenster, je Browser gemerkt; Vorgabe aus. */
-export function loadSegmentsShown(): boolean {
-  try {
-    return localStorage.getItem(SHOWN_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-export function saveSegmentsShown(on: boolean): void {
-  try {
-    localStorage.setItem(SHOWN_KEY, on ? "1" : "0");
-  } catch {
-    // ohne Speicher gilt die Wahl nur, solange das Fenster offen ist
-  }
+/** Durchfahrt in der Adresse: Id des Segments, ab der zweiten mit ihrer Nummer. */
+export function hitKey(hits: readonly SegmentHit[], h: SegmentHit): string {
+  const n = hits.filter((x) => x.id === h.id).indexOf(h);
+  return n > 0 ? `${h.id}.${n + 1}` : h.id;
 }

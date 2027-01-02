@@ -1,4 +1,4 @@
-//! Namen entlang der Strecke und Kartenkacheln (#128, RFC-0020 „Höhenprofil-Fenster“) gegen einen nachgebildeten Kachelserver.
+//! Namen entlang der Strecke und Kartenkacheln (#128, RFC-0020 „3D-Ansicht“) gegen einen nachgebildeten Kachelserver.
 
 mod common;
 

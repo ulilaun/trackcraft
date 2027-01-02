@@ -530,29 +530,25 @@ describe("Aktivitätsdetail", () => {
     expect(await screen.findByText("Keine Segmente in dieser Aktivität")).toBeInTheDocument();
   });
 
-  it("öffnet die 3D-Ansicht aus der Kachel, auch ohne GPS, aber nicht ohne Höhen", async () => {
+  it("führt über die Kachel zur 3D-Ansicht, auch ohne GPS, aber nicht ohne Höhen", async () => {
     const section = fullTrack.data.sections[0]!;
     const { unmount } = setup("a1");
-    const button = () => screen.getByRole("button", { name: /^3D-Ansicht/ });
-    await vi.waitFor(() => expect(button()).toBeEnabled());
-    expect(button()).toHaveTextContent("Höhenprofil und Karte");
-    fireEvent.click(button());
-    expect(screen.getByRole("dialog", { name: "3D-Ansicht: Runde Wald" })).toBeInTheDocument();
+    const link = () => screen.getByRole("link", { name: /^3D-Ansicht/ });
+    await vi.waitFor(() => expect(link()).toHaveAttribute("href", "/aktivitaeten/a1/3d"));
+    expect(link()).toHaveTextContent("Höhenprofil und Karte");
     unmount();
 
     all = [{ ...activity({ id: "a1", title: "Rolle" }), has_position: false }];
     track = { data: { sections: [{ ...section, lat: [null, null], lon: [null, null] }] } };
     const second = setup("a1");
-    await vi.waitFor(() => expect(button()).toBeEnabled());
-    expect(button()).not.toHaveTextContent("Karte");
-    fireEvent.click(button());
-    expect(screen.getByRole("dialog", { name: "3D-Ansicht: Rolle" })).toBeInTheDocument();
+    await vi.waitFor(() => expect(link()).toHaveAttribute("href"));
+    expect(link()).not.toHaveTextContent("Karte");
     second.unmount();
 
     track = { data: { sections: [{ ...section, ele_m: [null, null] }] } };
     setup("a1");
     await screen.findByText("Diagramm");
-    expect(screen.queryByRole("button", { name: /^3D-Ansicht/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^3D-Ansicht/ })).not.toBeInTheDocument();
   });
 
   it("zeigt höchstens drei Top-Ergebnisse, Bestzeiten zuerst", async () => {
