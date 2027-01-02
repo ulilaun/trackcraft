@@ -269,6 +269,16 @@ describe("Segmentseite", () => {
     expect(screen.queryByText("Aktivitäten vergleichen")).not.toBeInTheDocument();
   });
 
+  it("führt von Segment und Strecke über dieselbe Kachel zur 3D-Ansicht", async () => {
+    const link = () => screen.getByRole("link", { name: /^3D-Ansicht/ });
+    const { unmount } = setup("/segmente/s1");
+    await waitFor(() => expect(link()).toHaveAttribute("href", "/segmente/s1/3d"));
+    unmount();
+    current = segment({ kind: "route" });
+    setup("/strecken/s1");
+    await waitFor(() => expect(link()).toHaveAttribute("href", "/strecken/s1/3d"));
+  });
+
   it("Prüfmodus: nicht gewertete Versuche mit Grund, Auswahl lädt die Aktivität für den Kartenvergleich (#90)", async () => {
     attemptList = [
       ...attempts(),

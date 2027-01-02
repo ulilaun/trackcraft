@@ -20,7 +20,7 @@ import { CompareMap } from "./CompareMap";
 import { maxDeviation, positioned } from "./compareModel";
 import { Medal } from "../activities/SegmentEfforts";
 import { useSeasons } from "../seasons/useSeasons";
-import { ElevationProfileButton } from "../activities/ElevationProfileButton";
+import { ElevationProfileTile } from "../activities/ElevationProfileButton";
 import { hasProfile } from "../activities/elevationProfileModel";
 import { ElevationProfile, ProgressionChart } from "./SegmentCharts";
 import { NameTransferDialog, SegmentDeleteDialog, SegmentEditDialog } from "./SegmentDialogs";
@@ -381,13 +381,16 @@ export function SegmentDetailPage() {
             <ActivityMap points={points} tileUrl={cfg.map.tile_url} attribution={cfg.map.attribution} hoverIndex={hover} />
           )}
         </Card>
-        <Card className="grid grid-rows-[auto_1fr]">
-          <div className="mb-3 flex items-center gap-3">
-            <h2 className="flex-1 text-xs font-semibold uppercase tracking-wide text-muted">{t("segment.profile")}</h2>
-            {hasProfile(points) && <ElevationProfileButton to={`${segmentPath(s.kind, s.id)}/3d`} from="segment" />}
-          </div>
-          {track.data ? <ElevationProfile points={points} onHover={setHover} /> : <p className="text-muted">{t("state.loading")}</p>}
-        </Card>
+        <div className="flex flex-col gap-4">
+          <Card className="grid flex-1 grid-rows-[auto_1fr]">
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">{t("segment.profile")}</h2>
+            {track.data ? <ElevationProfile points={points} onHover={setHover} /> : <p className="text-muted">{t("state.loading")}</p>}
+          </Card>
+          {/* Solange der Track lädt gesperrt, ohne Höhen gibt es nichts zu öffnen */}
+          {(track.isPending || hasProfile(points)) && (
+            <ElevationProfileTile to={`${segmentPath(s.kind, s.id)}/3d`} from="segment" disabled={!hasProfile(points)} hasMap />
+          )}
+        </div>
       </div>
       )}
 

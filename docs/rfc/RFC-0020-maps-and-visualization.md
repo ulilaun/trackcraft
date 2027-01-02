@@ -50,7 +50,7 @@ Messung vom 27.12.2026 (fertige Seite, 3000 Linien aus Demo-Touren im selben Geb
 
 ## 3D-Ansicht (#128)
 
-Eigene Unterseite „3D-Ansicht“ (Uli, 02.01.2027; der Name gilt, auch wenn nicht alles darin 3D ist) unter Aktivität, Segment und Strecke: `/aktivitaeten/:id/3d`, `/segmente/:id/3d`, `/strecken/:id/3d`, oben mit „← Zurück zu …“ wie eine Segmentseite unter der Segmentliste. Bis dahin war es ein Fenster mit Vollbild. Sie öffnet über einen Knopf unter den Kennzahlen einer Aktivität und am Höhenprofil von Segmenten und Strecken, vorerst nicht im Vergleich zweier Aktivitäten. Ohne Höhen gibt es den Knopf nicht. Der Verlauf (`ActivityChart`) bleibt, wie er ist.
+Eigene Unterseite „3D-Ansicht“ (Uli, 02.01.2027; der Name gilt, auch wenn nicht alles darin 3D ist) unter Aktivität, Segment und Strecke: `/aktivitaeten/:id/3d`, `/segmente/:id/3d`, `/strecken/:id/3d`, oben mit „← Zurück zu …“ wie eine Segmentseite unter der Segmentliste. Bis dahin war es ein Fenster mit Vollbild. Sie öffnet überall über dieselbe flache Kachel neben der Karte: unter den Kennzahlen einer Aktivität und unter dem Höhenprofil von Segmenten und Strecken (Uli, 02.01.2027), vorerst nicht im Vergleich zweier Aktivitäten. Ohne Höhen gibt es den Knopf nicht. Der Verlauf (`ActivityChart`) bleibt, wie er ist.
 
 **Anstieg**: eine Ebene tiefer, `/3d/anstieg/:nr` in der Reihenfolge der Strecke, mit „← Zurück zur 3D-Ansicht“. Oben stehen Name (sonst „Anstieg 2“), Länge, Höhenunterschied und Ø Steigung, darunter Kategorie, steilste 100 m und Lage. Die Kacheln der anderen Anstiege und die Segmente gibt es dort nicht (Uli, 02.01.2027).
 
