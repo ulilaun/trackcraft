@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Check, Maximize2, Minimize2 } from "lucide-react";
 import { apiGet, type MapSegmentsResponse, type PlacesAlongResponse, type TrackResponse } from "../../api/client";
 import { Dialog, secondaryButton } from "../../components/Dialog";
+import { dialogStep } from "../../components/dialogHistory";
 import { Problem } from "../../components/Problem";
 import { t } from "../../i18n";
 import { distWithUnit, elevationUnit, num, shortLength, toElevation } from "../../utils/format";
@@ -148,13 +149,26 @@ function Profile({ points, placesPath, segmentId, ends, block }: { points: Track
     const next = { ...views, [name]: !views[name] };
     const last = !next.profile && !next.map;
     setLastHint(last);
-    if (!last) change({ views: next });
+    if (last) return;
+    change({ views: next });
+    // Zurück ändert nur die Ansichten; Einstellungen der Karte von dazwischen bleiben
+    const show = (v: Views) => {
+      setLastHint(false);
+      setView((cur) => ({ ...cur, views: v }));
+      saveView(v, loadView().map);
+    };
+    dialogStep(() => show(views), () => show(next));
   };
   /** Einziger Weg, den gezeigten Ausschnitt zu wechseln: ein Anstieg oder mit `null` die ganze Strecke. */
   const select = (i: number | null) => {
-    setSelected(i);
-    setHeight3d(null);
-    setCursor(null);
+    const show = (to: number | null) => {
+      setSelected(to);
+      setHeight3d(null);
+      setCursor(null);
+    };
+    if (i === selected) return;
+    show(i);
+    dialogStep(() => show(selected), () => show(i));
   };
   // Ohne Position gibt es keine Karte; die gemerkte Wahl bleibt für die nächste Aktivität
   const mapShown = views.map && hasPosition;
