@@ -33,6 +33,7 @@ import { API_BASE } from "../../api/client";
 import { EditDialog } from "./EditDialog";
 import { MergeDialog } from "./MergeDialog";
 import { ElevationDialog } from "./ElevationDialog";
+import { ElevationProfileTile } from "./ElevationProfileButton";
 import { ActivityElevationProfile } from "./ElevationProfileDialog";
 import { hasProfile } from "./elevationProfileModel";
 import { TrimDialog } from "./TrimDialog";
@@ -142,7 +143,7 @@ export function ActivityDetailPage() {
     [hoverEffort, points, t0],
   );
   const effortList = efforts.data?.data ?? [];
-  // Segmenttabelle und Kennzahl nur mit Segmenten, Strecken stehen oben in den Top-Ergebnissen
+  // Segmenttabelle nur mit Segmenten, Strecken stehen oben in den Top-Ergebnissen
   const segmentEfforts = useMemo(() => (efforts.data?.data ?? []).filter((e) => !isRoute(e)), [efforts.data]);
 
   const back =
@@ -271,7 +272,16 @@ export function ActivityDetailPage() {
       <VehicleNote activity={a} onTrim={() => setDialog("trim")} />
 
       {/* Ohne GPS gibt es weder Strecken noch Segmente */}
-      {a.has_position && <TopResults efforts={effortList} loaded={efforts.isSuccess} canCreate={!!cfg} onCreate={setDialog} />}
+      {a.has_position && (
+        <TopResults
+          efforts={effortList}
+          loaded={efforts.isSuccess}
+          failed={efforts.isError}
+          calculating={efforts.data?.meta.calculation.status === "running"}
+          canCreate={!!cfg}
+          onCreate={setDialog}
+        />
+      )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="grid grid-cols-2 content-start gap-4 lg:col-span-5">
@@ -324,18 +334,8 @@ export function ActivityDetailPage() {
               sub={t("detail.kpi.tssSub", { if: num(a.sensors.power.intensity ?? 0, 2), ftp: num(a.sensors.power.ftp_w ?? 0) })}
             />
           )}
-          {/* Segmente flach über beide Spalten (Uli 22.11.2026) */}
-          <section className="col-span-2 flex items-baseline gap-3 rounded-card border border-line bg-card px-4 py-2.5 shadow-sm" data-testid="kpi-segments">
-            <span className="text-xs font-medium text-muted">{t("detail.kpi.segments")}</span>
-            <span className="num text-lg font-semibold">{efforts.isSuccess ? segmentEfforts.length : "–"}</span>
-            <span className="text-xs text-muted">
-              {efforts.data?.meta.calculation.status === "running"
-                ? t("efforts.calculating")
-                : t("detail.kpi.segmentsPrs", {
-                    count: efforts.isSuccess ? segmentEfforts.filter((e) => e.record_kind != null).length : a.segment_success_count,
-                  })}
-            </span>
-          </section>
+          {/* Solange der Track lädt gesperrt, ohne Höhen gibt es nichts zu öffnen */}
+          {(track.isPending || profile) && <ElevationProfileTile onClick={openProfile} disabled={!profile} hasMap={a.has_position} />}
         </div>
         <Card className="p-1.5 lg:col-span-7">
           {track.error ? (
@@ -373,7 +373,6 @@ export function ActivityDetailPage() {
             powerZones={a.sensors?.power?.zone_set ?? null}
             powerZoneTotals={a.sensors?.power?.zone_seconds ?? null}
             onZoom={setZoomRange}
-            onProfile={profile ? openProfile : undefined}
           />
         </Card>
       )}

@@ -57,7 +57,7 @@ function effort(over: Partial<Effort> = {}): Effort {
   };
 }
 
-const track = {
+const fullTrack = {
   data: {
     sections: [
       {
@@ -77,7 +77,10 @@ const track = {
   },
 };
 
+let track: unknown = fullTrack;
+
 beforeEach(() => {
+  track = fullTrack;
   all = initial();
   calls.length = 0;
   writes.length = 0;
@@ -464,8 +467,8 @@ describe("Aktivitätsdetail", () => {
     expect(screen.getByText("nicht gewertet: keine belastbare Zeit")).toBeInTheDocument();
     expect(screen.getByText("−0:12,3")).toBeInTheDocument();
     expect(screen.getAllByText("1,52 km · 88 m ↑ · 5,8 %")).toHaveLength(3);
-    // Kennzahl Segmente: Zahl der Versuche
-    expect(screen.getByTestId("kpi-segments")).toHaveTextContent(/Segmente\s*3/);
+    // Stand hinter der Überschrift: Zahl der Versuche und Bestzeiten
+    expect(within(screen.getByRole("region", { name: "Segmente" })).getByText("3, davon 1 PR")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Segment erstellen" }));
     expect(screen.getByText("Erstellen-Dialog segment")).toBeInTheDocument();
@@ -475,7 +478,7 @@ describe("Aktivitätsdetail", () => {
     setup("a1");
     const route = await screen.findByRole("button", { name: "Strecke erstellen" });
     await vi.waitFor(() => expect(route).toBeEnabled());
-    expect(screen.getByText("Passt zu keiner Strecke.")).toBeInTheDocument();
+    expect(screen.getByText("Passt zu keiner Strecke")).toBeInTheDocument();
     fireEvent.click(route);
     expect(screen.getByText("Erstellen-Dialog route")).toBeInTheDocument();
   });
@@ -492,9 +495,50 @@ describe("Aktivitätsdetail", () => {
     expect(top.getByText("Rang 2 von 3 · Bestzeit 50:00,0")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Strecke erstellen" })).not.toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Segmente" })).getByRole("button", { name: "Segment erstellen" })).toBeEnabled();
-    // Segmenttabelle und Kennzahl ohne Strecke
+    // Segmenttabelle und Stand der Segmente ohne Strecke
     expect(screen.getAllByText("Hausrunde")).toHaveLength(1);
-    expect(screen.getByTestId("kpi-segments")).toHaveTextContent(/Segmente\s*1\s*davon 1 PRs/);
+    expect(within(screen.getByRole("region", { name: "Segmente" })).getByText("1, davon 1 PR")).toBeInTheDocument();
+    expect(screen.queryByText("Passt zu keiner Strecke")).not.toBeInTheDocument();
+  });
+
+  it("nennt hinter „Segmente“, warum darunter keine Ergebnisse stehen", async () => {
+    const plain = { rank: 4, record_kind: null, improvement_ms: null };
+    efforts = [effort(plain), effort({ ...plain, id: "e2", segment_id: "s2" })];
+    const { unmount } = setup("a1");
+    const region = () => within(screen.getByRole("region", { name: "Segmente" }));
+    await screen.findByText("2, keine Bestzeit und kein Podestplatz");
+    expect(region().queryByRole("link")).not.toBeInTheDocument();
+    expect(region().getByRole("button", { name: "Segment erstellen" })).toBeEnabled();
+    unmount();
+
+    efforts = [];
+    setup("a1");
+    expect(await screen.findByText("Keine Segmente in dieser Aktivität")).toBeInTheDocument();
+  });
+
+  it("öffnet die 3D-Ansicht aus der Kachel, auch ohne GPS, aber nicht ohne Höhen", async () => {
+    const section = fullTrack.data.sections[0]!;
+    const { unmount } = setup("a1");
+    const button = () => screen.getByRole("button", { name: /^3D-Ansicht/ });
+    await vi.waitFor(() => expect(button()).toBeEnabled());
+    expect(button()).toHaveTextContent("Höhenprofil und Karte");
+    fireEvent.click(button());
+    expect(screen.getByRole("dialog", { name: "3D-Ansicht: Runde Wald" })).toBeInTheDocument();
+    unmount();
+
+    all = [{ ...activity({ id: "a1", title: "Rolle" }), has_position: false }];
+    track = { data: { sections: [{ ...section, lat: [null, null], lon: [null, null] }] } };
+    const second = setup("a1");
+    await vi.waitFor(() => expect(button()).toBeEnabled());
+    expect(button()).not.toHaveTextContent("Karte");
+    fireEvent.click(button());
+    expect(screen.getByRole("dialog", { name: "3D-Ansicht: Rolle" })).toBeInTheDocument();
+    second.unmount();
+
+    track = { data: { sections: [{ ...section, ele_m: [null, null] }] } };
+    setup("a1");
+    await screen.findByText("Diagramm");
+    expect(screen.queryByRole("button", { name: /^3D-Ansicht/ })).not.toBeInTheDocument();
   });
 
   it("zeigt höchstens drei Top-Ergebnisse, Bestzeiten zuerst", async () => {
