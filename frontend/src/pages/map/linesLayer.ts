@@ -1,7 +1,7 @@
 // Canvas-Ebene der Seite Karte (#113): zeichnet nach jedem Verschieben oder Zoomen alle Linien als Übersicht oder Heatmap.
 import L from "leaflet";
 import type { SportClass } from "../../api/client";
-import { countPixels, heat, overlaps, RAMPS, rampColor, thinForZoom, type Frame, type MapView, type Shape } from "./mapModel";
+import { countPixels, heat, overlaps, RAMPS, rampColor, SELECTION, thinForZoom, type Frame, type MapView, type Shape } from "./mapModel";
 
 /** Rand um den Ausschnitt, damit beim Schieben nicht sofort eine leere Kante erscheint. */
 const MARGIN = 0.15;
@@ -14,6 +14,9 @@ export interface LayerData {
 
 export class LinesLayer extends L.Layer {
   private canvas = document.createElement("canvas");
+  /** Eigenes Canvas: Eine neue Auswahl zeichnet die Heatmap darunter nicht neu. */
+  private selection = document.createElement("canvas");
+  private selected: ReadonlySet<string> = new Set();
   private picture = document.createElement("canvas");
   private map: L.Map | null = null;
   private data: LayerData = { shapes: [], view: "overview", dark: false };
@@ -27,9 +30,11 @@ export class LinesLayer extends L.Layer {
 
   onAdd(map: L.Map): this {
     this.map = map;
-    this.canvas.style.pointerEvents = "none";
-    this.canvas.style.position = "absolute";
-    map.getPanes().overlayPane.prepend(this.canvas);
+    for (const c of [this.canvas, this.selection]) {
+      c.style.pointerEvents = "none";
+      c.style.position = "absolute";
+    }
+    map.getPanes().overlayPane.prepend(this.canvas, this.selection);
     map.on("moveend zoomend resize", this.redraw, this);
     map.on("zoomstart", this.hide, this);
     this.redraw();
@@ -40,6 +45,7 @@ export class LinesLayer extends L.Layer {
     map.off("moveend zoomend resize", this.redraw, this);
     map.off("zoomstart", this.hide, this);
     this.canvas.remove();
+    this.selection.remove();
     this.map = null;
     return this;
   }
@@ -49,9 +55,16 @@ export class LinesLayer extends L.Layer {
     this.redraw();
   }
 
+  /** Hebt die Linien hervor und blendet die übrigen ab. */
+  setSelected(ids: ReadonlySet<string>) {
+    this.selected = ids;
+    this.drawSelection();
+  }
+
   /** Beim Zoomen passt das alte Bild nicht zur neuen Karte. */
   private hide() {
     this.canvas.style.visibility = "hidden";
+    this.selection.style.visibility = "hidden";
   }
 
   private lines(zoom: number): Float64Array[][] {
@@ -62,30 +75,63 @@ export class LinesLayer extends L.Layer {
     return this.thin.lines;
   }
 
-  private redraw() {
+  /** Legt das Canvas über den Ausschnitt samt Rand und leert es; `null`, solange die Karte keine Fläche hat. */
+  private place(canvas: HTMLCanvasElement, fine: boolean) {
     const map = this.map;
-    if (!map) return;
-    const size = map.getSize();
-    const ctx = this.canvas.getContext("2d");
-    if (!ctx || size.x === 0 || size.y === 0) return;
+    const size = map?.getSize();
+    const ctx = canvas.getContext("2d");
+    if (!map || !size || !ctx || size.x === 0 || size.y === 0) return null;
     const pad = L.point(Math.round(size.x * MARGIN), Math.round(size.y * MARGIN));
     const [w, h] = [size.x + 2 * pad.x, size.y + 2 * pad.y];
     const corner = map.containerPointToLayerPoint(L.point(-pad.x, -pad.y));
-    // Die Heatmap ist weich gezeichnet und braucht keine höhere Auflösung.
-    const ratio = this.data.view === "heatmap" ? 1 : Math.min(2, window.devicePixelRatio || 1);
-    this.canvas.width = Math.round(w * ratio);
-    this.canvas.height = Math.round(h * ratio);
-    this.canvas.style.width = `${w}px`;
-    this.canvas.style.height = `${h}px`;
-    L.DomUtil.setPosition(this.canvas, corner);
-    this.canvas.style.visibility = "visible";
+    const ratio = fine ? Math.min(2, window.devicePixelRatio || 1) : 1;
+    canvas.width = Math.round(w * ratio);
+    canvas.height = Math.round(h * ratio);
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
+    L.DomUtil.setPosition(canvas, corner);
+    canvas.style.visibility = "visible";
+    ctx.scale(ratio, ratio);
 
     const zoom = map.getZoom();
     const scale = 2 ** zoom;
     const origin = map.getPixelOrigin().add(corner);
     const world = { x0: origin.x / scale, y0: origin.y / scale, x1: (origin.x + w) / scale, y1: (origin.y + h) / scale };
     const lines = this.lines(zoom);
-    const visible = this.data.shapes.flatMap((s, i) => (overlaps(s.box, world) ? [{ sport: s.sport, lines: lines[i]! }] : []));
+    const visible = this.data.shapes.flatMap((s, i) => (overlaps(s.box, world) ? [{ id: s.id, sport: s.sport, lines: lines[i]! }] : []));
+    const trace = (ls: Float64Array[]) => {
+      for (const l of ls) {
+        ctx.moveTo(l[0]! * scale - origin.x, l[1]! * scale - origin.y);
+        for (let i = 2; i < l.length; i += 2) ctx.lineTo(l[i]! * scale - origin.x, l[i + 1]! * scale - origin.y);
+      }
+    };
+    return { ctx, pad, w, h, scale, origin, visible, trace };
+  }
+
+  private drawSelection() {
+    const on = this.data.shapes.some((s) => this.selected.has(s.id));
+    this.canvas.style.opacity = on ? "0.45" : "1";
+    const placed = this.place(this.selection, true);
+    if (!placed || !on) return;
+    const { ctx, visible, trace } = placed;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    // Ein gemeinsamer Zug, damit der Rand der einen Linie nicht über der nächsten liegt.
+    ctx.beginPath();
+    for (const s of visible) if (this.selected.has(s.id)) trace(s.lines);
+    for (const [color, width] of [[SELECTION.edge, 7], [SELECTION.line, 4]] as const) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+  }
+
+  private redraw() {
+    this.drawSelection();
+    // Die Heatmap ist weich gezeichnet und braucht keine höhere Auflösung.
+    const placed = this.place(this.canvas, this.data.view !== "heatmap");
+    if (!placed) return;
+    const { ctx, pad, w, h, scale, origin, visible, trace } = placed;
     if (this.data.view === "heatmap") {
       const frame = { w, h, scale, ox: origin.x, oy: origin.y };
       this.onHeat(this.drawHeat(ctx, frame, pad, visible.map((s) => s.lines)));
@@ -93,13 +139,9 @@ export class LinesLayer extends L.Layer {
     }
     const stroke = (ls: Float64Array[]) => {
       ctx.beginPath();
-      for (const l of ls) {
-        ctx.moveTo(l[0]! * scale - origin.x, l[1]! * scale - origin.y);
-        for (let i = 2; i < l.length; i += 2) ctx.lineTo(l[i]! * scale - origin.x, l[i + 1]! * scale - origin.y);
-      }
+      trace(ls);
       ctx.stroke();
     };
-    ctx.scale(ratio, ratio);
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     ctx.lineWidth = 2.5;
