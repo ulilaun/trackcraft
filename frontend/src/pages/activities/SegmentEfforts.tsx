@@ -81,11 +81,11 @@ function segmentStatus(segments: Effort[], top: Effort[]): string {
   return t(prs === 1 ? "efforts.status.pr" : "efforts.status.prs", { count, prs });
 }
 
-/** Überschrift mit dem Stand dahinter, rechts optional ein Knopf. */
+/** Titel wie bei den Kennzahlen, nach einem Doppelpunkt der Stand, rechts optional ein Knopf. */
 function Heading({ title, status, children }: { title: string; status: string | null; children?: ReactNode }) {
   return (
     <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1">
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">{title}</h2>
+      <h2 className="text-xs font-medium text-muted">{status ? `${title}:` : title}</h2>
       {status && <p className="text-sm text-muted">{status}</p>}
       {children}
     </div>
