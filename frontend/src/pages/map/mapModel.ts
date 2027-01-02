@@ -184,7 +184,15 @@ function crosses(x0: number, y0: number, x1: number, y1: number, b: Box): boolea
 export function inView(s: Shape, view: Box): boolean {
   if (!overlaps(s.box, view)) return false;
   return s.lines.some((l) => {
-    for (let i = 2; i < l.length; i += 2) if (crosses(l[i - 2]!, l[i - 1]!, l[i]!, l[i + 1]!, view)) return true;
+    for (let i = 2; i < l.length; i += 2) {
+      const ax = l[i - 2]!;
+      const ay = l[i - 1]!;
+      const bx = l[i]!;
+      const by = l[i + 1]!;
+      // Fast alle Stücke liegen ganz auf einer Seite; das schließt sie ohne genaue Rechnung aus.
+      if ((ax < view.x0 && bx < view.x0) || (ax > view.x1 && bx > view.x1) || (ay < view.y0 && by < view.y0) || (ay > view.y1 && by > view.y1)) continue;
+      if (crosses(ax, ay, bx, by, view)) return true;
+    }
     return false;
   });
 }
