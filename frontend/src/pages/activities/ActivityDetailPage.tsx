@@ -336,7 +336,7 @@ export function ActivityDetailPage() {
             />
           )}
           {/* Solange der Track lädt gesperrt, ohne Höhen gibt es nichts zu öffnen */}
-          {(track.isPending || profile) && <ElevationProfileTile to={`/aktivitaeten/${a.id}/3d`} disabled={!profile} hasMap={a.has_position} />}
+          {(track.isPending || profile) && <ElevationProfileTile to={`/aktivitaeten/${a.id}/3d`} from="activity" disabled={!profile} hasMap={a.has_position} />}
         </div>
         <Card className="p-1.5 lg:col-span-7">
           {track.error ? (

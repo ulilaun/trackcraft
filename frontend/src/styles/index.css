@@ -29,7 +29,11 @@
   --tc-grade-4: #2f7fd6;
   --tc-grade-5: #1c4a9c;
   --tc-grade-6: #0a1d47;
-  --tc-grade-down: #94a3b8;
+  --tc-descent-1: #d9f0a0;
+  --tc-descent-2: #a8d64e;
+  --tc-descent-3: #6fae23;
+  --tc-descent-4: #457a17;
+  --tc-descent-5: #284c0f;
   color-scheme: light;
 }
 :root.dark {
@@ -47,7 +51,6 @@
   --tc-profile-bottom: #0c4a74;
   --tc-profile-bar: #061425;
   --tc-profile-rim: #1b4a73;
-  --tc-grade-down: #64748b;
   color-scheme: dark;
 }
 

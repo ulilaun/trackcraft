@@ -20,7 +20,7 @@ import { CompareMap } from "./CompareMap";
 import { maxDeviation, positioned } from "./compareModel";
 import { Medal } from "../activities/SegmentEfforts";
 import { useSeasons } from "../seasons/useSeasons";
-import { ElevationProfileButton } from "../activities/ElevationProfileButton";
+import { ElevationProfileTile } from "../activities/ElevationProfileButton";
 import { hasProfile } from "../activities/elevationProfileModel";
 import { ElevationProfile, ProgressionChart } from "./SegmentCharts";
 import { NameTransferDialog, SegmentDeleteDialog, SegmentEditDialog } from "./SegmentDialogs";
@@ -301,8 +301,9 @@ export function SegmentDetailPage() {
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-card-2">
             <SportIcon sport={s.sport_class} size={22} />
           </span>
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-2xl font-bold">{s.name}</h1>
+          {/* Auf dem Handy rücken die Knöpfe darunter, der Name bleibt ganz */}
+          <div className="min-w-[min(100%-3.5rem,14rem)] flex-1">
+            <h1 className="text-2xl font-bold [overflow-wrap:anywhere]">{s.name}</h1>
             <div className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
               {s.category ? <CategoryIcon category={s.category} label /> : t(`segment.kind.${s.kind}` as TextKey)}
               <span>· {t(`sport.${s.sport_class}` as TextKey)}</span>
@@ -381,13 +382,16 @@ export function SegmentDetailPage() {
             <ActivityMap points={points} tileUrl={cfg.map.tile_url} attribution={cfg.map.attribution} hoverIndex={hover} />
           )}
         </Card>
-        <Card className="grid grid-rows-[auto_1fr]">
-          <div className="mb-3 flex items-center gap-3">
-            <h2 className="flex-1 text-xs font-semibold uppercase tracking-wide text-muted">{t("segment.profile")}</h2>
-            {hasProfile(points) && <ElevationProfileButton to={`${segmentPath(s.kind, s.id)}/3d`} from="segment" />}
-          </div>
-          {track.data ? <ElevationProfile points={points} onHover={setHover} /> : <p className="text-muted">{t("state.loading")}</p>}
-        </Card>
+        <div className="flex flex-col gap-4">
+          <Card className="grid flex-1 grid-rows-[auto_1fr]">
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">{t("segment.profile")}</h2>
+            {track.data ? <ElevationProfile points={points} onHover={setHover} /> : <p className="text-muted">{t("state.loading")}</p>}
+          </Card>
+          {/* Solange der Track lädt gesperrt, ohne Höhen gibt es nichts zu öffnen */}
+          {(track.isPending || hasProfile(points)) && (
+            <ElevationProfileTile to={`${segmentPath(s.kind, s.id)}/3d`} from="segment" disabled={!hasProfile(points)} hasMap />
+          )}
+        </div>
       </div>
       )}
 

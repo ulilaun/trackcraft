@@ -48,14 +48,25 @@ export const GRADE_CLASSES = [
   { below: Infinity, color: "var(--tc-grade-6)" },
 ] as const;
 
-/** Ab diesem Gefälle zählt die Straße als bergab, sonst zur flachsten Klasse. */
-const DOWNHILL_PCT = -3;
-export const DOWNHILL_COLOR = "var(--tc-grade-down)";
+/** Gefälle in denselben Stufen, ab 3 %; flacheres zählt zur flachsten Klasse. Gelbgrün, damit es sich auch bei Rot-Grün-Schwäche vom Blau abhebt. */
+export const DESCENT_CLASSES = GRADE_CLASSES.slice(1).map((c, i) => ({ below: c.below, color: `var(--tc-descent-${i + 1})` }));
 
 export function gradeColor(pct: number): string {
-  if (pct < DOWNHILL_PCT) return DOWNHILL_COLOR;
-  return GRADE_CLASSES.find((c) => pct < c.below)!.color;
+  const classes = pct <= -GRADE_CLASSES[0].below ? DESCENT_CLASSES : GRADE_CLASSES;
+  return classes.find((c) => Math.abs(pct) < c.below)!.color;
 }
+
+/** Farben der Straße zwischen zwei Punkten, für die Legende: fließend wie auf der Karte oder in Stücken wie im Profil. */
+export function shownColors(pts: readonly ProfilePoint[], ele: readonly number[], from: number, to: number, sliding: boolean): string[] {
+  if (!sliding) return gradeRuns(pts, ele, from, to, GRADE_CELL_M).map((r) => r.color);
+  const half = slidingHalfM(pts, from, to);
+  const out = new Set<string>();
+  for (let i = from; i <= to; i++) out.add(gradeColor(gradeAt(pts, ele, i, half)));
+  return [...out];
+}
+
+/** Halbe Länge, über die die Karte die Steigung eines Punkts mittelt. */
+export const slidingHalfM = (pts: readonly ProfilePoint[], from: number, to: number) => Math.max(GRADE_CELL_M / 2, (pts[to]!.d - pts[from]!.d) / 600);
 
 /** Punkte mit Distanz und Höhe, ab 0 m; rückläufige Distanzen (Abschnittsgrenzen) entfallen. */
 export function profilePoints(points: readonly { distM: number | null; ele: number | null; lat?: number | null; lon?: number | null }[]): ProfilePoint[] {

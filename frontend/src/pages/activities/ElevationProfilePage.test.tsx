@@ -351,3 +351,18 @@ it("zeigt die Quellen beim Öffnen und klappt sie dann hinter das „i“", asyn
   click("Ruhig");
   expect(screen.getByRole("link", { name: "OpenFreeMap" })).toBeInTheDocument();
 });
+
+it("nennt in der Legende nur sichtbare Stufen, bergauf und bergab getrennt", async () => {
+  const legend = (name: string) => within(screen.getByRole("list", { name })).getAllByRole("listitem").map((li) => li.textContent);
+  // Ein Segment mit 6 % Gefälle
+  const { unmount } = open(points(false).map((p) => ({ ...p, ele: 400 - p.distM! * 0.06 })), null, true);
+  await ready();
+  expect(legend("bergab")).toEqual(["5 bis 7 %"]);
+  expect(screen.queryByRole("list", { name: "bergauf" })).not.toBeInTheDocument();
+  unmount();
+  // Das Profil einer Aktivität färbt nur Anstiege
+  open(points());
+  await ready();
+  expect(legend("bergauf")).toContain("7 bis 9 %");
+  expect(screen.queryByRole("list", { name: "bergab" })).not.toBeInTheDocument();
+});

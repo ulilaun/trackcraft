@@ -10,7 +10,7 @@ import { useStepParams } from "../../hooks/useStepParams";
 import { t, type TextKey } from "../../i18n";
 import { distWithUnit, elevationUnit, num, shortLength, toElevation } from "../../utils/format";
 import { referencePoints, segmentPath } from "../segments/segmentModel";
-import { DOWNHILL_COLOR, GRADE_CLASSES, GRADE_CELL_M, SMOOTHING_M, climbCategory, climbs as findClimbs, gradeAt, profilePoints, smooth, type Climb, type ProfilePoint } from "./elevationProfileModel";
+import { DESCENT_CLASSES, GRADE_CLASSES, GRADE_CELL_M, SMOOTHING_M, climbCategory, climbs as findClimbs, gradeAt, profilePoints, shownColors, smooth, type Climb, type ProfilePoint } from "./elevationProfileModel";
 import { BlockView, RouteView, type Block } from "./ElevationProfileViews";
 import { ProfileCredits } from "./ProfileCredits";
 import { climbName, endName, footName, loadPlacesShown, placeHits, savePlacesShown, titleEnds } from "./profilePlaces";
@@ -49,13 +49,10 @@ export function ActivityElevationPage() {
 export function SegmentElevationPage() {
   const { id = "" } = useParams();
   const kind = useLocation().pathname.startsWith("/strecken") ? "route" : "segment";
-  const config = useConfig();
-  const maxPoints = config.data?.data.map.track_max_points ?? 2000;
   const segment = useQuery({ queryKey: ["segments", "one", id], queryFn: () => apiGet<SegmentResponse>(`/segments/${id}`) });
   const track = useQuery({
-    queryKey: ["segments", "track", id, maxPoints],
-    enabled: config.isSuccess,
-    queryFn: () => apiGet<SegmentTrackResponse>(`/segments/${id}/track?max_points=${maxPoints}`),
+    queryKey: ["segments", "track", id, MAX_POINTS],
+    queryFn: () => apiGet<SegmentTrackResponse>(`/segments/${id}/track?max_points=${MAX_POINTS}`),
   });
   const points = useMemo(() => (track.data ? referencePoints(track.data.data) : null), [track.data]);
   const s = segment.data?.data;
@@ -205,6 +202,19 @@ function Profile({ config, name, points, placesPath, segmentId, activityId, ends
     [named, pts, ele, found, ends],
   );
   const climb = selected == null ? null : climbs[selected];
+  // Ohne Position gibt es keine Karte; die gemerkte Wahl bleibt für die nächste Aktivität
+  const mapShown = views.map && hasPosition;
+  const profileShown = views.profile || !hasPosition;
+  // Nur, was zu sehen ist: Die Silhouette färbt Anstiege, Block und Karte die ganze Straße
+  const colors = useMemo(() => {
+    if (climb === undefined || pts.length < 2) return new Set<string>();
+    const [from, to] = climb ? [climb.from, climb.to] : [0, pts.length - 1];
+    const inProfile = climb || block ? [{ from, to }] : bare;
+    return new Set([
+      ...(mapShown ? shownColors(pts, ele, from, to, true) : []),
+      ...(profileShown ? inProfile.flatMap((r) => shownColors(pts, ele, r.from, r.to, false)) : []),
+    ]);
+  }, [pts, ele, climb, bare, block, mapShown, profileShown]);
   // Balken nur für die ganze Strecke, ein Segment zeigt sich selbst
   const bars = !block && selected == null ? hits : NO_HITS;
   const marked = bars.find((h) => hitKey(bars, h) === params.get("segment")) ?? null;
@@ -237,10 +247,7 @@ function Profile({ config, name, points, placesPath, segmentId, activityId, ends
     setParams(p, { replace: true });
   };
   const climbSearch = params.has("ansicht") ? `?ansicht=${params.get("ansicht")}` : "";
-  // Ohne Position gibt es keine Karte; die gemerkte Wahl bleibt für die nächste Aktivität
-  const mapShown = views.map && hasPosition;
   const mapSource = mapShown && map.terrain !== "none";
-  const profileShown = views.profile || !hasPosition;
   const exaggeration = (height3d?.nr === nr ? height3d?.value : null) ?? (climb || block ? 1.5 : 3);
   const shared = { pts, ele, places, cursor, onCursor: setCursor };
   const changeMap = (m: MapSettings) => {
@@ -365,24 +372,7 @@ function Profile({ config, name, points, placesPath, segmentId, activityId, ends
           </p>
         )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          {(climbs.length > 0 || mapShown || block) && (
-              <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label={t("elevationProfile.legend")}>
-                {GRADE_CLASSES.map((c, i) => {
-                  const from = i ? GRADE_CLASSES[i - 1]!.below : 0;
-                  const text = i === 0 ? t("elevationProfile.legend.upTo", { to: c.below }) : c.below === Infinity ? t("elevationProfile.legend.over", { from }) : t("elevationProfile.legend.range", { from, to: c.below });
-                  return (
-                    <li key={c.color} className="flex items-center gap-1.5">
-                      <span className="inline-block h-3 w-5 rounded-sm border border-line" style={{ background: c.color }} aria-hidden />
-                      {text}
-                    </li>
-                  );
-                })}
-                <li className="flex items-center gap-1.5">
-                  <span className="inline-block h-3 w-5 rounded-sm border border-line" style={{ background: DOWNHILL_COLOR }} aria-hidden />
-                  {t("elevationProfile.legend.down")}
-                </li>
-              </ul>
-          )}
+          <Legend colors={colors} />
           {!mapShown && credits && <div className="ml-auto">{credits}</div>}
         </div>
         {climb?.category && <p className="text-xs text-muted">{t("elevationProfile.categoryNote")}</p>}
@@ -420,6 +410,40 @@ function Profile({ config, name, points, placesPath, segmentId, activityId, ends
           )}
         </Card>
       )}
+    </div>
+  );
+}
+
+/** Farben der Straße, bergauf und bergab je eine Zeile; nur Stufen, die zu sehen sind. */
+function Legend({ colors }: { colors: ReadonlySet<string> }) {
+  const rows = [
+    { label: "elevationProfile.legend.up", classes: GRADE_CLASSES, first: 0 },
+    { label: "elevationProfile.legend.down", classes: DESCENT_CLASSES, first: GRADE_CLASSES[0].below },
+  ] as const;
+  return (
+    <div className="grid gap-1 text-xs text-muted">
+      {rows.map(({ label, classes, first }) => {
+        const shown = classes.map((c, i) => ({ ...c, from: i ? classes[i - 1]!.below : first })).filter((c) => colors.has(c.color));
+        return (
+          shown.length > 0 && (
+            <div key={label} className="flex gap-x-3">
+              <span className="w-14 shrink-0">{t(label)}</span>
+              <ul className="flex flex-wrap gap-x-4 gap-y-1" aria-label={t(label)}>
+                {shown.map((c) => (
+                  <li key={c.color} className="flex items-center gap-1.5">
+                    <span className="inline-block h-3 w-5 rounded-sm border border-line" style={{ background: c.color }} aria-hidden />
+                    {c.from === 0
+                      ? t("elevationProfile.legend.upTo", { to: c.below })
+                      : c.below === Infinity
+                        ? t("elevationProfile.legend.over", { from: c.from })
+                        : t("elevationProfile.legend.range", { from: c.from, to: c.below })}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )
+        );
+      })}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { resetLocaleForTests, setLocale } from "../../i18n";
 import {
-  DOWNHILL_COLOR, GRADE_CLASSES, climbCategory, climbs, gradeAt, gradeBins, gradeColor, gradeRuns, hasProfile, indexAt, niceStep, profilePoints, smooth,
+  DESCENT_CLASSES, GRADE_CLASSES, climbCategory, climbs, gradeAt, gradeBins, gradeColor, gradeRuns, hasProfile, indexAt, niceStep, profilePoints, smooth,
   type ProfilePoint,
 } from "./elevationProfileModel";
 
@@ -51,7 +51,10 @@ describe("Glättung und Steigung", () => {
     expect(gradeAt([{ d: 0, ele: 1 }], [1], 0, 50)).toBe(0);
   });
   it("ordnet Steigungen Farben zu, deutliches Gefälle bekommt eine eigene", () => {
-    expect(gradeColor(-4)).toBe(DOWNHILL_COLOR);
+    expect(gradeColor(-4)).toBe(DESCENT_CLASSES[0]!.color);
+    expect(gradeColor(-5)).toBe(DESCENT_CLASSES[1]!.color);
+    expect(gradeColor(-25)).toBe(DESCENT_CLASSES[4]!.color);
+    expect(gradeColor(-3)).toBe(DESCENT_CLASSES[0]!.color);
     expect(gradeColor(-2)).toBe(GRADE_CLASSES[0].color);
     expect(gradeColor(2.9)).toBe(GRADE_CLASSES[0].color);
     expect(gradeColor(3)).toBe(GRADE_CLASSES[1].color);
@@ -100,7 +103,7 @@ describe("Abschnitte und Achse", () => {
       [0, 300, GRADE_CLASSES[1].color],
       [300, 400, GRADE_CLASSES[4].color],
       [400, 600, GRADE_CLASSES[1].color],
-      [600, 700, DOWNHILL_COLOR],
+      [600, 700, DESCENT_CLASSES[1]!.color],
     ]);
   });
   it("teilt bei Meilen je Meile", () => {
