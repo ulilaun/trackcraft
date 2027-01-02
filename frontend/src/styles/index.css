@@ -262,3 +262,9 @@ path.tc-zone-band {
   font-size: 9px;
   line-height: 1.3;
 }
+
+/* Recharts legt Punkte und Linien am Cursor in Gruppen mit tabindex="-1". Ein Klick darauf gibt ihnen den Fokus, und der
+   Browser zieht einen weißen Rahmen um alle Punkte. Per Tab erreichbar ist nur das Diagramm selbst, sein Rahmen bleibt. */
+.recharts-wrapper g[tabindex="-1"]:focus {
+  outline: none;
+}
