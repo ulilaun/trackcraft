@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAMERA_START, positions, project, repeated, ribbon, turn, zoomBy } from "./elevationBandModel";
+import { CAMERA_START, pan, positions, project, repeated, ribbon, turn, zoomBy, type Camera } from "./elevationBandModel";
 import { profileBase, type ProfilePoint } from "./elevationProfileModel";
 
 /** 2 km nach Norden und zurück, alle 20 m; `back` hebt den Rückweg an. */
@@ -62,10 +62,44 @@ describe("Kamera", () => {
     expect(y).toBeCloseTo(-10);
     expect(project({ ...top, tilt: 0 }, 0, 10, 50)[1]).toBeCloseTo(-50);
   });
+  const m = { scale: 0.1, exaggeration: 5, reach: { x: 1e5, y: 1e5, z: 1e5 } };
+  /** Ort im Bild, in Bildpunkten neben dem Drehpunkt. */
+  const seen = (c: Camera, x: number, y: number, z = 0) => {
+    const o = project(c, c.x, c.y, c.z * m.exaggeration);
+    const p = project(c, x, y, z * m.exaggeration);
+    return [(p[0] - o[0]) * m.scale * c.zoom, (p[1] - o[1]) * m.scale * c.zoom] as const;
+  };
+  it("dreht die vordere Seite mit dem Finger, der Drehpunkt bleibt stehen", () => {
+    // vorn: entgegen der Blickrichtung, also im Bild unten
+    const front = [-1000 * Math.sin(CAMERA_START.azimuth), -1000 * Math.cos(CAMERA_START.azimuth)] as const;
+    const right = turn(CAMERA_START, 20, 0);
+    expect(seen(right, ...front)[0]).toBeGreaterThan(seen(CAMERA_START, ...front)[0] + 5);
+    const down = turn(CAMERA_START, 0, 20);
+    expect(seen(down, ...front)[1]).toBeGreaterThan(seen(CAMERA_START, ...front)[1]);
+    expect(seen(right, 0, 0).map(Math.abs)).toEqual([0, 0]);
+  });
+  it.each([0.1, 0.62, 1.5])("verschiebt genau um die Bildpunkte, auch bei Neigung %f", (tilt) => {
+    const c = { ...CAMERA_START, tilt, zoom: 2 };
+    const before = seen(c, 300, 700, 50);
+    const after = seen(pan(c, 30, -20, m), 300, 700, 50);
+    expect(after[0] - before[0]).toBeCloseTo(30);
+    expect(after[1] - before[1]).toBeCloseTo(-20);
+  });
+  it("verliert die Strecke beim Verschieben nicht", () => {
+    const c = pan(CAMERA_START, 9999, 9999, { ...m, reach: { x: 500, y: 200, z: 10 } });
+    expect(Math.abs(c.x)).toBeLessThanOrEqual(500);
+    expect(Math.abs(c.y)).toBeLessThanOrEqual(200);
+  });
+  it("vergrößert zur Stelle unter dem Zeiger", () => {
+    const at = seen(CAMERA_START, 400, 900);
+    const after = seen(zoomBy(CAMERA_START, 2, { x: at[0], y: at[1] }, m), 400, 900);
+    expect(after[0]).toBeCloseTo(at[0]);
+    expect(after[1]).toBeCloseTo(at[1]);
+  });
   it("begrenzt Neigung und Zoom", () => {
     expect(turn(CAMERA_START, 0, 9999).tilt).toBe(1.5);
     expect(turn(CAMERA_START, 0, -9999).tilt).toBe(0.08);
-    expect(zoomBy(CAMERA_START, 99).zoom).toBe(6);
+    expect(zoomBy(CAMERA_START, 99).zoom).toBe(12);
     expect(zoomBy(CAMERA_START, 0.01).zoom).toBe(0.6);
   });
 });

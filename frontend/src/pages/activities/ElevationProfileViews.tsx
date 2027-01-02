@@ -2,15 +2,13 @@
 import { useId, useMemo, useState, type PointerEvent, type ReactNode } from "react";
 import { t } from "../../i18n";
 import { distWithUnit, distanceUnit, elevationUnit, fromDistance, num, toDistance, toElevation } from "../../utils/format";
-import { MIN_SPAN_M, extent, gradeAt, gradeBins, gradeColor, indexAt, niceStep, profileBase, type Climb, type ClimbCategory, type ProfilePoint } from "./elevationProfileModel";
-import { CLIMB_REACH_M, endName, nameNear, type PlaceHit } from "./profilePlaces";
+import { GRADE_CELL_M, MIN_SPAN_M, extent, gradeAt, gradeBins, gradeRuns, indexAt, niceStep, profileBase, type Climb, type ClimbCategory, type ProfilePoint } from "./elevationProfileModel";
+import { stations, type PlaceHit } from "./profilePlaces";
 
 export interface ViewProps {
   pts: ProfilePoint[];
   /** Geglättete Höhe je Punkt. */
   ele: number[];
-  /** Fensterbreite der Glättung in Metern. */
-  smoothingM: number;
   /** Vorbeifahrten an Orten und Pässen, leer ohne Namen. */
   places: PlaceHit[];
   width: number;
@@ -19,15 +17,23 @@ export interface ViewProps {
 
 export const COMPACT_BELOW = 600;
 const meters = (m: number) => `${num(toElevation(m))} ${elevationUnit()}`;
-const lengthAndGrade = (c: Climb) => t("elevationProfile.lengthAtGrade", { length: distWithUnit(c.lengthM, 1), grade: num(c.gradePct, 1) });
+const lengthAndGrade = (c: Pick<Climb, "lengthM" | "gradePct">) => t("elevationProfile.lengthAtGrade", { length: distWithUnit(c.lengthM, 1), grade: num(c.gradePct, 1) });
 const path = (p: [number, number][]) => p.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L");
 
 /** Eigene Segmentnamen können lang sein. */
 export const shorten = (name: string, max: number) => (name.length > max ? `${name.slice(0, max - 1).trimEnd()}…` : name);
 
+/** So nah an seinem Zeichen steht der Name eines Anstiegs nicht noch einmal. */
+const NEAR_MARK_M = 600;
 const LABEL_PX = 6.6;
 /** Ungefähre Breite eines Textes; reicht, um Beschriftungen auseinanderzuhalten. */
 const textWidth = (text: string, size = 12.5) => (text.length * LABEL_PX * size) / 12.5;
+
+/** Kürzt einen senkrechten Namen, bis er über `foot` noch ins Bild passt; `null`, wenn kaum etwas übrig bliebe. */
+function fitUpright(height: string, name: string, foot: number): string | null {
+  const room = Math.floor(foot / (LABEL_PX * 1.08)) - height.length - 1;
+  return name.length <= room ? name : room >= 10 ? shorten(name, room) : null;
+}
 
 interface UprightLabel {
   x: number;
@@ -83,8 +89,12 @@ interface Frame {
   y: (e: number) => number;
 }
 
+/** Kürzestes Farbstück der Straße: 100 m, bei langen Strecken so viel, wie auf wenige Bildpunkte passt. */
+const MIN_RUN_PX = 8;
+const cellM = (spanM: number, px: number) => Math.max(GRADE_CELL_M, (spanM / Math.max(px, 1)) * MIN_RUN_PX);
+
 /** Zeichenfläche mit Fadenkreuz: Zeigen oder Wischen nennt Stelle, Höhe und Steigung. */
-function Stage({ pts, ele, smoothingM, width, height, frame: f, label, children }: ViewProps & { frame: Frame; label: string; children: ReactNode }) {
+function Stage({ pts, ele, width, height, frame: f, label, children }: ViewProps & { frame: Frame; label: string; children: ReactNode }) {
   const [at, setAt] = useState<number | null>(null);
   const span = pts[f.to]!.d - pts[f.from]!.d;
   const move = (e: PointerEvent<SVGSVGElement>) => {
@@ -96,7 +106,7 @@ function Stage({ pts, ele, smoothingM, width, height, frame: f, label, children 
   const i = at != null && at >= f.from && at <= f.to ? at : null;
   const x = i == null ? 0 : f.x(pts[i]!.d);
   // Auf langen Strecken deckt ein Bildpunkt viele Meter ab; die Steigung gilt dann für das sichtbare Stück.
-  const grade = i == null ? 0 : gradeAt(pts, ele, i, Math.max(smoothingM / 2, 50, span / 300));
+  const grade = i == null ? 0 : gradeAt(pts, ele, i, Math.max(GRADE_CELL_M / 2, span / 300));
   return (
     <div className="relative" style={{ width, height }}>
       <svg
@@ -132,8 +142,8 @@ function Stage({ pts, ele, smoothingM, width, height, frame: f, label, children 
 }
 
 /** Ganze Strecke: Silhouette mit Kilometerleiste, Anstiege farbig nach Steigung, Kategorien darüber. */
-export function RouteView(props: ViewProps & { climbs: Climb[]; highlight?: { from: number; to: number } | null }) {
-  const { pts, ele, width, height, climbs, places, highlight } = props;
+export function RouteView(props: ViewProps & { climbs: Climb[]; start: string | null; finish: string | null; highlight?: { from: number; to: number } | null }) {
+  const { pts, ele, width, height, climbs, places, start, finish, highlight } = props;
   const id = useId();
   const compact = width < COMPACT_BELOW;
   const last = pts.length - 1;
@@ -164,9 +174,9 @@ export function RouteView(props: ViewProps & { climbs: Climb[]; highlight?: { fr
     };
     const step = Math.max(1, Math.floor(pts.length / (width * 1.5)));
     const outline = line(0, last, step);
-    const edges = climbs.map((c) => ({ all: line(c.from, c.to, step), bins: gradeBins(pts, ele, c.from, c.to).map((b) => ({ p: line(b.from, b.to, step), pct: b.gradePct })) }));
-    const startName = endName(pts, places, 0) ?? t("elevationProfile.start");
-    const finishName = endName(pts, places, last) ?? t("elevationProfile.finish");
+    const edges = climbs.map((c) => ({ all: line(c.from, c.to, step), runs: gradeRuns(pts, ele, c.from, c.to, cellM(total, width)).map((b) => ({ p: line(b.from, b.to, step), color: b.color })) }));
+    const startName = start ?? t("elevationProfile.start");
+    const finishName = finish ?? t("elevationProfile.finish");
     const endSize = compact ? 14 : 18;
     const boxes: Box[] = [
       [0, side + textWidth(startName, endSize), 0, 44],
@@ -175,10 +185,12 @@ export function RouteView(props: ViewProps & { climbs: Climb[]; highlight?: { fr
     const surface = (x: number, reach: number) => outline.reduce((m, [u, v]) => (Math.abs(u - x) < reach ? Math.min(m, v) : m), Infinity);
     const labels: (UprightLabel & { from: number; top: boolean; index: number })[] = [];
     /** Senkrechter Name über der Stelle, wenn er dort nichts verdeckt; `extra` Platz darüber für ein Zeichen. */
-    const upright = (index: number, name: string, bold: boolean, extra: number): number | null => {
+    const upright = (index: number, full: string, bold: boolean, extra: number): number | null => {
       const [x, y] = at(index);
       const foot = Math.min(y, surface(x, 10)) - 13;
       const text = meters(ele[index]!);
+      const name = fitUpright(text, full, foot - extra);
+      if (!name) return null;
       const end = foot - textWidth(`${text} ${name}`) * (bold ? 1.08 : 1);
       const box: Box = [x - 9, x + 9, end - extra, foot + 6];
       if (x < 9 || x > width - 9 || box[2] < 0 || boxes.some((b) => overlaps(b, box))) return null;
@@ -212,9 +224,9 @@ export function RouteView(props: ViewProps & { climbs: Climb[]; highlight?: { fr
       });
     // Danach Pässe, dann Orte nach Größe; am Handy jeder Name nur einmal
     const shownNames = new Set(marks.flatMap((m) => m.c.name ?? []));
-    for (const p of [...places].sort((a, b) => a.rank - b.rank || ele[b.index]! - ele[a.index]!)) {
-      const atMark = marks.some((m) => m.c.name === p.name && Math.abs(pts[m.c.to]!.d - pts[p.index]!.d) <= CLIMB_REACH_M);
-      const atEnd = !p.top && [startName, finishName].includes(p.name) && Math.min(pts[p.index]!.d, total - pts[p.index]!.d) <= 1500;
+    for (const p of stations(pts, ele, places, 0, last, [])) {
+      const atMark = marks.some((m) => m.c.name === p.name && Math.abs(pts[m.c.to]!.d - pts[p.index]!.d) <= NEAR_MARK_M);
+      const atEnd = !p.top && (p.name === startName || p.name === finishName) && Math.min(pts[p.index]!.d, total - pts[p.index]!.d) <= 1500;
       if (atMark || atEnd || (compact && shownNames.has(p.name))) continue;
       if (upright(p.index, p.name, p.top, 0) != null) shownNames.add(p.name);
     }
@@ -242,7 +254,7 @@ export function RouteView(props: ViewProps & { climbs: Climb[]; highlight?: { fr
       if (x > side + 34 && x < width - side - 74 && taken.every((u) => Math.abs(u - x) >= 38)) ticks.push(k * kmStep);
     }
     return { frame, outline, edges, marks, labels, peaks, startName, finishName, ticks, digits: kmStep < 1 ? Math.ceil(-Math.log10(kmStep)) : 0 };
-  }, [pts, ele, climbs, places, width, height, compact, last, total]);
+  }, [pts, ele, climbs, places, start, finish, width, height, compact, last, total]);
   const { frame, outline, edges, marks, labels, peaks, startName, finishName, ticks, digits } = model;
   const bar = height - frame.bottom;
   const x0 = frame.left;
@@ -268,8 +280,8 @@ export function RouteView(props: ViewProps & { climbs: Climb[]; highlight?: { fr
       {edges.map((e, i) => (
         <g key={i} fill="none" strokeLinejoin="round">
           <path d={`M${path(e.all)}`} stroke="var(--tc-profile-rim)" strokeWidth={9} />
-          {e.bins.map((b, j) => (
-            <path key={j} d={`M${path(b.p)}`} stroke={gradeColor(b.pct)} strokeWidth={6} />
+          {e.runs.map((b, j) => (
+            <path key={j} d={`M${path(b.p)}`} stroke={b.color} strokeWidth={6} />
           ))}
         </g>
       ))}
@@ -338,14 +350,28 @@ export function RouteView(props: ViewProps & { climbs: Climb[]; highlight?: { fr
   );
 }
 
-/** Einzelner Anstieg als schräg gestellter Block: Straße nach Steigung gefärbt, Prozentwerte auf der Front. */
-export function ClimbView(props: ViewProps & { climb: Climb }) {
-  const { pts, ele, width, height, climb, places } = props;
+/** Was der Block zeigt: einen Anstieg oder ein ganzes Segment. */
+export interface Block {
+  from: number;
+  to: number;
+  foot: string;
+  top: string;
+  category: ClimbCategory | null;
+  /** Lage des Endes auf der Strecke; `false`, wenn der Block die ganze Strecke ist. */
+  positioned: boolean;
+}
+
+/** Anstieg oder Segment als schräg gestellter Block: Straße fein nach Steigung gefärbt, Prozentwerte je Kilometer auf der Front. */
+export function BlockView(props: ViewProps & { block: Block }) {
+  const { pts, ele, width, height, block, places } = props;
   const id = useId();
   const compact = width < COMPACT_BELOW;
-  const { from, to } = climb;
-  const dx = compact ? 14 : 26;
-  const dy = compact ? 20 : 30;
+  const { from, to, foot: footName, top: topName } = block;
+  const dx = compact ? 10 : 15;
+  const dy = compact ? 12 : 17;
+  const lengthM = pts[to]!.d - pts[from]!.d;
+  const heightM = ele[to]! - ele[from]!;
+  const gradePct = (heightM / lengthM) * 100;
   const model = useMemo(() => {
     const [lo, hi] = extent(ele, from, to);
     const start = pts[from]!.d;
@@ -355,12 +381,12 @@ export function ClimbView(props: ViewProps & { climb: Climb }) {
     const frame: Frame = {
       left,
       right,
-      top: compact ? 118 : 104,
+      top: compact ? 110 : 96,
       bottom: 32,
       from,
       to,
       x: (d) => left + ((d - start) / (pts[to]!.d - start)) * (width - left - right),
-      y: (e) => frame.top + ((hi - e) / Math.max(hi - lo, 1)) * (height - frame.top - frame.bottom - foot),
+      y: (e) => frame.top + ((hi - e) / Math.max(hi - lo, 20)) * (height - frame.top - frame.bottom - foot),
     };
     const line = (a: number, b: number) => {
       const p: [number, number][] = [];
@@ -369,15 +395,17 @@ export function ClimbView(props: ViewProps & { climb: Climb }) {
     };
     const step = niceStep(toElevation(hi) - toElevation(lo), compact ? 6 : 8);
     const perMeter = toElevation(1);
-    const grid: { e: number; x: number; y: number }[] = [];
-    for (let e = Math.ceil(toElevation(lo) / step) * step; e <= toElevation(hi); e += step) {
-      let i = from;
-      while (i < to && ele[i]! < e / perMeter) i++;
-      grid.push({ e, x: frame.x(pts[i]!.d), y: frame.y(e / perMeter) });
-    }
-    return { frame, front: line(from, to), grid, bins: gradeBins(pts, ele, from, to).map((b) => ({ ...b, p: line(b.from, b.to) })) };
+    const grid: { e: number; y: number }[] = [];
+    for (let e = Math.ceil(toElevation(lo) / step) * step; e <= toElevation(hi); e += step) grid.push({ e, y: frame.y(e / perMeter) });
+    return {
+      frame,
+      front: line(from, to),
+      grid,
+      bins: gradeBins(pts, ele, from, to, (width - left - right) / 42).map((b) => ({ ...b, x0: frame.x(pts[b.from]!.d), x1: frame.x(pts[b.to]!.d), y: frame.y(ele[b.from]!) })),
+      runs: gradeRuns(pts, ele, from, to, cellM(pts[to]!.d - start, width - left - right)).map((b) => ({ ...b, p: line(b.from, b.to) })),
+    };
   }, [pts, ele, from, to, width, height, compact, dx]);
-  const { frame, front, grid, bins } = model;
+  const { frame, front, grid, bins, runs } = model;
   const bar = height - frame.bottom;
   const foot = height - 4;
   const [x0, y0] = front[0]!;
@@ -387,25 +415,24 @@ export function ClimbView(props: ViewProps & { climb: Climb }) {
   const labelX = x0 - dx / 2;
   const labelY = front.reduce((m, [x, y]) => (x - dx < labelX + 9 ? Math.min(m, y - dy) : m), y0 - dy / 2);
   const topX = x1 - dx / 2;
-  const footName = nameNear(pts, places, from, CLIMB_REACH_M) ?? t("elevationProfile.foot");
-  const summitName = climb.name ?? t("elevationProfile.summit");
   // Orte unterwegs, auf der Mitte der Straße; der Platz oben rechts gehört dem Gipfel
   const between: UprightLabel[] = [];
-  for (const p of [...places].sort((a, b) => a.rank - b.rank)) {
-    if (p.index <= from || p.index >= to || p.name === footName || p.name === summitName) continue;
+  for (const p of stations(pts, ele, places, from, to, [footName, topName])) {
     const [px, py] = front[p.index - from]!;
     const x = px - dx / 2;
     const y = front.reduce((m, [u, v]) => (Math.abs(u - dx - x) < 9 ? Math.min(m, v - dy) : m), py - dy / 2) - 13;
     const text = meters(ele[p.index]!);
-    const end = y - textWidth(`${text} ${p.name}`);
-    if (end < 0 || (end < 60 && x > topX - 200) || Math.abs(x - topX) < 14 || Math.abs(x - labelX) < 18 || between.some((b) => Math.abs(b.x - x) < 18)) continue;
-    between.push({ x, y, height: text, name: p.name, bold: p.top });
+    const name = fitUpright(text, p.name, y);
+    if (!name) continue;
+    const end = y - textWidth(`${text} ${name}`);
+    if ((end < 60 && x > topX - 200) || Math.abs(x - topX) < 14 || Math.abs(x - labelX) < 18 || between.some((b) => Math.abs(b.x - x) < 18)) continue;
+    between.push({ x, y, height: text, name, bold: p.top });
   }
   return (
     <Stage
       {...props}
       frame={frame}
-      label={t("elevationProfile.climb.aria", { length: distWithUnit(climb.lengthM, 1), height: meters(climb.heightM), grade: num(climb.gradePct, 1) })}
+      label={t(block.positioned ? "elevationProfile.climb.aria" : "elevationProfile.segment.aria", { length: distWithUnit(lengthM, 1), height: meters(heightM), grade: num(gradePct, 1) })}
     >
       <BodyGradient id={id} />
       <path d={side(y0, bar)} fill="var(--tc-profile-bottom)" />
@@ -413,25 +440,28 @@ export function ClimbView(props: ViewProps & { climb: Climb }) {
       <path d={side(bar, foot)} fill="var(--tc-profile-bar)" />
       <path d={side(bar, foot)} fill="#fff" opacity={0.18} />
       <rect x={x0} y={bar} width={x1 - x0} height={foot - bar} fill="var(--tc-profile-bar)" />
+      <clipPath id={`${id}-front`}>
+        <path d={`M${x0} ${bar}L${path(front)}V${bar}Z`} />
+      </clipPath>
       {grid.map((g) => (
         <g key={g.e}>
-          <line x1={g.x} x2={x1} y1={g.y} y2={g.y} stroke="#fff" strokeOpacity={0.28} strokeWidth={0.8} />
+          <line clipPath={`url(#${id}-front)`} x1={x0} x2={x1} y1={g.y} y2={g.y} stroke="#fff" strokeOpacity={0.28} strokeWidth={0.8} />
           <text x={x1 + 5} y={g.y + 4} fill="var(--tc-muted)" fontSize={11}>
             {num(g.e)}
             {compact ? "" : ` ${elevationUnit()}`}
           </text>
         </g>
       ))}
+      {runs.map((b) => (
+        <path key={b.from} data-testid="profile-run" d={`M${path(b.p)}L${path(shift(b.p, 1).reverse())}Z`} fill={b.color} stroke={b.color} strokeWidth={0.8} />
+      ))}
       {bins.map((b, j) => {
-        const a = b.p[0]!;
-        const w = b.p[b.p.length - 1]![0] - a[0];
-        const mid = a[0] + w / 2;
-        const color = gradeColor(b.gradePct);
+        const w = b.x1 - b.x0;
+        const mid = b.x0 + w / 2;
         const end = toDistance(b.endM);
         return (
           <g key={b.from} data-testid="profile-bin">
-            <path d={`M${path(b.p)}L${path(shift(b.p, 1).reverse())}Z`} fill={color} stroke={color} strokeWidth={0.8} />
-            {j > 0 && <line x1={a[0]} x2={a[0]} y1={a[1]} y2={bar} stroke="#fff" strokeOpacity={0.4} strokeDasharray="4 3" />}
+            {j > 0 && <line x1={b.x0} x2={b.x0} y1={b.y} y2={bar} stroke="#fff" strokeOpacity={0.4} strokeDasharray="4 3" />}
             {w >= 18 && (
               <>
                 <text x={mid} y={bar - 13} textAnchor="middle" fill="#fff" fontWeight={750} fontSize={w < 30 ? 11.5 : w < 60 ? 14 : 18}>
@@ -449,28 +479,27 @@ export function ClimbView(props: ViewProps & { climb: Climb }) {
       })}
       <g fill="none">
         <path d={`M${path(shift(front, 1))}`} stroke="var(--tc-profile-rim)" strokeWidth={1.4} />
-        <path d={`M${path(shift(front, 0.5))}`} stroke="#fff" strokeWidth={1.8} strokeDasharray="9 8" />
         <path d={`M${path(front)}`} stroke="var(--tc-profile-rim)" strokeWidth={1.4} />
       </g>
       <line x1={labelX} x2={labelX} y1={y0 - dy / 2} y2={labelY - 8} stroke="var(--tc-text)" />
-      <Upright x={labelX} y={labelY - 13} height={meters(ele[from]!)} name={footName} bold />
+      <Upright x={labelX} y={labelY - 13} height={meters(ele[from]!)} name={shorten(footName, 30)} bold />
       {between.map((b) => (
         <g key={`${b.x}-${b.name}`} data-testid="profile-place">
           <line x1={b.x} x2={b.x} y1={b.y + 13} y2={b.y + 5} stroke="var(--tc-text)" />
           <Upright {...b} />
         </g>
       ))}
-      <line x1={topX} x2={topX} y1={y1 - dy / 2} y2={climb.category ? 34 : 14} stroke="var(--tc-text)" />
-      {climb.category && <Badge x={topX} y={20} category={climb.category} />}
+      <line x1={topX} x2={topX} y1={y1 - dy / 2} y2={block.category ? 34 : 14} stroke="var(--tc-text)" />
+      {block.category && <Badge x={topX} y={20} category={block.category} />}
       <g textAnchor="end" fill="var(--tc-text)" fontSize={14}>
         <text x={topX - 24} y={17} fontWeight={750} fontSize={17}>
-          {shorten(summitName, compact ? 24 : 60)}
+          {shorten(topName, compact ? 24 : 60)}
         </text>
         <text x={topX - 24} y={36}>
-          {t("elevationProfile.summitAt", { height: meters(ele[to]!), position: distWithUnit(pts[to]!.d, 1) })}
+          {block.positioned ? t("elevationProfile.summitAt", { height: meters(ele[to]!), position: distWithUnit(pts[to]!.d, 1) }) : meters(ele[to]!)}
         </text>
         <text x={topX - 24} y={54}>
-          {lengthAndGrade(climb)}
+          {lengthAndGrade({ lengthM, gradePct })}
         </text>
       </g>
     </Stage>

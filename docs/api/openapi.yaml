@@ -2199,9 +2199,10 @@ components:
                 required: [name, class, lat, lon]
                 properties:
                   name: {type: string}
-                  class: {type: string, enum: [saddle, peak, volcano, city, town, village, hamlet]}
+                  class: {type: string, enum: [saddle, peak, volcano, viewpoint, city, town, village, hamlet, locality], description: '`locality`: Ortsteil oder Hof'}
                   lat: {type: number, minimum: -90, maximum: 90}
                   lon: {type: number, minimum: -180, maximum: 180}
+                  ele: {type: number, description: 'Höhe laut Karte in Metern; nur bei Pässen und Gipfeln, falls bekannt'}
     BodyMeasurement:
       type: object
       required: [id, measured_at, weight_g, body_fat_pct, body_water_pct, muscle_mass_g, bone_mass_g, bmi, bmi_source, note, source, garmin_source_type, edited]

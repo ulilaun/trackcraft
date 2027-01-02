@@ -112,21 +112,56 @@ export interface Camera {
   azimuth: number;
   tilt: number;
   zoom: number;
+  /** Drehpunkt in Metern neben der Mitte des Körpers; er steht immer in der Bildmitte. */
+  x: number;
+  y: number;
+  z: number;
 }
 
-export const CAMERA_START: Camera = { azimuth: 0.35, tilt: 0.62, zoom: 1 };
+export const CAMERA_START: Camera = { azimuth: 0.35, tilt: 0.62, zoom: 1, x: 0, y: 0, z: 0 };
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+/** Dreht so, dass die vordere Seite dem Finger folgt; nach unten ziehen zeigt mehr von oben. */
 export function turn(c: Camera, dx: number, dy: number): Camera {
-  return { ...c, azimuth: c.azimuth - dx * 0.008, tilt: clamp(c.tilt + dy * 0.006, 0.08, 1.5) };
+  return { ...c, azimuth: c.azimuth + dx * 0.005, tilt: clamp(c.tilt + dy * 0.006, 0.08, 1.5) };
 }
 
-export function zoomBy(c: Camera, factor: number): Camera {
-  return { ...c, zoom: clamp(c.zoom * factor, 0.6, 6) };
+/** Maße, um Bildpunkte in Meter umzurechnen: Bildpunkte je Meter bei Zoom 1, Überhöhung und wie weit der Drehpunkt wandern darf. */
+export interface Measure {
+  scale: number;
+  exaggeration: number;
+  reach: { x: number; y: number; z: number };
+}
+
+/** Flacher gesehen läge eine Verschiebung nach oben oder unten auf dem Boden kilometerweit weg; dann wandert die Höhe. */
+const FLAT_TILT = 0.35;
+
+/** Verschiebt das Bild um Bildpunkte; der Drehpunkt bleibt in der Bildmitte und damit auf einer neuen Stelle der Strecke. */
+export function pan(c: Camera, dx: number, dy: number, m: Measure): Camera {
+  const px = 1 / (m.scale * c.zoom);
+  const ca = Math.cos(c.azimuth);
+  const sa = Math.sin(c.azimuth);
+  const flat = c.tilt < FLAT_TILT;
+  const depth = flat ? 0 : (dy * px) / Math.sin(c.tilt);
+  const up = flat ? (dy * px) / (Math.cos(c.tilt) * m.exaggeration) : 0;
+  return {
+    ...c,
+    x: clamp(c.x - dx * px * ca + depth * sa, -m.reach.x, m.reach.x),
+    y: clamp(c.y + dx * px * sa + depth * ca, -m.reach.y, m.reach.y),
+    z: clamp(c.z + up, -m.reach.z, m.reach.z),
+  };
+}
+
+/** Vergrößert; die Stelle `at` (Bildpunkte neben der Bildmitte) bleibt, wo sie ist. */
+export function zoomBy(c: Camera, factor: number, at?: { x: number; y: number }, m?: Measure): Camera {
+  const zoom = clamp(c.zoom * factor, 0.6, 12);
+  const f = zoom / c.zoom;
+  const next = { ...c, zoom };
+  return at && m ? pan(next, at.x * (1 - f), at.y * (1 - f), m) : next;
 }
 
 /** Parallelprojektion: [Bild-x, Bild-y nach unten, Tiefe]. `z` in Metern über dem Sockel, schon überhöht. */
-export function project(c: Camera, x: number, y: number, z: number): [number, number, number] {
+export function project(c: Pick<Camera, "azimuth" | "tilt">, x: number, y: number, z: number): [number, number, number] {
   const ca = Math.cos(c.azimuth);
   const sa = Math.sin(c.azimuth);
   const depth = x * sa + y * ca;

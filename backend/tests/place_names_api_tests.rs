@@ -85,9 +85,17 @@ async fn tile(State(s): State<Arc<Server>>, Path((z, x, y)): Path<(u32, u32, Str
     if (x, y.as_str()) != (8692, "5763.pbf") {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let mut body =
-        layer("place", &[("Musterdorf", "village", 2549 + 600, 2000), ("Weitweg", "town", 0, 2000), ("Ortsteil", "suburb", 2549, 2000)]);
-    body.extend(layer("mountain_peak", &[("Beispielpass", "saddle", 2549 + 100, 1000), ("Nebengipfel", "peak", 2549 + 600, 1000)]));
+    let mut body = layer(
+        "place",
+        &[
+            ("Musterdorf", "village", 2549 + 600, 2000),
+            ("Weitweg", "hamlet", 0, 2000),
+            ("Ortsteil", "suburb", 2549, 2000),
+            ("Insel", "island", 2549, 2000),
+        ],
+    );
+    body.extend(layer("mountain_peak", &[("Beispielpass", "saddle", 2549 + 100, 1000), ("Nebenpass", "saddle", 2549 + 900, 1000)]));
+    body.extend(layer("poi", &[("Gasthof", "restaurant", 2549, 2000)]));
     body.extend(layer("water_name", &[("See", "village", 2549, 2000)]));
     body.into_response()
 }
@@ -193,16 +201,22 @@ async fn names_near_the_track_are_loaded_once_and_can_be_switched_off() {
     f.server.broken.store(false, SeqCst);
     f.server.tiles.lock().unwrap().clear();
 
-    // Nur Pass und Ort im jeweiligen Umkreis, fremde Ebenen und Arten nicht; höchstens vier Abrufe zugleich
-    let near = ("ok".to_string(), vec!["Musterdorf".to_string(), "Beispielpass".to_string()]);
+    // Nur Pass, Ort und Ortsteil im jeweiligen Umkreis, fremde Ebenen und Arten nicht; höchstens vier Abrufe zugleich.
+    // Ein Bestand im alten Format zählt nicht als geladen und verschwindet danach.
+    let store = find(f.dir.path(), "place-names");
+    std::fs::write(store.join("14-8692-5763.json"), br#"[{"name":"Alt","class":"village","lat":47.0,"lon":11.0}]"#).unwrap();
+    let near = ("ok".to_string(), vec!["Musterdorf".to_string(), "Ortsteil".to_string(), "Beispielpass".to_string()]);
     assert_eq!(places(&f, &id).await, near);
     let loaded = requests();
-    assert!(loaded >= 5, "{loaded}");
-    assert!(f.server.tiles.lock().unwrap().iter().all(|t| t.starts_with("14/8692/")));
+    assert!(!store.join("14-8692-5763.json").exists());
+    // Unterwegs nur die berührten Kacheln, an Start und Ziel auch die ringsum
+    let beside = f.server.tiles.lock().unwrap().iter().filter(|t| !t.starts_with("14/8692/")).count();
+    assert_eq!(beside, 12);
+    assert!(loaded >= beside + 5, "{loaded}");
     assert!(f.server.most.load(SeqCst) <= 4);
     let (_, v) = send(&f, Method::GET, &format!("/api/v1/activities/{id}/places"), None).await;
-    let pass = &v["data"]["places"][1];
-    assert_eq!(pass["class"], "saddle");
+    let pass = &v["data"]["places"][2];
+    assert_eq!((&v["data"]["places"][1]["class"], &pass["class"]), (&json!("locality"), &json!("saddle")));
     assert!((pass["lon"].as_f64().unwrap() - 11.0005).abs() < 0.0002, "{pass}");
 
     // Danach aus dem Datenordner, auch bei abgeschaltetem Abruf
@@ -211,7 +225,7 @@ async fn names_near_the_track_are_loaded_once_and_can_be_switched_off() {
     assert_eq!(requests(), loaded);
 
     // Beschädigte Datei zählt als fehlend
-    std::fs::write(find(f.dir.path(), "14-8692-5763.json"), b"{").unwrap();
+    std::fs::write(find(f.dir.path(), "v2-14-8692-5763.json"), b"{").unwrap();
     assert_eq!(places(&f, &id).await.1, Vec::<String>::new());
     assert_eq!(places(&f, &id).await.0, "disabled");
 }

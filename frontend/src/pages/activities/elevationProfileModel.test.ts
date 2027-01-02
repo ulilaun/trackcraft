@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { resetLocaleForTests, setLocale } from "../../i18n";
 import {
-  GRADE_CLASSES, climbCategory, climbs, gradeAt, gradeBins, gradeColor, hasProfile, indexAt, niceStep, parseProfileSmoothing, profilePoints, smooth,
+  DOWNHILL_COLOR, GRADE_CLASSES, climbCategory, climbs, gradeAt, gradeBins, gradeColor, gradeRuns, hasProfile, indexAt, niceStep, profilePoints, smooth,
   type ProfilePoint,
 } from "./elevationProfileModel";
 
@@ -17,7 +17,6 @@ function track(...parts: [number, number][]): ProfilePoint[] {
 }
 
 afterEach(() => {
-  localStorage.clear();
   resetLocaleForTests();
 });
 
@@ -38,15 +37,22 @@ describe("Glättung und Steigung", () => {
   it("0 ändert nichts, ein Fenster mittelt über die Distanz", () => {
     const p = [0, 10, 20].map((d, i) => ({ d, ele: i === 1 ? 30 : 0 }));
     expect(smooth(p, 0)).toEqual([0, 30, 0]);
-    expect(smooth(p, 20)).toEqual([15, 10, 15]);
+    expect(smooth(p, 20)).toEqual([0, 15, 0]);
+  });
+  it("Glättung lässt gleichmäßige Steigung, Enden und dichte Punkte an einem Halt unverändert", () => {
+    const p = track([1000, 7]);
+    smooth(p, 100).forEach((e, i) => expect(e).toBeCloseTo(p[i]!.ele));
+    const halt = [...p.slice(0, 51), ...Array.from({ length: 30 }, () => p[50]!), ...p.slice(51)];
+    smooth(halt, 100).forEach((e, i) => expect(e).toBeCloseTo(halt[i]!.ele));
   });
   it("misst die Steigung über das Fenster", () => {
     const p = track([1000, 7]);
     expect(gradeAt(p, smooth(p, 0), 50, 50)).toBeCloseTo(7);
     expect(gradeAt([{ d: 0, ele: 1 }], [1], 0, 50)).toBe(0);
   });
-  it("ordnet Steigungen Farben zu, Gefälle zählt zur flachsten Klasse", () => {
-    expect(gradeColor(-4)).toBe(GRADE_CLASSES[0].color);
+  it("ordnet Steigungen Farben zu, deutliches Gefälle bekommt eine eigene", () => {
+    expect(gradeColor(-4)).toBe(DOWNHILL_COLOR);
+    expect(gradeColor(-2)).toBe(GRADE_CLASSES[0].color);
     expect(gradeColor(2.9)).toBe(GRADE_CLASSES[0].color);
     expect(gradeColor(3)).toBe(GRADE_CLASSES[1].color);
     expect(gradeColor(25)).toBe(GRADE_CLASSES[5].color);
@@ -82,6 +88,21 @@ describe("Abschnitte und Achse", () => {
     expect(bins(1500).map((b) => b.endM)).toEqual([500, 1000, 1500]);
     for (const b of bins(5400)) expect(b.gradePct).toBeCloseTo(5);
   });
+  it("teilt lange Strecken gröber, damit die Zahlen Platz haben", () => {
+    const p = track([16_800, 3]);
+    expect(gradeBins(p, smooth(p, 0), 0, p.length - 1, 24)).toHaveLength(17);
+    expect(gradeBins(p, smooth(p, 0), 0, p.length - 1, 10).map((b) => b.endM)).toEqual([2000, 4000, 6000, 8000, 10000, 12000, 14000, 16000, 16800]);
+  });
+  it("färbt die Straße je 100 m und fasst gleiche Nachbarn zusammen", () => {
+    const p = track([300, 4], [100, 10], [200, 4], [100, -5]);
+    const r = gradeRuns(p, smooth(p, 0), 0, p.length - 1, 100);
+    expect(r.map((x) => [p[x.from]!.d, p[x.to]!.d, x.color])).toEqual([
+      [0, 300, GRADE_CLASSES[1].color],
+      [300, 400, GRADE_CLASSES[4].color],
+      [400, 600, GRADE_CLASSES[1].color],
+      [600, 700, DOWNHILL_COLOR],
+    ]);
+  });
   it("teilt bei Meilen je Meile", () => {
     setLocale({ units: "imperial" });
     expect(bins(8000)[0]!.endM).toBeCloseTo(1609.344);
@@ -97,8 +118,4 @@ describe("Abschnitte und Achse", () => {
     expect(indexAt(track([100, 0]), 999)).toBe(10);
     expect([niceStep(82, 15), niceStep(3, 10), niceStep(0, 5)]).toEqual([10, 0.5, 1]);
   });
-});
-
-it("gespeicherte Glättung: Unsinn fällt auf die Vorgabe", () => {
-  expect(["0", "250", null, "", "x", "900", "-1"].map(parseProfileSmoothing)).toEqual([0, 250, 100, 100, 100, 100, 100]);
 });

@@ -6,20 +6,11 @@ import { Dialog, secondaryButton } from "../../components/Dialog";
 import { Problem } from "../../components/Problem";
 import { t } from "../../i18n";
 import { distWithUnit, elevationUnit, num, shortLength, toElevation } from "../../utils/format";
-import {
-  GRADE_CLASSES,
-  SMOOTHING_MAX_M,
-  SMOOTHING_STEP_M,
-  climbs as findClimbs,
-  loadProfileSmoothing,
-  profilePoints,
-  saveProfileSmoothing,
-  smooth,
-} from "./elevationProfileModel";
+import { DOWNHILL_COLOR, GRADE_CLASSES, SMOOTHING_M, climbCategory, climbs as findClimbs, profilePoints, smooth, type Climb, type ProfilePoint } from "./elevationProfileModel";
 import { ElevationBand } from "./ElevationBand";
-import { ClimbView, RouteView } from "./ElevationProfileViews";
+import { BlockView, RouteView, type Block } from "./ElevationProfileViews";
 import { fullscreenAvailable } from "./mapFullscreen";
-import { climbName, loadPlacesShown, placeHits, savePlacesShown } from "./profilePlaces";
+import { climbName, endName, footName, loadPlacesShown, placeHits, savePlacesShown, titleEnds } from "./profilePlaces";
 import { ProfileSegments } from "./ProfileSegments";
 import { loadSegmentsShown, saveSegmentsShown, segmentFor, segmentHits, type SegmentHit } from "./profileSegmentModel";
 import { mergeSections, type TrackPoint } from "./trackModel";
@@ -37,13 +28,14 @@ export function ActivityElevationProfile({ id, name, onClose }: { id: string; na
   return <ElevationProfileDialog name={name} points={points} error={track.error} placesPath={`/activities/${id}/places`} onClose={onClose} />;
 }
 
-/** Höhenprofil als eigenes Fenster (#128, RFC-0020): ganze Strecke oder ein Anstieg, mit Glättung und Vollbild. */
+/** Höhenprofil als eigenes Fenster (#128, RFC-0020): ganze Strecke oder ein Anstieg, auch im Vollbild. */
 export function ElevationProfileDialog({
   name,
   points,
   error,
   placesPath,
   segmentId,
+  block = false,
   onClose,
 }: {
   name: string;
@@ -54,6 +46,8 @@ export function ElevationProfileDialog({
   placesPath: string;
   /** Gehört das Profil selbst zu einem Segment, fehlt es unter den Segmenten der Strecke. */
   segmentId?: string;
+  /** Ein Segment erscheint wie ein Anstieg als Block, ohne Auswahl „Segmente“; seine Enden heißen nach seinem Namen („A - B“). */
+  block?: boolean;
   onClose: () => void;
 }) {
   return (
@@ -67,7 +61,7 @@ export function ElevationProfileDialog({
         </button>
       }
     >
-      {error ? <Problem error={error} /> : points ? <Profile points={points} placesPath={placesPath} segmentId={segmentId} /> : <p className="text-muted">{t("state.loading")}</p>}
+      {error ? <Problem error={error} /> : points ? <Profile points={points} placesPath={placesPath} segmentId={segmentId} ends={block ? titleEnds(name) : null} block={block} /> : <p className="text-muted">{t("state.loading")}</p>}
     </Dialog>
   );
 }
@@ -76,11 +70,10 @@ export function ElevationProfileDialog({
 const NO_PLACES: PlacesAlongResponse["data"]["places"] = [];
 const SEGMENTS_PATH = "/map/segments?kind=segment";
 
-function Profile({ points, placesPath, segmentId }: { points: TrackPoint[]; placesPath: string; segmentId?: string }) {
-  const [smoothing, setSmoothing] = useState(loadProfileSmoothing);
+function Profile({ points, placesPath, segmentId, ends, block }: { points: TrackPoint[]; placesPath: string; segmentId?: string; ends: [string, string] | null; block: boolean }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [named, setNamed] = useState(loadPlacesShown);
-  const [barsShown, setBarsShown] = useState(loadSegmentsShown);
+  const [barsShown, setBarsShown] = useState(() => !block && loadSegmentsShown());
   const [segment, setSegment] = useState<SegmentHit | null>(null);
   const [band, setBand] = useState(false);
   /** Überhöhung in 3D; `null`: Vorgabe je nach Ausschnitt. */
@@ -90,7 +83,7 @@ function Profile({ points, placesPath, segmentId }: { points: TrackPoint[]; plac
   const size = useSize(stage);
   const full = useFullscreen(box);
   const pts = useMemo(() => profilePoints(points), [points]);
-  const ele = useMemo(() => smooth(pts, smoothing), [pts, smoothing]);
+  const ele = useMemo(() => smooth(pts, SMOOTHING_M), [pts]);
   const hasPosition = pts.some((p) => p.lat != null && p.lon != null);
   // Erst jetzt und nur, wenn eingeschaltet, fragt der Server nach Kacheln (RFC-0020)
   const along = useQuery({
@@ -109,7 +102,20 @@ function Profile({ points, placesPath, segmentId }: { points: TrackPoint[]; plac
   });
   const hits = useMemo(() => segmentHits(pts, (own.data?.data.segments ?? []).filter((s) => s.id !== segmentId)), [pts, own.data, segmentId]);
   const bare = useMemo(() => findClimbs(pts), [pts]);
-  const climbs = useMemo(() => bare.map((c) => ({ ...c, name: named ? climbName(pts, places, c.to, segmentFor(pts, hits, c)) : null })), [bare, pts, places, hits, named]);
+  const climbs = useMemo(
+    () =>
+      bare.map((c) => {
+        if (!named) return c;
+        const name = climbName(pts, ele, found, places, c.to, segmentFor(pts, hits, c));
+        const foot = footName(pts, ele, found, c.from);
+        return { ...c, name, foot: foot === name ? null : foot };
+      }),
+    [bare, pts, ele, found, places, hits, named],
+  );
+  const [start, finish] = useMemo(
+    () => (named && pts.length ? [endName(pts, ele, 0, found, ends?.[0] ?? null), endName(pts, ele, pts.length - 1, found, ends?.[1] ?? null)] : [null, null]),
+    [named, pts, ele, found, ends],
+  );
   const marked = barsShown && segment && hits.includes(segment) ? segment : null;
   const climb = selected == null ? null : climbs[selected];
 
@@ -117,28 +123,11 @@ function Profile({ points, placesPath, segmentId }: { points: TrackPoint[]; plac
 
   const show3d = band && hasPosition;
   const exaggeration = height3d ?? (climb ? 3 : 6);
-  const view = { pts, ele, smoothingM: smoothing, places, width: size.width, height: size.height };
+  const view = { pts, ele, places, width: size.width, height: size.height };
+  const shown = climb ? climbBlock(climb) : block ? wholeBlock(pts, ele, start, finish) : null;
   return (
     <div ref={box} className={`flex flex-col gap-3 bg-card text-text ${full.active ? "h-full overflow-y-auto p-4" : ""}`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        <label className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:max-w-sm sm:flex-1">
-          <span>{t("elevationProfile.smoothing")}</span>
-          <input
-            type="range"
-            className="min-w-0 flex-1 accent-(--tc-accent)"
-            min={0}
-            max={SMOOTHING_MAX_M}
-            step={SMOOTHING_STEP_M}
-            value={smoothing}
-            aria-valuetext={smoothing ? shortLength(smoothing) : t("elevationProfile.smoothing.off")}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              setSmoothing(v);
-              saveProfileSmoothing(v);
-            }}
-          />
-          <span className="num w-14 text-right">{smoothing ? shortLength(smoothing) : t("elevationProfile.smoothing.off")}</span>
-        </label>
         {show3d && (
           <label className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:max-w-xs sm:flex-1">
             <span>{t("elevationProfile.exaggeration")}</span>
@@ -167,7 +156,7 @@ function Profile({ points, placesPath, segmentId }: { points: TrackPoint[]; plac
             {t("elevationProfile.places")}
           </label>
         )}
-        {hasPosition && !show3d && !climb && (
+        {hasPosition && !block && !show3d && !climb && (
           <label className="flex items-center gap-2">
             <input
               type="checkbox"
@@ -207,7 +196,7 @@ function Profile({ points, placesPath, segmentId }: { points: TrackPoint[]; plac
       </div>
 
       <div ref={stage} className={`w-full overflow-hidden ${full.active ? "min-h-[320px] flex-1" : "h-[min(56dvh,520px)] min-h-[320px]"}`} data-testid="elevation-profile">
-        {size.width > 0 && (show3d ? <ElevationBand key={selected ?? "all"} {...view} climb={climb ?? null} climbs={climbs} exaggeration={exaggeration} /> : climb ? <ClimbView {...view} climb={climb} /> : <RouteView {...view} climbs={climbs} highlight={marked} />)}
+        {size.width > 0 && (show3d ? <ElevationBand key={selected ?? "all"} {...view} climb={climb ?? null} climbs={climbs} all={block} start={start} finish={finish} exaggeration={exaggeration} /> : shown ? <BlockView {...view} block={shown} /> : <RouteView {...view} climbs={climbs} start={start} finish={finish} highlight={marked} />)}
       </div>
 
       {barsShown && hasPosition && !show3d && !climb && size.width > 0 && (
@@ -224,7 +213,7 @@ function Profile({ points, placesPath, segmentId }: { points: TrackPoint[]; plac
             t("elevationProfile.places.unavailable")
           ) : along.data?.data.status === "disabled" ? (
             t("elevationProfile.places.disabled")
-          ) : places.length === 0 ? (
+          ) : found.length === 0 ? (
             t("elevationProfile.places.none")
           ) : (
             <Attribution />
@@ -232,7 +221,7 @@ function Profile({ points, placesPath, segmentId }: { points: TrackPoint[]; plac
         </p>
       )}
 
-      {(climbs.length > 0 || show3d) && (
+      {(climbs.length > 0 || show3d || block) && (
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label={t("elevationProfile.legend")}>
             {GRADE_CLASSES.map((c, i) => {
               const from = i ? GRADE_CLASSES[i - 1]!.below : 0;
@@ -244,12 +233,10 @@ function Profile({ points, placesPath, segmentId }: { points: TrackPoint[]; plac
                 </li>
               );
             })}
-            {show3d && (
-              <li className="flex items-center gap-1.5">
-                <span className="inline-block h-3 w-5 rounded-sm border border-line" style={{ background: "var(--tc-grade-down)" }} aria-hidden />
-                {t("elevationProfile.legend.down")}
-              </li>
-            )}
+            <li className="flex items-center gap-1.5">
+              <span className="inline-block h-3 w-5 rounded-sm border border-line" style={{ background: DOWNHILL_COLOR }} aria-hidden />
+              {t("elevationProfile.legend.down")}
+            </li>
           </ul>
       )}
       {climbs.length > 0 ? (
@@ -298,6 +285,30 @@ function Profile({ points, placesPath, segmentId }: { points: TrackPoint[]; plac
       )}
     </div>
   );
+}
+
+const climbBlock = (c: Climb): Block => ({
+  from: c.from,
+  to: c.to,
+  foot: c.foot ?? t("elevationProfile.foot"),
+  top: c.name ?? t("elevationProfile.summit"),
+  category: c.category,
+  positioned: true,
+});
+
+/** Das ganze Segment; eine Kategorie bekommt es nur, wenn es im Schnitt wie ein Anstieg steigt. */
+function wholeBlock(pts: readonly ProfilePoint[], ele: readonly number[], start: string | null, finish: string | null): Block {
+  const to = pts.length - 1;
+  const lengthM = pts[to]!.d - pts[0]!.d;
+  const gradePct = ((ele[to]! - ele[0]!) / lengthM) * 100;
+  return {
+    from: 0,
+    to,
+    foot: start ?? t("elevationProfile.start"),
+    top: finish ?? t("elevationProfile.finish"),
+    category: gradePct >= 3 ? climbCategory(lengthM, gradePct) : null,
+    positioned: false,
+  };
 }
 
 /** Quellenangabe, wie sie OpenFreeMap, OpenMapTiles und OpenStreetMap verlangen. */

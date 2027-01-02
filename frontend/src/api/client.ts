@@ -438,9 +438,11 @@ export interface PlaceSettingsResponse {
 /** Benannter Punkt nahe der Strecke (#128). */
 export interface PlaceAlong {
   name: string;
-  class: "saddle" | "peak" | "volcano" | "city" | "town" | "village" | "hamlet";
+  class: "saddle" | "peak" | "volcano" | "viewpoint" | "city" | "town" | "village" | "hamlet" | "locality";
   lat: number;
   lon: number;
+  /** Höhe laut Karte; nur bei Pässen und Gipfeln, falls bekannt. */
+  ele?: number;
 }
 
 export interface PlacesAlongResponse {

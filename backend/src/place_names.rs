@@ -1,7 +1,7 @@
 //! Namen von Orten, Pässen und Gipfeln entlang einer Strecke für das Höhenprofil-Fenster (#128, RFC-0020).
 //!
 //! Quelle sind Vektorkacheln von OpenFreeMap (OpenStreetMap-Daten, Schema OpenMapTiles) in Zoom 14. Geladen werden nur
-//! Kacheln, die die Strecke berührt, nur auf Anforderung und nur, wenn die Einstellung es erlaubt; Punkte, Zeiten und
+//! Kacheln, die die Strecke berührt, und die Nachbarn von Start und Ziel, nur auf Anforderung und nur, wenn die Einstellung es erlaubt; Punkte, Zeiten und
 //! Messwerte verlassen den Rechner nicht. Aus jeder Kachel bleiben nur die benannten Punkte, als kleine JSON-Datei in
 //! `database_dir/place-names`. Wie oft und wo die Strecke vorbeikommt, bestimmt die Oberfläche aus dem Profil.
 
@@ -31,19 +31,37 @@ const MAX_TILE_BYTES: u64 = 8 * 1024 * 1024;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Named {
     pub name: String,
-    /// `saddle`, `peak`, `volcano`, `city`, `town`, `village` oder `hamlet`
+    /// `saddle`, `peak`, `volcano`, `viewpoint`, `city`, `town`, `village`, `hamlet` oder `locality` (Ortsteil, Hof)
     pub class: String,
     pub lat: f64,
     pub lon: f64,
+    /// Höhe laut Karte, nur bei Pässen und Gipfeln.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ele: Option<f64>,
 }
 
-/// So weit darf ein Punkt neben der Strecke liegen; `None`: Art wird nicht gezeigt.
+/// So weit darf ein Punkt neben der Strecke liegen; `None`: Art wird nicht gezeigt. Weit gefasst für Start, Ziel und
+/// Gipfel, deren Name oft ein Stück abseits steht; was unterwegs zählt, entscheidet die Oberfläche.
 fn radius_m(class: &str) -> Option<f64> {
     match class {
-        "saddle" => Some(150.0),
-        "peak" | "volcano" => Some(100.0),
-        "city" | "town" | "village" | "hamlet" => Some(500.0),
+        "saddle" => Some(300.0),
+        "peak" | "volcano" => Some(1000.0),
+        "viewpoint" => Some(200.0),
+        "city" => Some(5000.0),
+        "town" => Some(3000.0),
+        "village" => Some(1750.0),
+        "hamlet" => Some(900.0),
+        "locality" => Some(400.0),
         _ => None,
+    }
+}
+
+/// Art im Ergebnis aus `class` und `subclass` der Kachel.
+fn kind(class: String, subclass: Option<String>) -> String {
+    match class.as_str() {
+        "suburb" | "quarter" | "neighbourhood" | "isolated_dwelling" => "locality".into(),
+        _ if subclass.as_deref() == Some("viewpoint") => "viewpoint".into(),
+        _ => class,
     }
 }
 
@@ -57,7 +75,25 @@ fn tile_of(lat: f64, lon: f64) -> Tile {
 }
 
 fn file(dir: &Path, (x, y): Tile) -> PathBuf {
+    dir.join(format!("v2-{ZOOM}-{x}-{y}.json"))
+}
+
+/// Stand bis 1.6.0-beta.3, ohne Aussichtspunkte, Ortsteile und Höhen; gilt, bis die Kachel neu geladen ist.
+fn old_file(dir: &Path, (x, y): Tile) -> PathBuf {
     dir.join(format!("{ZOOM}-{x}-{y}.json"))
+}
+
+/// Berührte Kacheln, an Start und Ziel auch die ringsum: Der Ort steht oft erst in der nächsten.
+fn tiles_for(pts: &[(f64, f64)]) -> BTreeSet<Tile> {
+    let mut out: BTreeSet<Tile> = pts.iter().map(|&(la, lo)| tile_of(la, lo)).collect();
+    let n = 1u32 << ZOOM;
+    for &(la, lo) in [pts.first(), pts.last()].into_iter().flatten() {
+        let (x, y) = tile_of(la, lo);
+        for dx in [n - 1, 0, 1] {
+            out.extend((y.saturating_sub(1)..=(y + 1).min(n - 1)).map(|v| ((x + dx) % n, v)));
+        }
+    }
+    out
 }
 
 /// Positionen aus einer Track-Antwort (`lat`/`lon` spaltenweise).
@@ -86,7 +122,7 @@ pub async fn for_segment(cfg: &Validated, db: &Db, id: &str) -> anyhow::Result<O
 /// Schon geladene Kacheln zählen immer.
 async fn along(cfg: &Validated, db: &Db, pts: Vec<(f64, f64)>) -> anyhow::Result<Value> {
     let dir = cfg.place_names_dir();
-    let tiles: BTreeSet<Tile> = pts.iter().map(|&(la, lo)| tile_of(la, lo)).collect();
+    let tiles = tiles_for(&pts);
     let mut status = "ok";
     if tiles.iter().any(|&t| !file(&dir, t).is_file()) {
         let on: i64 = sqlx::query_scalar("SELECT names_enabled FROM place_settings WHERE id = 1").fetch_one(&db.reader).await?;
@@ -105,9 +141,10 @@ async fn along(cfg: &Validated, db: &Db, pts: Vec<(f64, f64)>) -> anyhow::Result
 fn near(dir: &Path, tiles: &BTreeSet<Tile>, pts: &[(f64, f64)]) -> Vec<Named> {
     let mut out: Vec<Named> = Vec::new();
     for &t in tiles {
-        let Ok(bytes) = std::fs::read(file(dir, t)) else { continue };
+        let path = [file(dir, t), old_file(dir, t)].into_iter().find(|p| p.is_file());
+        let Some((path, bytes)) = path.and_then(|p| std::fs::read(&p).ok().map(|b| (p, b))) else { continue };
         let Ok(names) = serde_json::from_slice::<Vec<Named>>(&bytes) else {
-            let _ = std::fs::remove_file(file(dir, t)); // beschädigt: beim nächsten Mal neu laden
+            let _ = std::fs::remove_file(path); // beschädigt: beim nächsten Mal neu laden
             continue;
         };
         for n in names {
@@ -165,7 +202,7 @@ async fn download(base: &str, dir: &Path, tiles: &BTreeSet<Tile>) -> anyhow::Res
         while running.len() < PARALLEL {
             let Some(t) = queue.next() else { break };
             let url = template.replace("{z}", &ZOOM.to_string()).replace("{x}", &t.0.to_string()).replace("{y}", &t.1.to_string());
-            let (http, path) = (http.clone(), file(dir, t));
+            let (http, path, old) = (http.clone(), file(dir, t), old_file(dir, t));
             running.spawn(async move {
                 // Ohne Kachel (Meer) gibt es dort keine Namen
                 let names = match fetch(&http, &url).await? {
@@ -175,6 +212,7 @@ async fn download(base: &str, dir: &Path, tiles: &BTreeSet<Tile>) -> anyhow::Res
                 let part = path.with_extension("part");
                 tokio::fs::write(&part, serde_json::to_vec(&names)?).await?;
                 tokio::fs::rename(&part, &path).await?;
+                let _ = tokio::fs::remove_file(&old).await;
                 anyhow::Ok(())
             });
         }
@@ -202,7 +240,7 @@ async fn fetch(http: &reqwest::Client, url: &str) -> anyhow::Result<Option<Vec<u
     Ok(Some(out))
 }
 
-// Mapbox Vector Tile (Protobuf), nur was hier nötig ist: benannte Punkte der Ebenen `place` und `mountain_peak`.
+// Mapbox Vector Tile (Protobuf), nur was hier nötig ist: benannte Punkte der Ebenen `place`, `mountain_peak` und `poi`.
 
 struct Reader<'a>(&'a [u8]);
 
@@ -287,10 +325,9 @@ fn layer(b: &[u8], (tx, ty): Tile, out: &mut Vec<Named>) -> anyhow::Result<()> {
             _ => {}
         }
     }
-    if name != b"place" && name != b"mountain_peak" {
+    if ![&b"place"[..], b"mountain_peak", b"poi"].contains(&name) {
         return Ok(());
     }
-    // Textwert eines Merkmals; Zahlen und Wahrheitswerte braucht hier niemand
     let text = |i: u64| -> Option<String> {
         let mut r = Reader(values.get(usize::try_from(i).ok()?)?);
         while let Ok(Some((no, f))) = r.field() {
@@ -299,6 +336,18 @@ fn layer(b: &[u8], (tx, ty): Tile, out: &mut Vec<Named>) -> anyhow::Result<()> {
             }
         }
         None
+    };
+    // Zahlenwert eines Merkmals (Gleitkomma, ganzzahlig oder im Zickzack-Format)
+    let number = |i: u64| -> Option<f64> {
+        let mut r = Reader(values.get(usize::try_from(i).ok()?)?);
+        match r.field().ok()?? {
+            (2, Field::Bytes(v)) => Some(f32::from_le_bytes(v.try_into().ok()?).into()),
+            (3, Field::Bytes(v)) => Some(f64::from_le_bytes(v.try_into().ok()?)),
+            (4 | 5, Field::Number(v)) => Some(v as i64 as f64),
+            (6, Field::Number(v)) => Some(((v >> 1) as i64 ^ -((v & 1) as i64)) as f64),
+            _ => None,
+        }
+        .filter(|v| (-500.0..9000.0).contains(v))
     };
     for f in features {
         let (mut tags, mut geometry) = (Vec::new(), Vec::new());
@@ -310,16 +359,18 @@ fn layer(b: &[u8], (tx, ty): Tile, out: &mut Vec<Named>) -> anyhow::Result<()> {
                 _ => {}
             }
         }
-        let tag = |key: &[u8]| {
+        let value = |key: &[u8]| {
             tags.as_chunks::<2>()
                 .0
                 .iter()
                 .find(|t| usize::try_from(t[0]).ok().and_then(|k| keys.get(k)).is_some_and(|k| *k == key))
-                .and_then(|t| text(t[1]))
+                .map(|t| t[1])
         };
+        let tag = |key: &[u8]| value(key).and_then(text);
         // Erster Punkt: Befehl MoveTo, dann x und y im Zickzack-Format
         let [cmd, x, y, ..] = geometry[..] else { continue };
         let (Some(name), Some(class)) = (tag(b"name"), tag(b"class")) else { continue };
+        let class = kind(class, tag(b"subclass"));
         if cmd & 7 != 1 || name.trim().is_empty() || radius_m(&class).is_none() {
             continue;
         }
@@ -332,6 +383,7 @@ fn layer(b: &[u8], (tx, ty): Tile, out: &mut Vec<Named>) -> anyhow::Result<()> {
             class,
             lat: round((std::f64::consts::PI * (1.0 - 2.0 * v)).sinh().atan().to_degrees()),
             lon: round(u * 360.0 - 180.0),
+            ele: value(b"ele").and_then(number),
         });
     }
     Ok(())
@@ -346,6 +398,16 @@ mod tests {
         assert_eq!(tile_of(47.0, 11.0), (8692, 5762));
         assert_eq!(tile_of(0.0, -180.0), (0, 8192));
         assert_eq!(tile_of(89.9, 180.0), (16383, 0));
+    }
+
+    #[test]
+    fn start_and_finish_bring_their_neighbours() {
+        let t = tiles_for(&[(47.0, 11.0), (47.0, 11.05), (47.0, 11.1)]);
+        assert!(t.contains(&(8691, 5761)) && t.contains(&tile_of(47.0, 11.05)));
+        assert_eq!(t.len(), 19);
+        // am Rand der Karte geht es auf der anderen Seite weiter
+        assert!(tiles_for(&[(0.0, -180.0)]).contains(&(16383, 8192)));
+        assert!(tiles_for(&[]).is_empty());
     }
 
     #[test]
