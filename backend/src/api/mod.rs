@@ -127,6 +127,8 @@ pub fn router(state: AppState) -> Router {
         .route("/stats/periods", get(stats::periods))
         .route("/map/activities", get(map::activities))
         .route("/map/segments", get(map::segments))
+        .route("/map/relief", get(map::relief))
+        .route("/map/tiles/{z}/{x}/{y}", get(map::tile))
         .route("/segments", get(segments::list))
         .route("/segments/from-activity", post(segments::create))
         .route("/segments/similar", post(segments::similar))

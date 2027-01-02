@@ -170,6 +170,9 @@ static HTTP: OnceLock<reqwest::Client> = OnceLock::new();
 /// Nur ein Ladevorgang zugleich: hält die Obergrenze ein und lädt nichts doppelt.
 static LOADING: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(Default::default);
 
+/// Höchstens [`PARALLEL`] Abrufe zugleich, auch wenn Namen und Kartenbild gleichzeitig laden.
+static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(PARALLEL);
+
 fn http() -> anyhow::Result<reqwest::Client> {
     Ok(match HTTP.get() {
         Some(c) => c.clone(),
@@ -189,12 +192,7 @@ async fn download(base: &str, dir: &Path, tiles: &BTreeSet<Tile>) -> anyhow::Res
     }
     ensure!(missing.len() <= MAX_TILES, "{} Kacheln sind zu viele für einen Abruf", missing.len());
     tokio::fs::create_dir_all(dir).await.with_context(|| format!("{} nicht anlegbar", dir.display()))?;
-    let http = http()?;
-    // Die Adresse der Kacheln enthält den Stand der Daten und steht darum im TileJSON
-    let meta: Value =
-        serde_json::from_slice(&fetch(&http, base).await?.context("Kachelverzeichnis fehlt")?).context("Kachelverzeichnis unlesbar")?;
-    let template = meta["tiles"][0].as_str().context("Kachelverzeichnis ohne Adresse")?.to_string();
-    ensure!(crate::config::outbound_url_ok(&template), "Kacheladresse ohne https://");
+    let template = tile_template(base).await?;
     tracing::info!(kacheln = missing.len(), "Namen für das Höhenprofil werden geladen");
     let mut queue = missing.into_iter();
     let mut running = tokio::task::JoinSet::new();
@@ -202,10 +200,10 @@ async fn download(base: &str, dir: &Path, tiles: &BTreeSet<Tile>) -> anyhow::Res
         while running.len() < PARALLEL {
             let Some(t) = queue.next() else { break };
             let url = template.replace("{z}", &ZOOM.to_string()).replace("{x}", &t.0.to_string()).replace("{y}", &t.1.to_string());
-            let (http, path, old) = (http.clone(), file(dir, t), old_file(dir, t));
+            let (path, old) = (file(dir, t), old_file(dir, t));
             running.spawn(async move {
                 // Ohne Kachel (Meer) gibt es dort keine Namen
-                let names = match fetch(&http, &url).await? {
+                let names = match fetch(&url).await? {
                     Some(b) => decode(&b, t).with_context(|| format!("Kachel {ZOOM}/{}/{} unlesbar", t.0, t.1))?,
                     None => Vec::new(),
                 };
@@ -223,9 +221,19 @@ async fn download(base: &str, dir: &Path, tiles: &BTreeSet<Tile>) -> anyhow::Res
     }
 }
 
+/// Adresse der Kacheln mit `{z}`, `{x}` und `{y}`. Sie enthält den Stand der Daten und steht darum im TileJSON.
+pub(crate) async fn tile_template(base: &str) -> anyhow::Result<String> {
+    let meta: Value =
+        serde_json::from_slice(&fetch(base).await?.context("Kachelverzeichnis fehlt")?).context("Kachelverzeichnis unlesbar")?;
+    let template = meta["tiles"][0].as_str().context("Kachelverzeichnis ohne Adresse")?.to_string();
+    ensure!(crate::config::outbound_url_ok(&template), "Kacheladresse ohne https://");
+    Ok(template)
+}
+
 /// Inhalt einer Adresse, `None` bei 204 oder 404.
-async fn fetch(http: &reqwest::Client, url: &str) -> anyhow::Result<Option<Vec<u8>>> {
-    let resp = http.get(url).send().await.map_err(reqwest::Error::without_url)?;
+pub(crate) async fn fetch(url: &str) -> anyhow::Result<Option<Vec<u8>>> {
+    let _slot = SLOTS.acquire().await?;
+    let resp = http()?.get(url).send().await.map_err(reqwest::Error::without_url)?;
     if matches!(resp.status().as_u16(), 204 | 404) {
         return Ok(None);
     }

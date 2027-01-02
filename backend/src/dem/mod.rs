@@ -136,6 +136,63 @@ pub fn sample(dir: &Path, sections: &[Vec<Point>]) -> anyhow::Result<Vec<Vec<Opt
     Ok(out)
 }
 
+/// Rechteckiger Ausschnitt in Grad mit einem Raster, dessen äußere Punkte auf dem Rand liegen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Area {
+    pub west: f64,
+    pub south: f64,
+    pub east: f64,
+    pub north: f64,
+    /// Je mindestens 2.
+    pub columns: usize,
+    pub rows: usize,
+}
+
+impl Area {
+    /// Die letzte Zeile und Spalte liegen genau auf dem Rand: gerundet fielen sie sonst in eine Nachbarkachel.
+    fn lat(&self, row: usize) -> f64 {
+        if row + 1 == self.rows {
+            return self.south;
+        }
+        self.north - (self.north - self.south) * row as f64 / (self.rows - 1) as f64
+    }
+
+    fn lon(&self, column: usize) -> f64 {
+        if column + 1 == self.columns {
+            return self.east;
+        }
+        self.west + (self.east - self.west) * column as f64 / (self.columns - 1) as f64
+    }
+
+    pub fn tiles(&self) -> BTreeSet<TileKey> {
+        let (a, b) = (TileKey::of(self.south, self.west), TileKey::of(self.north, self.east));
+        (a.lat..=b.lat).flat_map(|lat| (a.lon..=b.lon).map(move |lon| TileKey { lat, lon })).collect()
+    }
+}
+
+/// Höhen im Raster in ganzen Metern, zeilenweise von Nordwest; ohne Wert (Meer) und darunter 0. Kachel für Kachel,
+/// damit nie mehr als eine entpackt im Speicher liegt. Liest Dateien: im Blocking-Thread aufrufen.
+pub fn grid(dir: &Path, area: &Area) -> anyhow::Result<Vec<i32>> {
+    let mut out = vec![0; area.columns * area.rows];
+    for key in area.tiles() {
+        let f = key.file(dir);
+        if !f.is_file() {
+            continue;
+        }
+        let mut tile = cog::Tile::open(&f)?;
+        let columns: Vec<(usize, f64)> =
+            (0..area.columns).map(|c| (c, area.lon(c))).filter(|&(_, lon)| lon.floor() as i32 == key.lon).collect();
+        for r in (0..area.rows).filter(|&r| area.lat(r).floor() as i32 == key.lat) {
+            for &(c, lon) in &columns {
+                if let Some(h) = tile.sample(area.lat(r), lon)? {
+                    out[r * area.columns + c] = h.round().max(0.0) as i32;
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Gleitender Mittelwert über ±`window_m`/2 entlang der Strecke, je Abschnitt.
 pub fn smooth(sections: &[Vec<Point>], raw: &[Vec<Option<f64>>], window_m: f64) -> Vec<Vec<Option<f64>>> {
     let half = window_m / 2.0;
