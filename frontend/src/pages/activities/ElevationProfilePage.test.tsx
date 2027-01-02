@@ -245,6 +245,26 @@ it("nennt beim Zeigen Stelle, Höhe und Steigung", async () => {
   expect(screen.queryByTestId("profile-tip")).toBeNull();
 });
 
+it("nennt Orte am Zeiger oben, wo sie nicht schon stehen", async () => {
+  answer = { status: "ok", places: [{ name: "Beispielpass", class: "saddle", lat: 47 + 500 * 0.00009, lon: 11 }] };
+  const { unmount } = open(points());
+  await ready();
+  expect(await screen.findByText("Beispielpass", { selector: "text" })).toBeInTheDocument();
+  const point = (clientX: number) => fireEvent.pointerMove(screen.getByRole("img", { name: /Höhenprofil/ }), { clientX });
+  // Der Pass liegt bei 5 von 7 km und ist fest angeschrieben
+  point(708);
+  expect(screen.queryByTestId("profile-name")).toBeNull();
+  unmount();
+  open(points(), "/aktivitaeten/a1/3d?ansicht=beide");
+  await ready();
+  await waitFor(() => {
+    point(690);
+    expect(screen.getByTestId("profile-name")).toHaveTextContent("Beispielpass");
+  });
+  point(400);
+  expect(screen.queryByTestId("profile-name")).toBeNull();
+});
+
 it("kommt ohne Anstiege und ohne Höhen aus", async () => {
   const { unmount } = open(points(false));
   await ready();

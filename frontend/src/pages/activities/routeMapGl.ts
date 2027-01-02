@@ -365,9 +365,10 @@ export function createMapGl(canvas: HTMLCanvasElement): MapGl | null {
         // der Rand eines Stücks überdeckte sonst die Farbe des nächsten
         const near = (2.5 * grow) / e.scale + 6;
         gl.depthMask(false);
-        // Der breite Rand braucht bei flachem Blick mehr Abstand, sonst verschwindet seine untere Hälfte im Hang
-        if (m.mark) stroke(m.mark, 11 * grow, (5.5 * grow) / (e.scale * Math.sin(e.camera.tilt)) + 6, null);
         stroke(m.road, 4.6 * grow, near, colors.rim);
+        // Am ausgewählten Segment ist der dunkle Rand magenta, etwas breiter, damit er auch von weitem auffällt
+        // und bei flachem Blick weiter vor dem Hang, sonst verschwindet seine untere Hälfte darin
+        if (m.mark) stroke(m.mark, 5.6 * grow, (2.8 * grow) / (e.scale * Math.sin(e.camera.tilt)) + 6, null);
         stroke(m.road, 3 * grow, near, null);
         gl.depthMask(true);
       }
