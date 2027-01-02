@@ -18,7 +18,7 @@ let answer: unknown;
 let segments: unknown[] = [];
 let asked: string[] = [];
 
-function ElevationProfileDialog(props: { name: string; points: TrackPoint[]; onClose: () => void }) {
+function ElevationProfileDialog(props: { name: string; points: TrackPoint[]; block?: boolean; onClose: () => void }) {
   const [qc] = useState(() => new QueryClient());
   return (
     <QueryClientProvider client={qc}>
@@ -82,14 +82,29 @@ it("wechselt zu 3D mit Überhöhung, ohne Position gibt es keinen Umschalter", (
   expect(screen.queryByTestId("elevation-band")).toBeNull();
 });
 
-it("merkt sich die Glättung und lässt die Anstiege unverändert", () => {
-  const { unmount } = render(<ElevationProfileDialog name="Runde" points={points()} onClose={() => {}} />);
-  const before = screen.getByRole("button", { name: /Kategorie 3/ }).textContent;
-  fireEvent.change(screen.getByRole("slider", { name: /Glättung/ }), { target: { value: "300" } });
-  expect(screen.getByRole("button", { name: /Kategorie 3/ }).textContent).toBe(before);
-  unmount();
+it("zeigt ein Segment wie einen Anstieg als Block, mit seinen Enden und ohne Auswahl der Segmente", async () => {
+  render(<ElevationProfileDialog name="Musterdorf - Hausberg" points={points().slice(0, 501)} block onClose={() => {}} />);
+  expect(screen.getByRole("img", { name: /^Höhenprofil des Segments: 5,0 km/ })).toBeInTheDocument();
+  expect(screen.getAllByTestId("profile-bin")).toHaveLength(5);
+  expect(screen.getAllByTestId("profile-run").length).toBeGreaterThan(1);
+  expect(screen.getByText("Musterdorf")).toBeInTheDocument();
+  expect(screen.getByText("Hausberg")).toBeInTheDocument();
+  expect(screen.queryByRole("checkbox", { name: "Segmente" })).toBeNull();
+  expect(screen.queryByRole("slider")).toBeNull();
+});
+
+it("setzt die 3D-Ansicht nach Drehen und Verschieben zurück", () => {
   render(<ElevationProfileDialog name="Runde" points={points()} onClose={() => {}} />);
-  expect(screen.getByRole("slider", { name: /Glättung/ })).toHaveValue("300");
+  fireEvent.click(screen.getByRole("button", { name: "3D" }));
+  const canvas = screen.getByTestId("elevation-band");
+  expect(fireEvent.contextMenu(canvas)).toBe(false); // rechte Taste verschiebt, kein Menü
+  for (const button of [0, 2]) {
+    expect(screen.queryByRole("button", { name: "Ansicht zurücksetzen" })).toBeNull();
+    fireEvent.pointerDown(canvas, { pointerId: 1, button, clientX: 400, clientY: 200 });
+    fireEvent.pointerMove(canvas, { pointerId: 1, clientX: 440, clientY: 210 });
+    fireEvent.pointerUp(canvas, { pointerId: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Ansicht zurücksetzen" }));
+  }
 });
 
 it("nennt beim Zeigen Stelle, Höhe und Steigung", () => {

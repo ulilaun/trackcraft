@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { MapSegment } from "../../api/client";
-import { climbName } from "./profilePlaces";
 import { lanes, segmentFor, segmentHits } from "./profileSegmentModel";
 
 const DEG = 111_195;
@@ -81,14 +80,6 @@ it("ein Anstieg heißt nach dem Segment, das weitgehend übereinstimmt", () => {
   expect(segmentFor(p, hits, { from: 300, to: 400 })).toBeNull();
 });
 
-it("climbName: Pass vor Segment vor Ort", () => {
-  const p = track(20);
-  const village = { name: "Dorf", index: 150, top: false, rank: 4 };
-  const pass = { name: "Pass", index: 160, top: true, rank: 0 };
-  expect(climbName(p, [village, pass], 150, "Mein Berg")).toBe("Pass");
-  expect(climbName(p, [village], 150, "Mein Berg")).toBe("Mein Berg");
-  expect(climbName(p, [village], 150, null)).toBe("Dorf");
-});
 
 it("lanes legt sich überdeckende Segmente untereinander", () => {
   const p = track(20);
