@@ -121,8 +121,19 @@ function HeightLines({ lines, x0, x1 }: { lines: { e: number; y: number }[]; x0:
 const MIN_RUN_PX = 8;
 const cellM = (spanM: number, px: number) => Math.max(GRADE_CELL_M, (spanM / Math.max(px, 1)) * MIN_RUN_PX);
 
+/** So weit ragt der Strich am Zeiger über die Straße; an einem benannten Ort reicht er hinauf bis zum Namen. */
+const ABOVE_ROAD_PX = 14;
+/** So nah am Zeiger liegt ein benannter Ort, damit sein Name erscheint. */
+const NAME_REACH_PX = 12;
+
+/** Benannter Ort, der nicht fest angeschrieben ist. */
+interface NamedPoint {
+  index: number;
+  name: string;
+}
+
 /** Zeichenfläche mit Fadenkreuz: Zeigen oder Wischen nennt Stelle, Höhe und Steigung. */
-function Stage({ pts, ele, width, height, cursor: at, onCursor: setAt, frame: f, label, children }: ViewProps & { frame: Frame; label: string; children: ReactNode }) {
+function Stage({ pts, ele, width, height, cursor: at, onCursor: setAt, frame: f, label, named, nameY, children }: ViewProps & { frame: Frame; label: string; named: readonly NamedPoint[]; /** Grundlinie des Namens am Zeiger. */ nameY: number; children: ReactNode }) {
   const span = pts[f.to]!.d - pts[f.from]!.d;
   const move = (e: PointerEvent<SVGSVGElement>) => {
     const px = e.clientX - e.currentTarget.getBoundingClientRect().left;
@@ -132,6 +143,11 @@ function Stage({ pts, ele, width, height, cursor: at, onCursor: setAt, frame: f,
   };
   const i = at != null && at >= f.from && at <= f.to ? at : null;
   const x = i == null ? 0 : f.x(pts[i]!.d);
+  const away = (n: NamedPoint) => Math.abs(f.x(pts[n.index]!.d) - x);
+  const here = i == null ? null : named.reduce<NamedPoint | null>((best, n) => (away(n) <= NAME_REACH_PX && (!best || away(n) < away(best)) ? n : best), null);
+  const name = here && shorten(here.name, Math.floor(width / 9));
+  // Am Rand rückt der Name herein, statt abgeschnitten zu werden
+  const half = name ? textWidth(name, 14) / 2 + 6 : 0;
   // Auf langen Strecken deckt ein Bildpunkt viele Meter ab; die Steigung gilt dann für das sichtbare Stück.
   const grade = i == null ? 0 : gradeAt(pts, ele, i, Math.max(GRADE_CELL_M / 2, span / 300));
   return (
@@ -150,8 +166,13 @@ function Stage({ pts, ele, width, height, cursor: at, onCursor: setAt, frame: f,
         {children}
         {i != null && (
           <g pointerEvents="none">
-            <line x1={x} x2={x} y1={f.top - 14} y2={height - f.bottom} stroke="var(--color-selected)" strokeWidth={1.5} />
+            <line x1={x} x2={x} y1={name ? nameY + 5 : f.y(ele[i]!) - ABOVE_ROAD_PX} y2={height - f.bottom} stroke="var(--color-selected)" strokeWidth={1.5} />
             <circle cx={x} cy={f.y(ele[i]!)} r={5.5} fill="var(--color-selected)" stroke="var(--tc-card)" strokeWidth={2} />
+            {name && (
+              <text data-testid="profile-name" x={Math.min(Math.max(x, half), width - half)} y={nameY} textAnchor="middle" fontSize={14} fontWeight={700} fill="var(--tc-text)" stroke="var(--tc-card)" strokeWidth={4} strokeLinejoin="round" paintOrder="stroke">
+                {name}
+              </text>
+            )}
           </g>
         )}
       </svg>
@@ -168,22 +189,8 @@ function Stage({ pts, ele, width, height, cursor: at, onCursor: setAt, frame: f,
   );
 }
 
-/** Name des ausgewählten Segments oben in seiner Fläche; ist sie schmaler als der Name, steht er über sie hinaus. */
-function AreaName({ name, x, y, x0, x1 }: { name: string; x: number; y: number; x0: number; x1: number }) {
-  const half = textWidth(name, 13) / 2 + 9;
-  const mid = Math.min(Math.max(x, x0 + half), x1 - half);
-  return (
-    <g pointerEvents="none" data-testid="profile-segment-name">
-      <rect x={mid - half} y={y} width={2 * half} height={20} rx={4} fill="var(--color-selected)" />
-      <text x={mid} y={y + 14.5} textAnchor="middle" fill="#fff" fontWeight={700} fontSize={13}>
-        {name}
-      </text>
-    </g>
-  );
-}
-
 /** Ganze Strecke: Silhouette mit Kilometerleiste, Anstiege farbig nach Steigung, Kategorien darüber. */
-export function RouteView(props: ViewProps & { climbs: Climb[]; start: string | null; finish: string | null; highlight?: { name: string; from: number; to: number } | null }) {
+export function RouteView(props: ViewProps & { climbs: Climb[]; start: string | null; finish: string | null; highlight?: { from: number; to: number } | null }) {
   const { pts, ele, width, height, climbs, places, start, finish, highlight, flat = false } = props;
   const id = useId();
   const compact = width < COMPACT_BELOW;
@@ -295,15 +302,23 @@ export function RouteView(props: ViewProps & { climbs: Climb[]; start: string | 
       const x = frame.x(fromDistance(k * kmStep));
       if (x > side + 34 && x < end - 74 && taken.every((u) => Math.abs(u - x) >= 38)) ticks.push(k * kmStep);
     }
-    return { frame, outline, edges, marks, labels, peaks, startName, finishName, ticks, digits: kmStep < 1 ? Math.ceil(-Math.log10(kmStep)) : 0, scale: flat ? heightLines(frame, base, hi) : [] };
+    // Was nicht fest angeschrieben ist, nennt der Zeiger
+    const written = new Set([...labels.map((l) => l.index), ...marks.flatMap((m) => (m.name && (m.text || m.bare) ? [m.c.to] : []))]);
+    const named: NamedPoint[] = [
+      ...(flat && start ? [{ index: 0, name: start }] : []),
+      ...climbs.flatMap((c) => (c.name ? [{ index: c.to, name: c.name }] : [])),
+      ...stations(pts, ele, places, 0, last, []).map((p) => ({ index: p.index, name: p.name })),
+      ...(flat && finish ? [{ index: last, name: finish }] : []),
+    ].filter((n) => !written.has(n.index) && !marks.some((m) => m.name === n.name && written.has(m.c.to) && Math.abs(pts[m.c.to]!.d - pts[n.index]!.d) <= NEAR_MARK_M));
+    return { frame, named, outline, edges, marks, labels, peaks, startName, finishName, ticks, digits: kmStep < 1 ? Math.ceil(-Math.log10(kmStep)) : 0, scale: flat ? heightLines(frame, base, hi) : [] };
   }, [pts, ele, climbs, places, start, finish, width, height, compact, flat, last, total]);
-  const { frame, outline, edges, marks, labels, peaks, startName, finishName, ticks, digits, scale } = model;
+  const { frame, named, outline, edges, marks, labels, peaks, startName, finishName, ticks, digits, scale } = model;
   const bar = height - frame.bottom;
   const x0 = frame.left;
   const x1 = width - frame.right;
   const areaTop = flat ? 1 : 48;
   return (
-    <Stage {...props} frame={frame} label={t("elevationProfile.route.aria", { length: distWithUnit(total, 1), count: climbs.length })}>
+    <Stage {...props} frame={frame} named={named} nameY={flat ? 14 : 62} label={t("elevationProfile.route.aria", { length: distWithUnit(total, 1), count: climbs.length })}>
       <BodyGradient id={id} />
       <path d={`M${x0} ${bar}L${path(outline)}V${bar}Z`} fill={`url(#${id})`} />
       <rect x={x0} y={bar} width={x1 - x0} height={30} fill="var(--tc-profile-bar)" />
@@ -383,7 +398,6 @@ export function RouteView(props: ViewProps & { climbs: Climb[]; start: string | 
           {distWithUnit(total, 1)}
         </text>
       </g>
-      {highlight && <AreaName name={shorten(highlight.name, Math.floor((x1 - x0) / 9))} x={(frame.x(pts[highlight.from]!.d) + frame.x(pts[highlight.to]!.d)) / 2} y={areaTop} x0={x0} x1={x1} />}
     </Stage>
   );
 }
@@ -419,7 +433,7 @@ export function BlockView(props: ViewProps & { block: Block }) {
     const frame: Frame = {
       left,
       right,
-      top: flat ? 30 : compact ? 110 : 96,
+      top: flat ? 40 : compact ? 110 : 96,
       bottom: 32,
       from,
       to,
@@ -455,7 +469,11 @@ export function BlockView(props: ViewProps & { block: Block }) {
   const topX = x1 - dx / 2;
   // Orte unterwegs, auf der Mitte der Straße; der Platz oben rechts gehört dem Gipfel
   const between: UprightLabel[] = [];
-  for (const p of flat ? [] : stations(pts, ele, places, from, to, [footName, topName])) {
+  const along = stations(pts, ele, places, from, to, [footName, topName]);
+  const named: NamedPoint[] = along.map((p) => ({ index: p.index, name: p.name }));
+  const unnamed = [t("elevationProfile.foot"), t("elevationProfile.summit"), t("elevationProfile.start"), t("elevationProfile.finish")];
+  if (flat) named.push(...[{ index: from, name: footName }, { index: to, name: topName }].filter((n) => !unnamed.includes(n.name)));
+  for (const p of flat ? [] : along) {
     const [px, py] = front[p.index - from]!;
     const x = px - dx / 2;
     const y = front.reduce((m, [u, v]) => (Math.abs(u - dx - x) < 9 ? Math.min(m, v - dy) : m), py - dy / 2) - 13;
@@ -465,11 +483,14 @@ export function BlockView(props: ViewProps & { block: Block }) {
     const end = y - textWidth(`${text} ${name}`);
     if ((end < 60 && x > topX - 200) || Math.abs(x - topX) < 14 || Math.abs(x - labelX) < 18 || between.some((b) => Math.abs(b.x - x) < 18)) continue;
     between.push({ x, y, height: text, name, bold: p.top });
+    named.splice(named.findIndex((n) => n.index === p.index), 1);
   }
   return (
     <Stage
       {...props}
       frame={frame}
+      named={named}
+      nameY={flat ? 13 : 70}
       label={t(block.positioned ? "elevationProfile.climb.aria" : "elevationProfile.segment.aria", { length: distWithUnit(lengthM, 1), height: meters(heightM), grade: num(gradePct, 1) })}
     >
       <BodyGradient id={id} />

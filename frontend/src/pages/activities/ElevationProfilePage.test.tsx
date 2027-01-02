@@ -245,6 +245,26 @@ it("nennt beim Zeigen Stelle, Höhe und Steigung", async () => {
   expect(screen.queryByTestId("profile-tip")).toBeNull();
 });
 
+it("nennt Orte am Zeiger oben, wo sie nicht schon stehen", async () => {
+  answer = { status: "ok", places: [{ name: "Beispielpass", class: "saddle", lat: 47 + 500 * 0.00009, lon: 11 }] };
+  const { unmount } = open(points());
+  await ready();
+  expect(await screen.findByText("Beispielpass", { selector: "text" })).toBeInTheDocument();
+  const point = (clientX: number) => fireEvent.pointerMove(screen.getByRole("img", { name: /Höhenprofil/ }), { clientX });
+  // Der Pass liegt bei 5 von 7 km und ist fest angeschrieben
+  point(708);
+  expect(screen.queryByTestId("profile-name")).toBeNull();
+  unmount();
+  open(points(), "/aktivitaeten/a1/3d?ansicht=beide");
+  await ready();
+  await waitFor(() => {
+    point(690);
+    expect(screen.getByTestId("profile-name")).toHaveTextContent("Beispielpass");
+  });
+  point(400);
+  expect(screen.queryByTestId("profile-name")).toBeNull();
+});
+
 it("kommt ohne Anstiege und ohne Höhen aus", async () => {
   const { unmount } = open(points(false));
   await ready();
@@ -294,7 +314,7 @@ it.each([
   expect(screen.getByText("Start")).toBeInTheDocument();
 });
 
-it("zeigt Segmente in einer Zeile, nennt das ausgewählte im Profil und führt zu seiner Seite", async () => {
+it("zeigt Segmente in einer Zeile, nennt das ausgewählte darunter und führt zu seiner Seite", async () => {
   // 47,009° bis 47,045° auf 11° O: der Anstieg von Kilometer 1 bis 5
   segments = [
     { id: "s1", name: "Mein Hausberg", kind: "segment", sport_class: "cycling", length_m: 4000, lines: ["gm|}G_mcbA_`F?"] },
@@ -309,7 +329,7 @@ it("zeigt Segmente in einer Zeile, nennt das ausgewählte im Profil und führt z
   expect(bar()).toHaveAttribute("aria-pressed", "true");
   expect(where()).toBe("/aktivitaeten/a1/3d?segment=s1");
   expect(screen.getByTestId("profile-segment")).toBeInTheDocument();
-  expect(screen.getByTestId("profile-segment-name")).toHaveTextContent("Mein Hausberg");
+  expect(screen.getByText("Mein Hausberg", { selector: "p span" })).toBeInTheDocument();
   expect(screen.getByText(/4,0 km, Ø 8,0 %, von 1,0 km bis 5,0 km/)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Zur Segmentseite" })).toHaveAttribute("href", "/segmente/s1");
   // Mit der Maus wählt jedes weitere Antippen das nächste der übereinanderliegenden, danach keines
