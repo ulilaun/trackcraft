@@ -121,6 +121,9 @@ function HeightLines({ lines, x0, x1 }: { lines: { e: number; y: number }[]; x0:
 const MIN_RUN_PX = 8;
 const cellM = (spanM: number, px: number) => Math.max(GRADE_CELL_M, (spanM / Math.max(px, 1)) * MIN_RUN_PX);
 
+/** So weit ragt der Strich am Zeiger über die Straße. */
+const ABOVE_ROAD_PX = 14;
+
 /** Zeichenfläche mit Fadenkreuz: Zeigen oder Wischen nennt Stelle, Höhe und Steigung. */
 function Stage({ pts, ele, width, height, cursor: at, onCursor: setAt, frame: f, label, children }: ViewProps & { frame: Frame; label: string; children: ReactNode }) {
   const span = pts[f.to]!.d - pts[f.from]!.d;
@@ -150,7 +153,7 @@ function Stage({ pts, ele, width, height, cursor: at, onCursor: setAt, frame: f,
         {children}
         {i != null && (
           <g pointerEvents="none">
-            <line x1={x} x2={x} y1={f.top - 14} y2={height - f.bottom} stroke="var(--color-selected)" strokeWidth={1.5} />
+            <line x1={x} x2={x} y1={f.y(ele[i]!) - ABOVE_ROAD_PX} y2={height - f.bottom} stroke="var(--color-selected)" strokeWidth={1.5} />
             <circle cx={x} cy={f.y(ele[i]!)} r={5.5} fill="var(--color-selected)" stroke="var(--tc-card)" strokeWidth={2} />
           </g>
         )}
@@ -168,22 +171,8 @@ function Stage({ pts, ele, width, height, cursor: at, onCursor: setAt, frame: f,
   );
 }
 
-/** Name des ausgewählten Segments oben in seiner Fläche; ist sie schmaler als der Name, steht er über sie hinaus. */
-function AreaName({ name, x, y, x0, x1 }: { name: string; x: number; y: number; x0: number; x1: number }) {
-  const half = textWidth(name, 13) / 2 + 9;
-  const mid = Math.min(Math.max(x, x0 + half), x1 - half);
-  return (
-    <g pointerEvents="none" data-testid="profile-segment-name">
-      <rect x={mid - half} y={y} width={2 * half} height={20} rx={4} fill="var(--color-selected)" />
-      <text x={mid} y={y + 14.5} textAnchor="middle" fill="#fff" fontWeight={700} fontSize={13}>
-        {name}
-      </text>
-    </g>
-  );
-}
-
 /** Ganze Strecke: Silhouette mit Kilometerleiste, Anstiege farbig nach Steigung, Kategorien darüber. */
-export function RouteView(props: ViewProps & { climbs: Climb[]; start: string | null; finish: string | null; highlight?: { name: string; from: number; to: number } | null }) {
+export function RouteView(props: ViewProps & { climbs: Climb[]; start: string | null; finish: string | null; highlight?: { from: number; to: number } | null }) {
   const { pts, ele, width, height, climbs, places, start, finish, highlight, flat = false } = props;
   const id = useId();
   const compact = width < COMPACT_BELOW;
@@ -383,7 +372,6 @@ export function RouteView(props: ViewProps & { climbs: Climb[]; start: string | 
           {distWithUnit(total, 1)}
         </text>
       </g>
-      {highlight && <AreaName name={shorten(highlight.name, Math.floor((x1 - x0) / 9))} x={(frame.x(pts[highlight.from]!.d) + frame.x(pts[highlight.to]!.d)) / 2} y={areaTop} x0={x0} x1={x1} />}
     </Stage>
   );
 }
