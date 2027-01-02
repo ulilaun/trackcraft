@@ -152,6 +152,7 @@ export function MapPage() {
             <OverviewMap
               shapes={shapes}
               view={sel.view}
+              grouped={activities}
               viewKey={path ?? ""}
               fitKey={fitKey}
               highlight={highlight}

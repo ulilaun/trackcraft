@@ -612,6 +612,7 @@
   "map.view": "Display",
   "map.overview": "Overview",
   "map.heatmap": "Heatmap",
+  "map.ring": "{activities} ({sports}): zoom in",
   "map.fitAll": "Show all",
   "map.inView": "{n} of {total} in the map section",
   "map.legend": "Activities per spot",

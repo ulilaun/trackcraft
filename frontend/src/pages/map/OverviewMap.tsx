@@ -6,6 +6,7 @@ import { t, tn } from "../../i18n";
 import { num } from "../../utils/format";
 import { addFullscreenControl } from "../activities/mapFullscreen";
 import { LinesLayer } from "./linesLayer";
+import { RingsLayer } from "./ringsLayer";
 import { RAMPS, rampCss, union, unproject, type Box, type MapView, type Shape } from "./mapModel";
 
 /** Violett mit weißem Rand: hebt sich von allen Sportklassen und beiden Farbverläufen ab. */
@@ -17,6 +18,8 @@ let last: { key: string; center: L.LatLng; zoom: number } | null = null;
 interface Props {
   shapes: Shape[];
   view: MapView;
+  /** In der Übersicht Kreise statt vieler Linien (RFC-0020 „Übersicht“). */
+  grouped: boolean;
   /** Auswahl als Text; dieselbe Auswahl stellt den letzten Ausschnitt wieder her. */
   viewKey: string;
   /** Ändert sich der Wert, passt die Karte alles ein. */
@@ -29,7 +32,7 @@ interface Props {
 }
 
 /** Große Karte der Seite Karte (#113) mit allen Linien, Heatmap-Legende und Vollbild. */
-export function OverviewMap({ shapes, view, viewKey, fitKey, highlight, tileUrl, attribution, onView }: Props) {
+export function OverviewMap({ shapes, view, grouped, viewKey, fitKey, highlight, tileUrl, attribution, onView }: Props) {
   const frame = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<L.Map | null>(null);
@@ -76,8 +79,15 @@ export function OverviewMap({ shapes, view, viewKey, fitKey, highlight, tileUrl,
   }, [map, onView]);
 
   useEffect(() => {
-    layer.current?.setData({ shapes, view, dark });
-  }, [map, shapes, view, dark]);
+    if (!map || !grouped || view !== "overview") {
+      layer.current?.setData({ shapes, view, dark });
+      return;
+    }
+    const rings = new RingsLayer(shapes, (lines) => layer.current?.setData({ shapes: lines, view, dark })).addTo(map);
+    return () => {
+      rings.remove();
+    };
+  }, [map, shapes, view, grouped, dark]);
 
   // Einpassen beim ersten Laden (außer der Ausschnitt ist gemerkt) und auf Wunsch. Ein geänderter Filter behält den Ausschnitt.
   useEffect(() => {
