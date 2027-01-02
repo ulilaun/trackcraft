@@ -172,3 +172,17 @@ it("behält die Auswahl nach „Zurück“ aus einer Aktivität", async () => {
   expect(await screen.findByText("1 ausgewählt")).toBeInTheDocument();
   expect([...map.selected]).toEqual(["z"]);
 });
+
+it("macht mit Zurück Ansicht und Filter einzeln rückgängig, gleiche Wahl zählt nicht", async () => {
+  open();
+  await screen.findByTestId("map");
+  fireEvent.click(screen.getByRole("button", { name: "Heatmap" }));
+  fireEvent.click(screen.getByRole("button", { name: "Gesamt" }));
+  fireEvent.click(screen.getByRole("button", { name: "Gesamt" }));
+  const address = screen.getByTestId("address");
+  expect(address).toHaveTextContent("/karte?ansicht=heatmap&zeitraum=alle");
+  fireEvent.click(screen.getByText("Browser zurück"));
+  expect(address).toHaveTextContent(/^\/karte\?ansicht=heatmap$/);
+  fireEvent.click(screen.getByText("Browser zurück"));
+  expect(address).toHaveTextContent(/^\/karte$/);
+});

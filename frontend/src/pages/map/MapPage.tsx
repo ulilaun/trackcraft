@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useLocation, useNavigationType, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigationType } from "react-router-dom";
 import { ChevronRight, Maximize } from "lucide-react";
 import { apiGet, type MapActivitiesResponse, type MapSegmentsResponse, type SportClass } from "../../api/client";
 import { Card } from "../../components/Card";
@@ -9,6 +9,7 @@ import { Problem } from "../../components/Problem";
 import { SportFilterPill } from "../../components/SportFilterPill";
 import { ActivitySportIcon, SportIcon } from "../../components/SportIcon";
 import { useConfig } from "../../hooks/useConfig";
+import { useStepParams } from "../../hooks/useStepParams";
 import { t, tn, type TextKey } from "../../i18n";
 import { dateOnly, distWithUnit, duration, localDate, num } from "../../utils/format";
 import { PeriodFilter, usePickedSeason } from "../activities/PeriodFilter";
@@ -39,7 +40,7 @@ interface Entry {
 
 /** Seite Karte (#113, RFC-0020): alle Aktivitäten, Segmente oder Strecken auf einer Karte, daneben die Einträge im Ausschnitt. */
 export function MapPage() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useStepParams();
   const config = useConfig();
   const cfg = config.data?.data;
   const tz = cfg?.timezone;
@@ -47,7 +48,7 @@ export function MapPage() {
   const today = localDate(new Date(), tz);
   const thisYear = Number(today.slice(0, 4));
   const sel = readMap(params, thisYear);
-  const apply = (s: MapSelection) => setParams(writeMap(s, thisYear), { replace: true });
+  const apply = (s: MapSelection, replace = false) => setParams(writeMap(s, thisYear), { replace });
   const activities = sel.content === "activities";
 
   const { season, stale } = usePickedSeason(sel.period);
@@ -149,7 +150,7 @@ export function MapPage() {
               </div>
             )}
           </div>
-          {activities && <PeriodFilter period={sel.period} today={today} onChange={(period) => apply({ ...sel, period })} />}
+          {activities && <PeriodFilter period={sel.period} today={today} onChange={(period) => apply({ ...sel, period }, period.kind === "range" && sel.period.kind === "range")} />}
           <div className="flex flex-wrap items-center gap-1.5">
             <PeriodButton on={sel.sport === null} onClick={() => apply({ ...sel, sport: null, sub: null })}>
               {t("list.allData")}

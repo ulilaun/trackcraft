@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Check, ExternalLink, Hand, ListFilter, Pencil, SearchCheck, Tags, Trash2, Undo2 } from "lucide-react";
 import { ApiError, apiDelete, apiGet, apiPut, type Effort, type SegmentResponse, type SegmentTrackResponse, type TrackResponse } from "../../api/client";
 import { Card, KpiCard } from "../../components/Card";
@@ -11,6 +11,7 @@ import { Problem } from "../../components/Problem";
 import { SortTh } from "../../components/SortTh";
 import { ActivitySportIcon, SportIcon } from "../../components/SportIcon";
 import { useConfig } from "../../hooks/useConfig";
+import { useStepParams } from "../../hooks/useStepParams";
 import { t, tn, type TextKey } from "../../i18n";
 import { dateOnly, dist, distanceUnit, elev, elevationUnit, lengthText, num, segmentTime, shortLength, speed } from "../../utils/format";
 import { ActivityMap } from "../activities/ActivityMap";
@@ -47,7 +48,9 @@ import { EditedMark } from "../../components/EditedMark";
 export interface SegmentOrigin {
   from?: "list" | "activity" | "activities" | "map";
   activityId?: string;
-  /** Prüfmodus von der Seite aus geöffnet: „Fertig“ geht dann im Verlauf zurück. */
+  /** Eigene Schritte seit dem Öffnen (`useStepParams`) */
+  steps?: number;
+  /** Mit diesem Schritt begann der Prüfmodus: „Fertig“ geht dann im Verlauf zurück. */
   review?: boolean;
 }
 
@@ -73,18 +76,15 @@ export function SegmentDetailPage() {
   const [hover, setHover] = useState<number | null>(null);
   const [dialog, setDialog] = useState<"edit" | "delete" | "names" | "profile" | null>(null);
   // Zeitraum der Bestenliste in der Adresse (`jahr`, `saison`), damit er nach „Zurück“ aus einer Aktivität noch gilt
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useStepParams();
   const { year: pickedYear, season: pickedSeason } = readBoard(params);
-  const pickPeriod = (key: "jahr" | "saison" | null, value = "") =>
-    setParams(
-      (p) => {
-        p.delete("jahr");
-        p.delete("saison");
-        if (key) p.set(key, value);
-        return p;
-      },
-      { replace: true, state: location.state },
-    );
+  const pickPeriod = (key: "jahr" | "saison" | null, value = "") => {
+    const p = new URLSearchParams(params);
+    p.delete("jahr");
+    p.delete("saison");
+    if (key) p.set(key, value);
+    setParams(p, { state: { review: false } });
+  };
   const seasons = useSeasons();
   // Versuch unter der Maus, gemeinsam für Balken und Tabellenzeile
   const [hoverEffort, setHoverEffort] = useState<string | null>(null);
@@ -138,26 +138,16 @@ export function SegmentDetailPage() {
 
   // Prüfmodus (#90): nicht gewertete Versuche stehen nicht in der Liste, sondern lassen sich hier mit der Referenz vergleichen
   const review = params.get("pruefen") === "1";
-  const startReview = () =>
-    setParams(
-      (p) => {
-        p.set("pruefen", "1");
-        return p;
-      },
-      { state: { ...origin, review: true } satisfies SegmentOrigin },
-    );
-  const endReview = () => {
-    if (origin.review) return navigate(-1);
-    setParams(
-      (p) => {
-        p.delete("pruefen");
-        return p;
-      },
-      { replace: true, state: location.state },
-    );
+  const setReview = (on: boolean) => {
+    // Gleich nach dem Öffnen: den Schritt zurück. Nach einem anderen Zeitraum ein neuer Schritt, damit der Zeitraum bleibt.
+    if (!on && origin.review) return navigate(-1);
+    const p = new URLSearchParams(params);
+    if (on) p.set("pruefen", "1");
+    else p.delete("pruefen");
+    setParams(p, { state: { review: on } });
   };
-  // Dorthin, woher die Seite geöffnet wurde; der Prüfmodus liegt als eigener Schritt dazwischen.
-  const leave = () => navigate(origin.review ? -2 : -1);
+  // Dorthin, woher die Seite geöffnet wurde, an eigenen Schritten (Zeitraum, Prüfmodus) vorbei
+  const leave = () => navigate(-1 - (origin.steps ?? 0));
   const [picked, setPicked] = useState<string | null>(null);
   // Prüfliste: nicht gewertete und von Hand gewertete (zum Zurücknehmen, #97)
   const openEfforts = useMemo(
@@ -474,7 +464,7 @@ export function SegmentDetailPage() {
           <Card>
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <h2 className="flex-1 text-xs font-semibold uppercase tracking-wide text-muted">{t("segment.review.title")}</h2>
-              <button type="button" className={textButton} onClick={() => endReview()}>
+              <button type="button" className={textButton} onClick={() => setReview(false)}>
                 <Check size={14} />
                 {t("segment.review.done")}
               </button>
@@ -679,7 +669,7 @@ export function SegmentDetailPage() {
           <button
             type="button"
             className="mt-3 flex items-center gap-1.5 text-sm text-muted hover:text-accent"
-            onClick={() => startReview()}
+            onClick={() => setReview(true)}
           >
             <SearchCheck size={14} />
             {tn("segment.review.hint", notRankedCount)}

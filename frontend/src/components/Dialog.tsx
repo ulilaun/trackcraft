@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { t } from "../i18n";
+import { useDialogHistory } from "./dialogHistory";
 
 /**
- * Modales Fenster im Kachel-Design über der Seite. Escape und Antippen bzw. Klick auf den Hintergrund schließen,
+ * Modales Fenster im Kachel-Design über der Seite. Escape, Zurück im Browser und Antippen bzw. Klick auf den Hintergrund schließen,
  * solange `busy` nicht gesetzt ist. Höhe nach dem sichtbaren Bereich (`dvh`), Fuß mit den Knöpfen bleibt sichtbar. Eigenes Element statt `<dialog>`, weil jsdom `showModal` nicht kennt.
  */
 export function Dialog({
@@ -24,6 +25,7 @@ export function Dialog({
 }) {
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
+  useDialogHistory(onClose, busy);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

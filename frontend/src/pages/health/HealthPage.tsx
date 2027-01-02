@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
 import { Download, Pencil, Plus, RefreshCw } from "lucide-react";
 import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { apiGet, apiPost, type BodyMeasurement, type BodyMeasurementListResponse, type GarminStatusResponse } from "../../api/client";
@@ -11,6 +10,7 @@ import { MoreMenu } from "../../components/MoreMenu";
 import { PeriodButton } from "../../components/PeriodButton";
 import { Problem } from "../../components/Problem";
 import { useConfig } from "../../hooks/useConfig";
+import { useStepParams } from "../../hooks/useStepParams";
 import { t } from "../../i18n";
 import { dateOnly, dateTime, num } from "../../utils/format";
 import { saveFile } from "../activities/csvExport";
@@ -85,7 +85,7 @@ function ChartTip({ active, payload, byId, timeZone }: { active?: boolean; paylo
  * Kurve (höchstens zwei, zweite auf der rechten Achse, gestrichelt), Trend 7 Tage, darunter die neuesten Messungen.
  */
 export function HealthPage() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useStepParams();
   const period = readPeriod(params);
   const selected = readMetrics(params);
   const [trendOn, setTrendOn] = useState(true);
@@ -119,7 +119,7 @@ export function HealthPage() {
     else p.set("zeitraum", per);
     if (mets.join(",") === DEFAULT_METRICS.join(",")) p.delete("werte");
     else p.set("werte", mets.join(","));
-    setParams(p, { replace: true });
+    setParams(p);
   };
 
   const [a, b] = selected.map(metricOf);

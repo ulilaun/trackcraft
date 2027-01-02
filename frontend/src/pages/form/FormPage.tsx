@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ArrowDown, ArrowUp, Settings2 } from "lucide-react";
 import {
   Area,
@@ -22,6 +22,7 @@ import { PeriodButton, SeasonPill, YearPill, periodSelect } from "../../componen
 import { Problem } from "../../components/Problem";
 import { useConfig } from "../../hooks/useConfig";
 import { useModules } from "../../hooks/useModules";
+import { useStepParams } from "../../hooks/useStepParams";
 import { t, type TextKey } from "../../i18n";
 import { dayDate, dayMonth, localDate, monthShort, num } from "../../utils/format";
 import { periodDays, rangeFrom, readPeriod, writePeriod, yearChoices, type ListPeriod } from "../activities/listModel";
@@ -496,7 +497,7 @@ function Legend({ items }: { items: [TextKey, string, boolean?][] }) {
  * Form sowie Monotonie & Strain, je mit Kachelreihe, und die Belastung je Woche. Breit zwei Spalten.
  */
 export function FormPage() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useStepParams();
   const period = readPeriod(params);
   const modules = useModules();
   // Ohne Plan (#135) keine Vorschau „Plan“
@@ -527,7 +528,7 @@ export function FormPage() {
     const p = new URLSearchParams();
     writePeriod(p, z);
     if (f !== "rest") p.set("vorschau", f === "steady" ? "wie-bisher" : f === "plan" ? "plan" : "aus");
-    setParams(p, { replace: true });
+    setParams(p, { replace: z !== period && z.kind === "range" && period.kind === "range" });
   };
   const setPeriod = (z: ListPeriod) => write(z, forecast);
   const setRange = (side: "from" | "to", day: string | null) => {

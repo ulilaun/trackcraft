@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Car, Download, X } from "lucide-react";
 import {
   apiGet,
@@ -15,6 +15,7 @@ import { PeriodButton } from "../../components/PeriodButton";
 import { Problem } from "../../components/Problem";
 import { ActivitySportIcon } from "../../components/SportIcon";
 import { useConfig } from "../../hooks/useConfig";
+import { useStepParams } from "../../hooks/useStepParams";
 import { t, type TextKey } from "../../i18n";
 import { seasonRange } from "../seasons/seasonModel";
 import { segmentPath } from "../segments/segmentModel";
@@ -96,7 +97,7 @@ function SumRow({ s, shown, sport, power }: { s: ActivitySummary; shown: number;
 
 /** Aktivitätenliste nach RFC-0006 „Aktivitätenliste“ mit Auswahl einer Strecke (RFC-0016 „Filter“). */
 export function ActivityListPage() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useStepParams();
   const filter = readFilter(params);
   const navigate = useNavigate();
   const config = useConfig();
@@ -112,13 +113,13 @@ export function ActivityListPage() {
     setSearch(filter.q);
   }
 
-  const apply = (f: ListFilter) => setParams(writeFilter(f), { replace: true });
+  const apply = (f: ListFilter, replace = false) => setParams(writeFilter(f), { replace });
 
-  // Suche erst nach einer kurzen Tipp-Pause an die API geben.
+  // Suche erst nach einer kurzen Tipp-Pause an die API geben. Die ganze Suche ist ein Schritt im Verlauf, nicht jedes Wort.
   useEffect(() => {
     const current = readFilter(params);
     if (search.trim() === current.q.trim()) return;
-    const id = setTimeout(() => setParams(writeFilter({ ...current, q: search }), { replace: true }), 300);
+    const id = setTimeout(() => setParams(writeFilter({ ...current, q: search }), { replace: current.q.trim() !== "" }), 300);
     return () => clearTimeout(id);
   }, [search, params, setParams]);
 
@@ -173,7 +174,7 @@ export function ActivityListPage() {
   const remaining = meta ? meta.total - rows.length : 0;
 
   const sortTh = (field: SortField, key: TextKey, align: "left" | "right" = "right") => (
-    <SortTh active={filter.sort === field} desc={filter.desc} align={align} onClick={() => apply(toggleSort(filter, field))}>
+    <SortTh active={filter.sort === field} desc={filter.desc} align={align} onClick={() => apply(toggleSort(filter, field), true)}>
       {t(key)}
     </SortTh>
   );
@@ -205,7 +206,7 @@ export function ActivityListPage() {
 
       <Card>
         <div className="grid gap-3">
-          <PeriodFilter period={period} today={today} onChange={(z) => apply({ ...filter, period: z })} />
+          <PeriodFilter period={period} today={today} onChange={(z) => apply({ ...filter, period: z }, z.kind === "range" && period.kind === "range")} />
           <div className="flex flex-wrap items-center gap-2">
             <input
               type="search"
