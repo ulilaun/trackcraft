@@ -22,6 +22,10 @@ Das Frontend orientiert sich an der funktionalen, hochdichten Benutzeroberfläch
   | Zweite Diagrammkurve | `#f43f5e` | `#f43f5e` |
   | PR / Jahresbestzeit | Gold `#facc15` / Akzent (kein Silber und Bronze, Uli 12.11.2026) | gleich |
   | Sportklassen | Rad `#0ea5e9`, E-Bike `#14b8a6`, Laufen `#f43f5e`, Unbekannt `#64748b` | gleich |
+- **Auswahl** (Uli, 02.01.2027), in allen Bereichen gleich:
+  - **Akzentfarbe (blau) heißt eingeschaltet**: Filter, Reiter, Schalter und Kacheln, die etwas umschalten.
+  - **Magenta `#c026d3` heißt ausgewählt oder überfahren**, in beiden Designs: auf Karten eine Linie mit weißem Rand, in Diagrammen eine durchscheinende Fläche, in Listen, Tabellen und Anstiegskacheln ein abgesetzter Hintergrund mit Streifen links. Im Code `SELECTION` und `addSelectionLine` (`utils/selection.ts`), Klasse `tc-selected`, Farbe `--color-selected`; für nichts anderes verwenden.
+  - **Farben mit fester Bedeutung bleiben**: Sportklassen, Start grün, Ende rot, Warnung orange, Entfernen rot, A blau und B orange im Vergleich, Referenz blau und Versuch orange im Prüfmodus. Der Bereich zwischen den Reglern (Segment anlegen, Zuschneiden) bleibt in der Akzentfarbe: Er wird bearbeitet, nicht ausgewählt.
 - **Tech Stack** (verbindlich, ADR-0004): React 18+, TypeScript, Vite, TanStack Query, React Router, Tailwind CSS, Lucide Icons, Leaflet (OSM-Tiles) und Recharts (für synchrone Diagramme).
 
 ---

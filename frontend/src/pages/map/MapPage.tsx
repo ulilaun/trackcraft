@@ -13,7 +13,7 @@ import { t, tn, type TextKey } from "../../i18n";
 import { dateOnly, distWithUnit, duration, localDate, num } from "../../utils/format";
 import { PeriodFilter, usePickedSeason } from "../activities/PeriodFilter";
 import { segmentPath } from "../segments/segmentModel";
-import { CONTENTS, inView, mapPath, readMap, SELECTION, sportsFor, toShape, withContent, writeMap, type Box, type MapSelection, type MapView, type Shape } from "./mapModel";
+import { CONTENTS, inView, mapPath, readMap, sportsFor, toShape, withContent, writeMap, type Box, type MapSelection, type MapView, type Shape } from "./mapModel";
 import { OverviewMap } from "./OverviewMap";
 
 /** So viele Einträge zeigt die Liste auf einmal. */
@@ -201,7 +201,7 @@ export function MapPage() {
             {selected.length > 0 && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-card-2 px-4 py-2 text-sm" data-testid="selection">
                 <span className="mr-auto inline-flex items-center gap-2 font-medium">
-                  <span className="size-2.5 rounded-full" style={{ background: SELECTION.line }} aria-hidden="true" />
+                  <span className="size-2.5 rounded-full bg-selected" aria-hidden="true" />
                   {t("map.selected", { n: num(selected.length) })}
                 </span>
                 <button type="button" className="text-accent hover:underline" onClick={() => setZoomTo([...selected])}>
@@ -222,8 +222,7 @@ export function MapPage() {
                   return (
                     <li
                       key={s.id}
-                      className={`flex items-stretch hover:bg-card-2 ${on ? "bg-card-2" : ""}`}
-                      style={on ? { boxShadow: `inset 4px 0 ${SELECTION.line}` } : undefined}
+                      className={`flex items-stretch hover:bg-card-2 ${on ? "tc-selected" : ""}`}
                       onMouseEnter={() => setHover(s.id)}
                       onFocus={() => setHover(s.id)}
                       onBlur={() => setHover(null)}

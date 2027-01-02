@@ -42,7 +42,7 @@ export function ProfileSegments({ pts, hits, width, selected, onSelect }: { pts:
                   style={{ left: Math.min(side + pts[h.from]!.d * scale, width - side - w), width: w }}
                   onClick={() => onSelect(h === selected ? null : h)}
                 >
-                  <span className={`h-2 w-full rounded-full group-hover:bg-accent ${h === selected ? "bg-accent" : "bg-muted"}`} />
+                  <span className={`h-2 w-full rounded-full group-hover:bg-selected ${h === selected ? "bg-selected" : "bg-muted"}`} />
                 </button>
               );
             })}

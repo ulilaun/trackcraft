@@ -4,10 +4,11 @@ import "leaflet/dist/leaflet.css";
 import { useIsDark } from "../../hooks/useTheme";
 import { t, tn } from "../../i18n";
 import { num } from "../../utils/format";
+import { SELECTION } from "../../utils/selection";
 import { addFullscreenControl } from "../activities/mapFullscreen";
 import { LinesLayer } from "./linesLayer";
 import { RingsLayer } from "./ringsLayer";
-import { project, RAMPS, rampCss, SELECTION, shapesAt, union, unproject, type Box, type MapView, type Shape } from "./mapModel";
+import { project, RAMPS, rampCss, shapesAt, union, unproject, type Box, type MapView, type Shape } from "./mapModel";
 
 /** Spielraum um den Klick in Pixeln; ein Finger trifft ungenauer als die Maus. */
 const REACH = { mouse: 6, touch: 14 };

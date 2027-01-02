@@ -195,9 +195,6 @@ export function shapesAt(shapes: Shape[], x: number, y: number, zoom: number, px
   return shapes.filter((s) => inView(s, { x0: x - r, y0: y - r, x1: x + r, y1: y + r }));
 }
 
-/** Farbe der ausgewählten Linien und ihres Rands: hebt sich von den Sportklassen und der Heatmap ab. */
-export const SELECTION = { line: "#c026d3", edge: "#ffffff" };
-
 /** Punkte weglassen, die beim Zoom weniger als `px` Pixel vom letzten entfernt sind; Anfang und Ende bleiben. */
 export function thinForZoom(l: Float64Array, zoom: number, px = 3): Float64Array {
   const min = (px / 2 ** zoom) ** 2;
