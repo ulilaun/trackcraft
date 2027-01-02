@@ -127,6 +127,37 @@ path.tc-zone-band {
   filter: invert(1) hue-rotate(180deg) grayscale(0.8) brightness(0.75);
 }
 
+/* Kreise der Übersicht (RFC-0020 „Übersicht“); .tc-route-count ist die Anzahl an einer mehrfach gefahrenen Strecke. */
+.tc-ring {
+  border-radius: 9999px;
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.45));
+}
+.tc-ring:focus-visible {
+  outline: 3px solid var(--tc-text);
+  outline-offset: 2px;
+}
+.tc-ring-bg {
+  fill: var(--tc-card);
+}
+.tc-ring-text {
+  fill: var(--tc-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+.tc-route-count span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  background: var(--tc-card);
+  color: var(--tc-text);
+  padding: 2px 7px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.45);
+}
+
 /* Ziehbare Start- und Zielmarker im Erstellen-Dialog (RFC-0016); nur Klassen wegen CSP style-src 'self'. */
 /* Trefferfläche 40 px für den Finger, sichtbar ist der 18-px-Punkt (::after); kein Kontextmenü, kein Markieren */
 .tc-mk {

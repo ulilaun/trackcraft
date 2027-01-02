@@ -6,6 +6,7 @@ import { t, tn } from "../../i18n";
 import { num } from "../../utils/format";
 import { addFullscreenControl } from "../activities/mapFullscreen";
 import { LinesLayer } from "./linesLayer";
+import { RingsLayer } from "./ringsLayer";
 import { project, RAMPS, rampCss, SELECTION, shapesAt, union, unproject, type Box, type MapView, type Shape } from "./mapModel";
 
 /** Spielraum um den Klick in Pixeln; ein Finger trifft ungenauer als die Maus. */
@@ -22,6 +23,8 @@ let last: { key: string; center: L.LatLng; zoom: number } | null = null;
 interface Props {
   shapes: Shape[];
   view: MapView;
+  /** In der Übersicht Kreise statt vieler Linien (RFC-0020 „Übersicht“). */
+  grouped: boolean;
   /** Auswahl als Text; dieselbe Auswahl stellt den letzten Ausschnitt wieder her. */
   viewKey: string;
   /** Ändert sich der Wert, passt die Karte alles ein. */
@@ -40,11 +43,12 @@ interface Props {
 }
 
 /** Große Karte der Seite Karte (#113) mit allen Linien, Heatmap-Legende und Vollbild. */
-export function OverviewMap({ shapes, view, viewKey, fitKey, highlight, selected, zoomTo, tileUrl, attribution, onView, onPick }: Props) {
+export function OverviewMap({ shapes, view, grouped, viewKey, fitKey, highlight, selected, zoomTo, tileUrl, attribution, onView, onPick }: Props) {
   const frame = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<L.Map | null>(null);
   const layer = useRef<LinesLayer | null>(null);
+  const rings = useRef<RingsLayer | null>(null);
   const key = useRef(viewKey);
   const fitted = useRef<{ fitKey: number; content: Shape[] | null }>({ fitKey, content: null });
   const [max, setMax] = useState(0);
@@ -87,18 +91,33 @@ export function OverviewMap({ shapes, view, viewKey, fitKey, highlight, selected
   }, [map, onView]);
 
   useEffect(() => {
-    layer.current?.setData({ shapes, view, dark });
-  }, [map, shapes, view, dark]);
+    if (!map || !grouped || view !== "overview") {
+      layer.current?.setData({ shapes, all: shapes, view, dark });
+      return;
+    }
+    const added = new RingsLayer(shapes, (lines, faint) => layer.current?.setData({ shapes: lines, faint, all: shapes, view, dark })).addTo(map);
+    rings.current = added;
+    return () => {
+      rings.current = null;
+      added.remove();
+    };
+  }, [map, shapes, view, grouped, dark]);
 
   useEffect(() => {
     layer.current?.setSelected(selected);
   }, [map, selected]);
 
   useEffect(() => {
+    rings.current?.setMarked(highlight ? new Set([...selected, highlight.id]) : selected);
+  }, [map, shapes, view, grouped, dark, selected, highlight]);
+
+  useEffect(() => {
     if (!map) return;
     const hits = (e: L.LeafletMouseEvent) => {
       const px = (e.originalEvent as PointerEvent).pointerType === "mouse" ? REACH.mouse : REACH.touch;
-      return shapesAt(shapes, ...project(e.latlng.lat, e.latlng.lng), map.getZoom(), px);
+      const at = [...project(e.latlng.lat, e.latlng.lng), map.getZoom(), px] as const;
+      // Mit Kreisen zählt nur, was als Linie zu sehen ist, dafür jede Aktivität auf dieser Strecke.
+      return rings.current ? rings.current.activitiesAt(...at) : shapesAt(shapes, ...at);
     };
     const click = (e: L.LeafletMouseEvent) => onPick(hits(e).map((s) => s.id));
     // Doppelklick auf Linien zeigt sie ganz; daneben, oder wenn sie schon eingepasst sind, zoomt er wie gewohnt hinein.

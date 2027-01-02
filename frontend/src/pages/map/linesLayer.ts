@@ -8,6 +8,10 @@ const MARGIN = 0.15;
 
 export interface LayerData {
   shapes: Shape[];
+  /** Alles Auswählbare: Auch was in einem Kreis der Übersicht steckt, erscheint als ausgewählte Linie. */
+  all: Shape[];
+  /** Kennungen blasser Linien der Übersicht */
+  faint?: ReadonlySet<string>;
   view: MapView;
   dark: boolean;
 }
@@ -19,7 +23,7 @@ export class LinesLayer extends L.Layer {
   private selected: ReadonlySet<string> = new Set();
   private picture = document.createElement("canvas");
   private map: L.Map | null = null;
-  private data: LayerData = { shapes: [], view: "overview", dark: false };
+  private data: LayerData = { shapes: [], all: [], view: "overview", dark: false };
   /** Ausgedünnte Linien des aktuellen Zooms */
   private thin: { zoom: number; shapes: Shape[]; lines: Float64Array[][] } | null = null;
 
@@ -97,28 +101,26 @@ export class LinesLayer extends L.Layer {
     const scale = 2 ** zoom;
     const origin = map.getPixelOrigin().add(corner);
     const world = { x0: origin.x / scale, y0: origin.y / scale, x1: (origin.x + w) / scale, y1: (origin.y + h) / scale };
-    const lines = this.lines(zoom);
-    const visible = this.data.shapes.flatMap((s, i) => (overlaps(s.box, world) ? [{ id: s.id, sport: s.sport, lines: lines[i]! }] : []));
     const trace = (ls: Float64Array[]) => {
       for (const l of ls) {
         ctx.moveTo(l[0]! * scale - origin.x, l[1]! * scale - origin.y);
         for (let i = 2; i < l.length; i += 2) ctx.lineTo(l[i]! * scale - origin.x, l[i + 1]! * scale - origin.y);
       }
     };
-    return { ctx, pad, w, h, scale, origin, visible, trace };
+    return { ctx, pad, w, h, zoom, scale, origin, world, trace };
   }
 
   private drawSelection() {
-    const on = this.data.shapes.some((s) => this.selected.has(s.id));
-    this.canvas.style.opacity = on ? "0.45" : "1";
+    const chosen = this.data.all.filter((s) => this.selected.has(s.id));
+    this.canvas.style.opacity = chosen.length > 0 ? "0.45" : "1";
     const placed = this.place(this.selection, true);
-    if (!placed || !on) return;
-    const { ctx, visible, trace } = placed;
+    if (!placed || chosen.length === 0) return;
+    const { ctx, zoom, world, trace } = placed;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     // Ein gemeinsamer Zug, damit der Rand der einen Linie nicht über der nächsten liegt.
     ctx.beginPath();
-    for (const s of visible) if (this.selected.has(s.id)) trace(s.lines);
+    for (const s of chosen) if (overlaps(s.box, world)) trace(s.lines.map((l) => thinForZoom(l, zoom)));
     for (const [color, width] of [[SELECTION.edge, 7], [SELECTION.line, 4]] as const) {
       ctx.strokeStyle = color;
       ctx.lineWidth = width;
@@ -131,7 +133,9 @@ export class LinesLayer extends L.Layer {
     // Die Heatmap ist weich gezeichnet und braucht keine höhere Auflösung.
     const placed = this.place(this.canvas, this.data.view !== "heatmap");
     if (!placed) return;
-    const { ctx, pad, w, h, scale, origin, visible, trace } = placed;
+    const { ctx, pad, w, h, zoom, scale, origin, world, trace } = placed;
+    const lines = this.lines(zoom);
+    const visible = this.data.shapes.flatMap((s, i) => (overlaps(s.box, world) ? [{ id: s.id, sport: s.sport, lines: lines[i]! }] : []));
     if (this.data.view === "heatmap") {
       const frame = { w, h, scale, ox: origin.x, oy: origin.y };
       this.onHeat(this.drawHeat(ctx, frame, pad, visible.map((s) => s.lines)));
@@ -144,13 +148,14 @@ export class LinesLayer extends L.Layer {
     };
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
-    ctx.lineWidth = 2.5;
-    ctx.globalAlpha = 0.7;
     const style = getComputedStyle(document.documentElement);
     const colors = new Map<SportClass, string>();
     // Die Liste beginnt mit den neuesten, sie sollen oben liegen.
     for (const s of visible.reverse()) {
       if (!colors.has(s.sport)) colors.set(s.sport, style.getPropertyValue(`--color-${s.sport}`).trim() || "#64748b");
+      const faint = this.data.faint?.has(s.id);
+      ctx.lineWidth = faint ? 1.5 : 2.5;
+      ctx.globalAlpha = faint ? 0.35 : 0.7;
       ctx.strokeStyle = colors.get(s.sport)!;
       stroke(s.lines);
     }
