@@ -1,7 +1,7 @@
 // Was die Karte in der 3D-Ansicht zeigt, unabhängig vom Blickwinkel (#128, RFC-0020 „Karte und Relief“).
 import { fromDistance } from "../../utils/format";
 import { ribbon, type Ribbon } from "./elevationBandModel";
-import { GRADE_CELL_M, extent, gradeAt, profileBase, type Climb, type ProfilePoint } from "./elevationProfileModel";
+import { extent, gradeAt, profileBase, slidingHalfM, type Climb, type ProfilePoint } from "./elevationProfileModel";
 import { shorten } from "./ElevationProfileViews";
 import { stations, type PlaceHit } from "./profilePlaces";
 import { heightAt, type Box, type Ground, type Place3 } from "./routeMapModel";
@@ -45,7 +45,7 @@ export function routeOf(d: RouteData, pos: readonly { x: number; y: number }[], 
   const idx: number[] = [];
   for (let i = from; i < to; i += step) idx.push(i);
   idx.push(to);
-  const half = Math.max(GRADE_CELL_M / 2, (pts[to]!.d - pts[from]!.d) / 600);
+  const half = slidingHalfM(pts, from, to);
   const parts = idx.slice(1).flatMap((_, j) => (climb || all || (!repeats[idx[j]!] && !repeats[idx[j + 1]!]) ? [j] : []));
   // Namen am nächsten gezeichneten Punkt: Start, Ziel und Gipfel vor allem unterwegs, jeder Name nur einmal
   const names = new Map<string, { j: number; bold: boolean }>();

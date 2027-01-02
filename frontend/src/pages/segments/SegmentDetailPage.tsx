@@ -301,8 +301,9 @@ export function SegmentDetailPage() {
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-card-2">
             <SportIcon sport={s.sport_class} size={22} />
           </span>
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-2xl font-bold">{s.name}</h1>
+          {/* Auf dem Handy rücken die Knöpfe darunter, der Name bleibt ganz */}
+          <div className="min-w-[min(100%-3.5rem,14rem)] flex-1">
+            <h1 className="text-2xl font-bold [overflow-wrap:anywhere]">{s.name}</h1>
             <div className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
               {s.category ? <CategoryIcon category={s.category} label /> : t(`segment.kind.${s.kind}` as TextKey)}
               <span>· {t(`sport.${s.sport_class}` as TextKey)}</span>
