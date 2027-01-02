@@ -278,13 +278,6 @@ export function nearest(data: ChartDatum[], x: number): ChartDatum | undefined {
   return a;
 }
 
-/** Ausschnitt nach Zoom; ohne Zoom alle Daten. */
-export function zoomed(data: ChartDatum[], range: [number, number] | null): ChartDatum[] {
-  if (!range) return data;
-  const [from, to] = range;
-  return data.filter((d) => d.x >= from && d.x <= to);
-}
-
 /** Zeit des ersten Messpunkts mit Zeit (ms), Bezug für `TrackPoint.timeS`. */
 export function trackStartMs(sections: TrackSection[]): number | null {
   for (const s of sections) for (const t of s.t_ms) if (t != null) return t;

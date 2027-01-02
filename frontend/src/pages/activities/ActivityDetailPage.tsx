@@ -39,7 +39,6 @@ import { hasProfile } from "./elevationProfileModel";
 import { TrimDialog } from "./TrimDialog";
 import { VehicleNote } from "./VehicleNote";
 import { VehicleBadge } from "../../components/VehicleBadge";
-import { LoadCard } from "./LoadCard";
 import { PlannedUnitCard } from "./PlannedUnitCard";
 import { EffortTable, isRoute, TopResults } from "./SegmentEfforts";
 import { cadenceUnit, cadenceValue, hasPosition, mergeSections, pointRange, trackStartMs } from "./trackModel";
@@ -99,6 +98,16 @@ function timeText(a: Activity): string | undefined {
   return [total, originText(a.total_time_origin, "time")].filter(Boolean).join(" · ") || undefined;
 }
 
+/** Unterzeile der Belastung: aerob und anaerob, aus der Ø HF, geschätzt oder noch in Arbeit; beim Fahrzeugvermerk steht der Grund oben. */
+function loadText(a: ActivityResponse["data"]): string | undefined {
+  const load = a.training_load;
+  if (!load) return load === null && a.vehicle?.status !== "flagged" ? t("detail.kpi.loadPending") : undefined;
+  if (load.method === "estimated") return t("form.estimated");
+  const split = t("detail.kpi.loadSub", { aerobic: num(load.aerobic), anaerobic: num(load.anaerobic) });
+  // Ohne HF je Messpunkt ist der Wert ungenauer
+  return load.method === "average" ? `${split} · ${t("detail.kpi.loadAverage")}` : split;
+}
+
 /** Herkunft des Aufstiegs; nach einer Höhenkorrektur (#105) mit Gerätewert. */
 function elevationText(a: Activity): string | undefined {
   const c = a.elevation_correction;
@@ -118,7 +127,6 @@ export function ActivityDetailPage() {
   const cfg = config.data?.data;
   const modules = useModules();
   const [hover, setHover] = useState<number | null>(null);
-  const [zoomRange, setZoomRange] = useState<[number, number] | null>(null);
   const [zonesOn] = useZonesShown();
   const [dialog, setDialog] = useState<"edit" | "elevation" | "trim" | "merge" | "delete" | "segment" | "route" | "compare" | "profile" | null>(null);
   const [hoverEffort, setHoverEffort] = useState<Effort | null>(null);
@@ -303,12 +311,7 @@ export function ActivityDetailPage() {
           <KpiCard
             label={t("detail.kpi.load")}
             value={a.training_load ? num(a.training_load.trimp) : "–"}
-            sub={
-              a.training_load &&
-              (a.training_load.method === "estimated"
-                ? t("form.estimated")
-                : t("detail.kpi.loadSub", { aerobic: num(a.training_load.aerobic), anaerobic: num(a.training_load.anaerobic) }))
-            }
+            sub={loadText(a)}
           />
           {a.sensors?.has_power && (
             <KpiCard
@@ -352,7 +355,6 @@ export function ActivityDetailPage() {
               hoverIndex={hover}
               highlight={highlight}
               zones={zonesOn && points.some((p) => p.hr != null) ? (a.training_load?.zone_set ?? null) : null}
-              focus={zoomRange}
             />
           ) : (
             <p className="grid min-h-[200px] place-items-center text-sm text-muted">{t("detail.noGps")}</p>
@@ -372,14 +374,11 @@ export function ActivityDetailPage() {
             zoneTotals={a.training_load?.method === "samples" ? a.training_load.zone_seconds : null}
             powerZones={a.sensors?.power?.zone_set ?? null}
             powerZoneTotals={a.sensors?.power?.zone_seconds ?? null}
-            onZoom={setZoomRange}
           />
         </Card>
       )}
 
       {modules.plan && <PlannedUnitCard activityId={a.id} />}
-
-      <LoadCard load={a.training_load} flagged={a.vehicle?.status === "flagged"} />
 
       {efforts.error ? (
         <Card>

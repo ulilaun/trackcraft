@@ -170,6 +170,21 @@ describe("Aktivitätsdetail", () => {
     expect(calls).toContain("/api/v1/activities/a1/track?max_points=2000");
   });
 
+  it("Belastung nur als Kachel: aus der Ø HF, geschätzt oder noch in Arbeit, beim Fahrzeugvermerk ohne Zusatz", async () => {
+    const base = activity({ id: "a1", title: "Runde Wald" });
+    const show = async (over: object) => {
+      all = [{ ...base, ...over }];
+      const { unmount } = setup("a1");
+      const text = (await screen.findByText("Belastung")).parentElement!.textContent;
+      unmount();
+      return text;
+    };
+    expect(await show({ training_load: { trimp: 25, aerobic: 25, anaerobic: 0, method: "estimated", zone_seconds: null, zone_set: null } })).toBe("Belastung25geschätzt");
+    expect(await show({ training_load: { trimp: 80, aerobic: 70, anaerobic: 10, method: "average", zone_seconds: null, zone_set: null } })).toBe("Belastung80aerob 70 · anaerob 10 · aus Ø Herzfrequenz");
+    expect(await show({ training_load: null })).toBe("Belastung–wird berechnet");
+    expect(await show({ training_load: null, vehicle: { status: "flagged" } })).toBe("Belastung–");
+  });
+
   it("Kacheln für Herzfrequenz, Leistung und Trittfrequenz nur mit Daten (Uli 16.12.2026)", async () => {
     all = [
       {
